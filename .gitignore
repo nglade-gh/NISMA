@@ -51,3 +51,11 @@ TEST-*.html
 # les sorties de build dans `git status`. Les sources du dépôt sont déjà suivies : une
 # règle d'exclusion ne les retire pas du suivi, elle empêche seulement d'ajouter de
 # nouveaux fichiers générés.
+
+# === Modèles générés ===
+# Le compilateur écrit des .nbd2 : ce sont des sorties, pas des sources (immunity.ni ->
+# immunity.nbd2). Les exclure évite qu'un modèle produit à la racine passe pour un fichier
+# non suivi et fasse échouer le script de synchronisation. Une règle d'exclusion ne retire
+# pas du suivi un fichier déjà versionné : aucun .nbd2 n'est suivi dans ce dépôt. Un modèle
+# que l'on veut vraiment versionner s'ajoute avec `git add -f`.
+*.nbd2
