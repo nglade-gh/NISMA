@@ -73,9 +73,9 @@ commence par `and`, `or`, `;`, `,` ou `)`, ou si une parenthèse reste ouverte.
 - agent Virus [Crimson] mob 1
 - agent Debris [Grey] walls
 
-- abstract Immune < Cell
-- agent RestImmune < Immune
-- agent ActImmune < Immune with Active
+- abstract Immune is Cell
+- agent RestImmune is Immune
+- agent ActImmune is Immune with Active
 - tag Active
 
 - field IL2 diff 0.3 life 4 dirs 8
@@ -88,11 +88,13 @@ commence par `and`, `or`, `;`, `,` ou `)`, ou si une parenthèse reste ouverte.
   un agent. Le tirage suit `seed`, donc deux compilations donnent le même fichier.
   Attributs facultatifs : `mob` (probabilité de mouvement), `life` (demi-vie), `icon`,
   `size`, `desc`, et `walls` (bords imperméables au lieu du tore par défaut).
-- `abstract` crée un type qui **n'existe pas** dans le fichier produit : il ne sert qu'à
-  regrouper des agents.
-- `agent NOM < PARENT with TAG` crée un sous-type. Un seul parent, couleur facultative
-  après les tags (`agent ActImmune < Immune with Active [Crimson]`). Sans couleur, il
-  reçoit la sienne : deux agents distincts doivent se distinguer sur la grille.
+- `abstract NOM is PARENT` crée un type qui **n'existe pas** dans le fichier produit : il ne
+  sert qu'à regrouper des agents (`abstract Immune is Cell`). `abstract NOM` sans parent
+  déclare une famille racine.
+- `agent NOM is PARENT with TAG` crée un sous-type. Le mot `is` remplace le symbole `<`,
+  désormais refusé. Un seul parent, couleur facultative après les tags
+  (`agent ActImmune is Immune with Active [Crimson]`). Sans couleur, il reçoit la sienne :
+  deux agents distincts doivent se distinguer sur la grille.
 - `field NOM [Couleur] diff D life L dirs 4|8` : couleur facultative, `diff` la vitesse de
   diffusion (0 à 1), `life` la demi-vie en pas, `dirs` le nombre de directions (4 ou 8).
 - `Agent produces CHAMP VALEUR` : production. `absorbs` pour l'influence, `lets` pour la
@@ -187,9 +189,9 @@ cellule immunitaire devient active ».
 
 ```
 # declare
-- abstract Immune < Cell
-- agent RestImmune < Immune
-- agent ActImmune < Immune with Active
+- abstract Immune is Cell
+- agent RestImmune is Immune
+- agent ActImmune is Immune with Active
 - tag Active
 
 # model

@@ -180,9 +180,9 @@ reformatage malheureux changerait alors la signification du fichier sans rien si
 - agent Virus [Crimson] mob 1
 - agent Debris [Grey]
 
-- abstract Immune < Cell
-- agent RestImmune < Immune
-- agent ActImmune < Immune with Active
+- abstract Immune is Cell
+- agent RestImmune is Immune
+- agent ActImmune is Immune with Active
 - tag Active
 
 - field IL2 diff 0.3 life 4 dirs 8
@@ -195,10 +195,15 @@ reformatage malheureux changerait alors la signification du fichier sans rien si
 | `update parallel\|sequential` | plan de mise à jour |
 | `seed N` | graine aléatoire |
 | `agent NOM [COULEUR]` | grain concret, couleur facultative |
-| `abstract NOM < PARENT` | type abstrait, absent du fichier produit |
-| `agent NOM < PARENT with T1, T2 [COULEUR]` | sous-type concret, un seul parent |
+| `abstract NOM is PARENT` | type abstrait, absent du fichier produit (`NOM` seul : famille racine) |
+| `agent NOM is PARENT with T1, T2 [COULEUR]` | sous-type concret, un seul parent |
 | `tag NOM` | caractéristique énumérée |
 | `field NOM [COULEUR] diff D life L dirs 4\|8` | champ |
+
+Le mot `is` est le seul opérateur d'héritage : le symbole `<`, utilisé par les versions
+antérieures du prototype, est refusé avec un message qui rappelle la forme attendue. `is`
+reste l'égalité dans les conditions (`finds Cell is 3`) : les deux emplois ne se rencontrent
+pas, l'héritage n'existant que dans `# declare`.
 
 **Attributs de présentation** — `mob` (mobilité), `life` (demi-vie du grain), `icon`,
 `size`, `desc`. Ils n'ont aucun effet sur la simulation, et c'est pour cela qu'ils vivent
@@ -339,8 +344,8 @@ donne une **unité de lecture** et une **unité de pilotage**.
 # declare
 - abstract Cell
 - tag Active
-- agent RestingCell < Cell
-- agent ActiveCell < Cell with Active
+- agent RestingCell is Cell
+- agent ActiveCell is Cell with Active
 
 # model
 - Immune -> ActiveCell when IL2 > 1
@@ -466,9 +471,9 @@ que le sucre ne change pas la sémantique.
 - agent Cell [Lime]
 - agent Virus [Crimson] mob 1
 - agent Debris [Grey]
-- abstract Immune < Cell
-- agent RestImmune < Immune
-- agent ActImmune < Immune with Active
+- abstract Immune is Cell
+- agent RestImmune is Immune
+- agent ActImmune is Immune with Active
 - tag Active
 - field IL2 diff 0.3 life 4 dirs 8
 
@@ -514,7 +519,7 @@ d'emploi. Deux scripts compilent et ont été vérifiés :
 
 1. **`abstract NOM` sans parent** est autorisé : un type racine est utile et le forcer à
    hériter de quelque chose n'apporte rien.
-2. **Un agent concret peut être le parent d'un type abstrait.** `abstract Immune < Cell`
+2. **Un agent concret peut être le parent d'un type abstrait.** `abstract Immune is Cell`
    est la formulation naturelle du modèle immunitaire, et rien n'interdit qu'un agent soit
    à la fois instanciable et général.
 3. **Un nom qui désigne plusieurs agents concrets s'étend** : `Cell -> Debris` produit un

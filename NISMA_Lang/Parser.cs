@@ -108,7 +108,11 @@ public sealed class Parser
         {
             var name = ExpectWord(tokens, 1, line);
             if (tokens.Count == 2) return new AbstractDecl(line, name, null);
-            if (!tokens[2].Is("<")) throw new ScriptException(line, "attendu < PARENT après le nom du type abstrait");
+            if (tokens[2].Is("<"))
+                throw new ScriptException(line,
+                    $"le symbole « < » n'est plus accepté pour l'héritage : écrivez « abstract {name} is PARENT »");
+            if (!tokens[2].Is("is"))
+                throw new ScriptException(line, "attendu « is PARENT » après le nom du type abstrait");
             return new AbstractDecl(line, name, ExpectWord(tokens, 3, line));
         }
 
@@ -152,6 +156,9 @@ public sealed class Parser
             var name = ExpectWord(tokens, 1, line);
 
             if (tokens.Count > 2 && tokens[2].Is("<"))
+                throw new ScriptException(line,
+                    $"le symbole « < » n'est plus accepté pour l'héritage : écrivez « {name} is PARENT »");
+            if (tokens.Count > 2 && tokens[2].Is("is"))
             {
                 var parent = ExpectWord(tokens, 3, line);
                 var tags = new List<string>();

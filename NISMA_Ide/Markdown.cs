@@ -235,6 +235,7 @@ public static class Markdown
 
     private static int Paragraph(string[] lines, int index, StringBuilder html)
     {
+        var start = index;
         var text = new StringBuilder();
         while (index < lines.Length)
         {
@@ -246,6 +247,11 @@ public static class Markdown
             text.Append(line.Trim()).Append(' ');
             index++;
         }
+
+        // Une ligne qu'aucun bloc ne reconnaît et que ce paragraphe refuse (un « | » isolé
+        // hors table, par exemple) : la rendre telle quelle. Sans cela, l'index ne bougeait
+        // pas et le rendu de l'aide bouclait indéfiniment.
+        if (index == start) text.Append(lines[index++].Trim());
         html.AppendLine($"<p>{Inline(text.ToString().Trim())}</p>");
         return index;
     }

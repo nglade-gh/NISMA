@@ -16,9 +16,9 @@ seule fois, et de laisser le compilateur les distribuer aux membres.
 - agent Virus [Crimson] mob 1
 - agent Debris [Grey]
 
-- abstract Immune < Cell
-- agent RestImmune < Immune
-- agent ActImmune < Immune with Active
+- abstract Immune is Cell
+- agent RestImmune is Immune
+- agent ActImmune is Immune with Active
 - tag Active
 
 - field IL2 diff 0.3 life 4 dirs 8
@@ -41,12 +41,12 @@ seule fois, et de laisser le compilateur les distribuer aux membres.
 
 ## Deux choses différentes
 
-`abstract Immune < Cell` déclare un type **abstrait** : il n'apparaît jamais sur la grille,
-mais il peut porter des règles. `agent RestImmune < Immune` déclare un type concret, membre
+`abstract Immune is Cell` déclare un type **abstrait** : il n'apparaît jamais sur la grille,
+mais il peut porter des règles. `agent RestImmune is Immune` déclare un type concret, membre
 de la famille. Écrire une règle sur `Immune` revient à l'écrire sur chacun de ses descendants
 concrets : ici, sur `RestImmune` et `ActImmune`.
 
-`tag Active` est une **étiquette**, pas un type. `agent ActImmune < Immune with Active` dit
+`tag Active` est une **étiquette**, pas un type. `agent ActImmune is Immune with Active` dit
 qu'un `ActImmune` porte l'étiquette `Active`. Une étiquette traverse la hiérarchie : elle
 sert à désigner un état partagé par des agents de familles différentes, sans créer de type.
 
@@ -74,7 +74,7 @@ La règle transforme un virus voisin en débris.
 
 1. Compile et compte : le résumé annonce six comportements pour quatre lignes de règles.
    C'est l'expansion des types abstraits.
-2. Ajoute `- agent Memory < Immune with Active` : la règle `Immune -> ActImmune` s'étend
+2. Ajoute `- agent Memory is Immune with Active` : la règle `Immune -> ActImmune` s'étend
    d'elle-même au nouveau type.
 3. Remplace `finds Virus` par `finds Virus >= 2` et observe la vitesse de contagion.
 
@@ -89,6 +89,6 @@ La règle transforme un virus voisin en débris.
 
 ## Ce qu'il faut retenir
 
-- `abstract` nomme une famille ; les agents concrets en héritent avec `<`.
+- `abstract` nomme une famille ; les agents concrets en héritent avec `is`.
 - Une règle sur un type abstrait est distribuée à ses descendants.
 - Un tag étiquette un état, il ne crée pas de type.

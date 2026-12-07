@@ -8,9 +8,9 @@
 - agent Virus [Crimson] mob 1
 - agent Debris [Grey]
 
-- abstract Immune < Cell
-- agent RestImmune < Immune
-- agent ActImmune < Immune with Active
+- abstract Immune is Cell
+- agent RestImmune is Immune
+- agent ActImmune is Immune with Active
 - tag Active
 
 - field IL2 diff 0.3 life 4 dirs 8

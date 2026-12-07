@@ -48,9 +48,6 @@ Commentaire, jusqu'à la fin de la ligne. Ignoré par le compilateur.
 ### `->`
 Transforme : `A -> B` remplace l'agent `A` par `B`. Forme longue : `A reacts into B`.
 
-### `<`
-Héritage : `agent ActImmune < Immune` déclare `ActImmune` comme sous-type de `Immune`.
-
 ### `;`
 Sépare la règle de ses actions. `- Cell -> Debris when finds Virus ; set IL2 0`.
 
@@ -67,7 +64,7 @@ Influence d'un agent sur un champ : `Agent absorbs CHAMP VALEUR`. C'est le contr
 
 ### `abstract`
 Déclare un type qui n'apparaît jamais sur la grille et sert seulement à grouper :
-`abstract Immune < Cell`. Une règle écrite sur un type abstrait est distribuée à tous ses
+`abstract Immune is Cell`. Une règle écrite sur un type abstrait est distribuée à tous ses
 descendants concrets.
 
 ### `add`
@@ -85,7 +82,7 @@ S'emploie comme une grandeur : `age > 10`.
 
 ### `agent`
 Déclare un type d'agent concret.
-Syntaxe : `agent NOM [Couleur] [< PARENT] [with TAG] [mob p] [life n] [icon nom]
+Syntaxe : `agent NOM [Couleur] [is PARENT] [with TAG] [mob p] [life n] [icon nom]
 [size n] [walls] [desc "texte"]`.
 Exemple : `agent Virus [Crimson] mob 1`.
 
@@ -159,6 +156,10 @@ rectangle.
 Seconde moitié de la forme longue de transformation : `A reacts into B`.
 
 ### `is`
+Deux emplois, séparés par la section où ils vivent.
+Héritage, dans `# declare` : `agent ActImmune is Immune` déclare `ActImmune` comme sous-type
+de `Immune` ; `abstract Immune is Cell` fait de même pour un type abstrait. C'est le seul
+opérateur d'héritage : le symbole `<` est refusé.
 Égalité, dans une condition : `finds Cell is 3` vaut `finds Cell == 3`.
 
 ### `lets`
@@ -249,7 +250,7 @@ modificateurs (`at step 30`, `every 5 steps`).
 
 ### `tag`
 Étiquette, qui n'est pas un type : `tag Active`. Un agent la porte avec
-`agent ActImmune < Immune with Active`.
+`agent ActImmune is Immune with Active`.
 
 ### `update`
 Mode de mise à jour : `update parallel` (défaut) ou `update sequential`.
@@ -266,4 +267,4 @@ Introduit la condition d'une règle ou d'une sortie d'état :
 `- Cell dies when finds Cell > 3`.
 
 ### `with`
-Introduit les tags d'un sous-type : `agent ActImmune < Immune with Active`.
+Introduit les tags d'un sous-type : `agent ActImmune is Immune with Active`.
