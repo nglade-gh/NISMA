@@ -460,7 +460,9 @@ public sealed class Compiler
                 }
 
                 if (rule.Actions.Count > 0)
-                    behaviour.Actions = string.Join(", ", rule.Actions.Select(a => CompileAction(a, rule.Line)));
+                    // NetBioDyn ne sépare plus les commandes par une virgule : « ; » entre deux
+                    // commandes d'une même ligne (le « , » y reste le séparateur d'arguments)
+                    behaviour.Actions = string.Join("; ", rule.Actions.Select(a => CompileAction(a, rule.Line)));
 
                 root.Behaviours.Add(behaviour);
                 index++;
