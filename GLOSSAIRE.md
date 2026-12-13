@@ -69,6 +69,18 @@ descend normalement ; l'héritage complet reste la règle quand aucune clause `w
 **propriété** — caractéristique numérique d'un grain, déclarée par `property masse 20`, attachée
 par `with masse 20` et écrite dans le grain du fichier produit. Elle s'hérite comme un tag.
 
+**Any** — « n'importe quel agent » dans une formule, sentinelle `-3`. Comme réactif d'une ligne
+de réaction, il désigne une case voisine occupée quel que soit son agent ; comme réactif
+principal, le comportement s'applique à tout agent. Jamais comme produit.
+
+**asNumeric** — conversion d'un texte en nombre, `asNumeric(texte[, encodage])`. Encodages :
+`"parse"` (le texte entier), `"prefix"` (le nombre en tête), `"hash"` (empreinte dans [0, 1),
+stable, pour colorer par une propriété de texte), `"length"` (longueur). Alias `as.numeric`.
+
+**formule** — texte d'expression évalué par le simulateur, recopié tel quel par NISMA : le
+compilateur ne l'interprète pas. Opérateurs et fonctions mathématiques, de texte et de booléens
+s'y écrivent partout ; les fonctions qui dépendent d'une case, seulement là où une case existe.
+
 ## Mots, de A à Z
 
 ### `absorbs`

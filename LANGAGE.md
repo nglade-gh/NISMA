@@ -490,9 +490,36 @@ Règles :
 - Toute clé JSON du format a sa forme ici. Une clé non couverte est un **bug du
   langage**, pas une limite assumée.
 - Les identifiants sont explicites, sentinelles comprises (`-1` case vide, `-2` cases
-  vides en comptage, `-3` n'importe quel agent, `0` aucun produit).
+  vides en comptage, `-3` « Any » — n'importe quel agent, `0` aucun produit).
 - `formula` et `actions` acceptent le texte NetBioDyn tel quel : c'est l'échappatoire qui
-  rend la complétude possible.
+  rend la complétude possible. Ces textes sont **évalués par le simulateur**, pas par NISMA :
+  le compilateur les recopie sans les interpréter, et ne refuse donc aucune fonction.
+
+### Le langage des formules
+
+NISMA ne l'évalue pas, mais il faut savoir ce qu'un modèle produit peut contenir. Les
+opérateurs et les fonctions se répartissent en deux familles.
+
+| Famille | Écritures | Où |
+|---|---|---|
+| Opérateurs | `+ - * / // % ^`, comparaisons, `&&`, `\|\|`, `!`, `a ? b : c` | partout |
+| Mathématiques | `abs`, `cos`, `sin`, `tan`, `asin`, `acos`, `atan`, `floor`, `ceil`, `round`, `ln`, `log`, `min`, `max`, `pi`, `e` | partout |
+| Booléens | `and(a, b)`, `or(a, b)`, `xor(a, b)`, `not(a)` — `xor` n'a pas d'opérateur | partout |
+| Textes | `+` et `add` (concaténation dès qu'une chaîne est en jeu), `subStr`, `extract`, `insert`, `length`, `texte[i]` (1-based, hors bornes : chaîne vide) | partout |
+| Conversion | `asNumeric(texte[, encodage])`, `as.numeric(…)` — encodages `"parse"`, `"prefix"`, `"hash"` (valeur dans [0, 1), pour colorer par une propriété de texte), `"length"` | partout |
+| Dépendantes d'une case | `count`, `onAgent`, `hasAnyOf`/`hasAllOf`/`hasOnly`/`hasExactly`, `field(id[, dx, dy])`, `x`, `y`, `z`, `current`, `get`, `age(n)` | prédicat et actions d'un comportement, formule de champ |
+| Toute la grille | `agent(x, y)`, `ageAt(x, y)`, `count(id, x, y)`, `field(id, x, y)`, `step`, tests d'état `Is*` et `GetBoundary*` | condition d'un modificateur, prédicat de bloc |
+
+L'encodage `"hash"` est ce qui permet de colorer des agents par une propriété de **texte** :
+l'affichage par saturation n'encode qu'une propriété numérique, on écrit donc l'empreinte dans
+une propriété numérique.
+
+```
+- actions "set("teinte", product(1), asNumeric(get("code", reactive(1)), "hash"))"
+```
+
+La référence complète, contexte par contexte, est le §4.6 de l'aide des applications ; le §4.7
+décrit les fonctions de texte et de booléens.
 - Ce niveau n'étend rien : un comportement écrit ici vaut un comportement, sans
   polymorphisme. Tags et types abstraits n'y ont pas cours.
 
