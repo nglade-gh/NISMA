@@ -87,9 +87,9 @@ classe Kotlin `ModelAndSimulation` (`centyllion-app/core/.../model.kt`) :
 |---|---|---|
 | `name` / `description` | `string` | |
 | `grains` | `Grain[]` | id ≥ 0, `color` CSS, `icon` FontAwesome, `invisible`, `size` ∈ [1,5], `halfLife` ≥ 0, `movementProbability` ∈ [0,1], `allowedDirection` (8 directions), `fieldProductions`/`fieldInfluences` ∈ [-1,1] par champ, `fieldPermeable` ∈ [0,1] par champ, `boundaryConditions` (parois `left/right/top/bottom`, défaut torique, cf. §2.4) |
-| `behaviours` | `Behaviour[]` | `id` (affiché `Nom (id)`, cible de `Activate(id)`/`Inactivate(id)`, omis si 0), `enabled` (défaut `true`, écrit seulement si `false`), `mainReactiveId` **obligatoire** (≥ 0), `probability` ∈ [0,1], `agePredicate` {`op`,`constant`} et `agePredicates` (lignes supplémentaires « âge de la simulation », ET entre elles), `fieldPredicates`, `reaction[]` (chaque réaction : `reactiveId`, `productId`, `allowedDirection`, `sourceReactive` = héritage d'âge, cf. §2.5), `fieldInfluences`, `formula` (condition optionnelle), `actions` (listes d'actions impératives optionnelles, omises si vides), `agentCountPredicates` (prédicats de count sur les voisins, cf. §2.4) |
+| `behaviours` | `Behaviour[]` | `id` (affiché `Nom (id)`, cible de `Set(B, id, ON|OFF)`, omis si 0), `enabled` (défaut `true`, écrit seulement si `false`), `mainReactiveId` **obligatoire** (≥ 0), `probability` ∈ [0,1], `agePredicate` {`op`,`constant`} et `agePredicates` (lignes supplémentaires « âge de la simulation », ET entre elles), `fieldPredicates`, `reaction[]` (chaque réaction : `reactiveId`, `productId`, `allowedDirection`, `sourceReactive` = héritage d'âge, cf. §2.5), `fieldInfluences`, `formula` (condition optionnelle), `actions` (listes d'actions impératives optionnelles, omises si vides), `agentCountPredicates` (prédicats de count sur les voisins, cf. §2.4) |
 | `fields` | `Field[]` | `description`, `speed` ∈ [0,1], `halfLife` ≥ 0, `formula` (évaluée dynamiquement), `opacity` ∈ [0,100] (défaut 100, omis à 100 ; n'affecte que l'affichage), `toric` (défaut `true` = torique, cf. §2.4) |
-| `modifiers` | `SimulationModifier[]` | `formula` (condition, évaluée **une fois par pas**, hors case courante), `actions` (méta-actions, cf. §2.6), `probability` ∈ [0,1] (défaut 1), `enabled` (défaut `true`, écrit seulement si `false`), `id` (cible de `Use(id)`/`Unuse(id)`, omis si 0) |
+| `modifiers` | `SimulationModifier[]` | `formula` (condition, évaluée **une fois par pas**, hors case courante), `actions` (méta-actions, cf. §2.6), `probability` ∈ [0,1] (défaut 1), `enabled` (défaut `true`, écrit seulement si `false`), `id` (cible de `Set(M, id, ON|OFF)`, omis si 0) |
 
 **`fieldPredicates` — format objet.** Chaque prédicat de champ est sérialisé
 comme un objet `{ "first": <idChamp>, "second": { "op": "…", "constant": n } }`
@@ -223,7 +223,7 @@ comportement, où le validateur les refuse) :
 `AddDisc(id, N, x, y, radius)`, `DrawLine(id, x1, y1, x2, y2)`,
 `EraseRect(x1, y1, x2, y2)`, `EraseDisc(x, y, radius)`,
 `EraseRect(id, x1, y1, x2, y2)`, `EraseDisc(id, x, y, radius)`, `Erase(id)`,
-`Activate(id)` / `Inactivate(id)` (comportements), `Use(id)` / `Unuse(id)`
+`Set(B, id, ON|OFF)` (comportements), `Set(M, id, ON|OFF)` (modificateurs), `Set(E, id, ON|OFF)` (blocs) et `Set(F, id, ON|OFF)` (champs)
 (modificateurs).
 
 Sémantique utile pour les exemples : `Add`/`AddRect`/`AddDisc` tirent les
@@ -234,7 +234,7 @@ Exemple complet, au format `.nbd2` :
 ```json
 "modifiers": [
   { "name": "Modificateur", "formula": "step == 10",
-    "actions": "AddRect(1, 50, 10, 10, 20, 20), Unuse(0)" }
+    "actions": "AddRect(1, 50, 10, 10, 20, 20), Set(M, 0, OFF)" }
 ]
 ```
 

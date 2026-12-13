@@ -116,7 +116,7 @@ public class Behaviour
 
     /// <summary>
     /// Identifier of the behaviour, as displayed in the explorer after its name.
-    /// Optional — omitted when 0. It is what Activate(id) / Inactivate(id) target.
+    /// Optional — omitted when 0. It is what Set(B, id, ON|OFF) targets.
     /// </summary>
     [JsonPropertyName("id")]
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
