@@ -195,8 +195,11 @@ reformatage malheureux changerait alors la signification du fichier sans rien si
 | `update parallel\|sequential` | plan de mise à jour |
 | `seed N` | graine aléatoire |
 | `agent NOM [COULEUR]` | grain concret, couleur facultative |
+| `agent NOM with T1, masse 20` | tags et propriétés d'un grain sans parent |
+| `property NOM VALEUR` | caractéristique numérique d'un grain, avec sa valeur par défaut |
 | `abstract NOM is PARENT` | type abstrait, absent du fichier produit (`NOM` seul : famille racine) |
 | `agent NOM is PARENT with T1, T2 [COULEUR]` | sous-type concret, un seul parent |
+| `agent NOM is PARENT with T1 without T2` | héritage partiel : reçoit les caractères du parent sauf ceux listés |
 | `tag NOM` | caractéristique énumérée |
 | `field NOM [COULEUR] diff D life L dirs 4\|8` | champ |
 
@@ -376,6 +379,55 @@ tag Active. Name the agent you mean, or give the tag to a single one.
 4. Les identifiants sont attribués **après expansion**, dans l'ordre de déclaration. Deux
    compilations du même fichier donnent le même `.nbd2`.
 5. Types abstraits et tags ne sont **jamais** écrits dans le fichier.
+
+## 11bis. Héritage partiel — refuser un caractère de son parent
+
+Un sous-type reçoit les **caractères** de son parent : ses tags et ses propriétés. La clause
+`without` en retire, un par un. Elle accepte les trois sortes de caractères :
+
+```
+# declare
+- tag Active
+- tag Mobile
+- property masse 20
+- property energie 100
+
+- abstract Cell
+- agent Base is Cell with Active, Mobile, masse 20, energie 100
+- agent Sleek is Base with masse 5 without Mobile, energie
+- agent Dormant is Base without Active
+- agent Frozen is Base without croissance
+```
+
+| Type | Tags effectifs | Propriétés effectives |
+|---|---|---|
+| `Base` | Active, Mobile | masse 20, energie 100 |
+| `Sleek` | Active | masse 5 *(redéfinie)* |
+| `Dormant` | Mobile | masse 20, energie 100 |
+| `Frozen` | Active, Mobile | masse 20, energie 100 |
+
+Les règles :
+
+1. **Un tag s'hérite.** `Dormant` porte `Mobile` sans l'avoir écrit ; sans héritage, un tag ne
+   servirait qu'à l'agent qui le déclare.
+2. **Une propriété s'hérite, et se redéfinit.** `Sleek` remplace la valeur de `masse` sans la
+   retirer ; `energie` disparaît de son grain dans le fichier produit.
+3. **Un comportement s'hérite**, parce qu'un comportement écrit sur un type s'étend à ses
+   descendants (§11). `without croissance` désigne le **bloc** : le comportement n'est pas
+   étendu à `Frozen`, les autres descendants le reçoivent.
+4. **Un nom inconnu est une erreur.** `without` n'accepte qu'un tag déclaré, une propriété
+   déclarée ou le nom d'un bloc (ou d'un libellé) de comportement : un nom mal orthographié
+   arrête la compilation au lieu de ne rien retirer en silence.
+5. **L'ordre de déclaration ne change rien** pour un sous-type : les tags et les propriétés
+   sont résolus sur la chaîne complète des ancêtres, du plus lointain au plus proche.
+
+Les propriétés sont écrites dans le grain du fichier produit :
+
+```json
+"grains": [
+  { "name": "Sleek", "color": "Blue", "properties": [{ "name": "masse", "default": "5" }] }
+]
+```
 
 ## 12. Compilation
 

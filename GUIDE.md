@@ -89,7 +89,9 @@ commence par `and`, `or`, `;`, `,` ou `)`, ou si une parenthèse reste ouverte.
   Attributs facultatifs : `mob` (probabilité de mouvement), `life` (demi-vie), `icon`,
   `size`, `desc`, et `walls` (bords imperméables au lieu du tore par défaut).
 - `abstract NOM is PARENT` crée un type qui **n'existe pas** dans le fichier produit : il ne
-  sert qu'à regrouper des agents (`abstract Immune is Cell`). `abstract NOM` sans parent
+  sert qu'à regrouper des agents (`abstract Immune is Cell`). Un sous-type reçoit les tags, les
+  propriétés et les comportements de son parent ; la clause `without` en retire (`agent Sleek is
+  Base with masse 5 without Mobile, energie`, cf. LANGAGE.md §11bis). `abstract NOM` sans parent
   déclare une famille racine.
 - `agent NOM is PARENT with TAG` crée un sous-type. Le mot `is` remplace le symbole `<`,
   désormais refusé. Un seul parent, couleur facultative après les tags

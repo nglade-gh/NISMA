@@ -29,18 +29,38 @@ public sealed record UpdateDecl(int Line, bool Sequential) : Declaration(Line);
 
 public sealed record SeedDecl(int Line, int Seed) : Declaration(Line);
 
-/// <summary>Grain concret déclaré sans parent.</summary>
-public sealed record AgentDecl(int Line, string Name, string? Color, IReadOnlyDictionary<string, string> Attributes)
+/// <summary>Grain concret déclaré sans parent, avec ses tags et propriétés propres.</summary>
+public sealed record AgentDecl(
+    int Line,
+    string Name,
+    string? Color,
+    IReadOnlyDictionary<string, string> Attributes,
+    IReadOnlyList<string> Tags,
+    IReadOnlyDictionary<string, string> Properties,
+    IReadOnlyList<string> Without)
     : Declaration(Line);
 
 /// <summary>Type abstrait : jamais écrit dans le fichier produit.</summary>
 public sealed record AbstractDecl(int Line, string Name, string? Parent) : Declaration(Line);
 
-/// <summary>Grain concret sous-type d'un type abstrait, éventuellement porteur de tags.</summary>
-public sealed record ConcreteDecl(int Line, string Name, string Parent, IReadOnlyList<string> Tags, string? Color)
+/// <summary>
+/// Grain concret sous-type d'un type abstrait : tags et propriétés propres, et noms dont il est
+/// **déshérité** (`without`) — un tag, une propriété ou un comportement du parent.
+/// </summary>
+public sealed record ConcreteDecl(
+    int Line,
+    string Name,
+    string Parent,
+    IReadOnlyList<string> Tags,
+    IReadOnlyDictionary<string, string> Properties,
+    IReadOnlyList<string> Without,
+    string? Color)
     : Declaration(Line);
 
 public sealed record TagDecl(int Line, string Name) : Declaration(Line);
+
+/// <summary>Caractéristique numérique d'un grain : un nom et sa valeur par défaut.</summary>
+public sealed record PropertyDecl(int Line, string Name, string Value) : Declaration(Line);
 
 public sealed record FieldDecl(int Line, string Name, string? Color, double Diffusion, int HalfLife, int Directions, int Opacity)
     : Declaration(Line);

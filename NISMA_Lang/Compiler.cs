@@ -54,6 +54,14 @@ public sealed class Compiler
         public string? Parent { get; init; }
         public bool IsAbstract { get; init; }
         public List<string> Tags { get; } = new();
+
+        /// <summary>Propriétés déclarées par ce type : nom et valeur.</summary>
+        public Dictionary<string, string> Properties { get; } = new(StringComparer.Ordinal);
+
+        /// <summary>
+        /// Noms dont ce type est déshérité : un tag, une propriété ou un comportement du parent.
+        /// </summary>
+        public List<string> Without { get; } = new();
         public int Id { get; set; } = -1;
         public Dictionary<string, string> Attributes { get; } = new(StringComparer.OrdinalIgnoreCase);
         public bool IsConcrete => !IsAbstract;
@@ -67,6 +75,9 @@ public sealed class Compiler
     private readonly Dictionary<string, int> _fieldIds = new(StringComparer.Ordinal);
     private readonly List<string> _notes = new();
     private readonly HashSet<string> _tags = new(StringComparer.Ordinal);
+
+    /// <summary>Valeur par défaut des propriétés déclarées : `property masse 20`.</summary>
+    private readonly Dictionary<string, string> _propertyDefaults = new(StringComparer.Ordinal);
 
     private int _gridWidth = 50;
     private int _gridHeight = 50;
@@ -152,7 +163,15 @@ public sealed class Compiler
                 case SeedDecl seed:
                     _seed = seed.Seed;
                     break;
-                case TagDecl:
+                case TagDecl tag:
+                    _tags.Add(tag.Name);
+                    break;
+
+                case PropertyDecl property:
+                    if (_propertyDefaults.ContainsKey(property.Name))
+                        throw new ScriptException(property.Line,
+                            $"propriété « {property.Name} » déclarée deux fois");
+                    _propertyDefaults[property.Name] = property.Value;
                     break;
                 case AbstractDecl abs:
                     if (_types.ContainsKey(abs.Name))
@@ -170,6 +189,15 @@ public sealed class Compiler
                         info.Tags.Add(tag);
                     }
 
+                    foreach (var (property, value) in concrete.Properties)
+                    {
+                        if (!_propertyDefaults.ContainsKey(property))
+                            throw new ScriptException(concrete.Line,
+                                $"propriété « {property} » utilisée mais jamais déclarée (property {property} VALEUR)");
+                        info.Properties[property] = value;
+                    }
+
+                    info.Without.AddRange(concrete.Without);
                     _types[concrete.Name] = info;
                     break;
                 case AgentDecl agent:
@@ -177,6 +205,22 @@ public sealed class Compiler
                         throw new ScriptException(agent.Line, $"agent « {agent.Name} » déclaré deux fois");
                     var plain = new TypeInfo { Name = agent.Name, Parent = null, IsAbstract = false };
                     foreach (var (key, value) in agent.Attributes) plain.Attributes[key] = value;
+                    foreach (var tag in agent.Tags)
+                    {
+                        if (!_tags.Contains(tag))
+                            throw new ScriptException(agent.Line, $"tag « {tag} » utilisé mais jamais déclaré");
+                        plain.Tags.Add(tag);
+                    }
+
+                    foreach (var (property, value) in agent.Properties)
+                    {
+                        if (!_propertyDefaults.ContainsKey(property))
+                            throw new ScriptException(agent.Line,
+                                $"propriété « {property} » utilisée mais jamais déclarée (property {property} VALEUR)");
+                        plain.Properties[property] = value;
+                    }
+
+                    plain.Without.AddRange(agent.Without);
                     _types[agent.Name] = plain;
                     break;
                 case ProcessDecl proc:
@@ -221,6 +265,26 @@ public sealed class Compiler
                 throw new ScriptException(0, $"parent inconnu « {info.Parent} » pour « {info.Name} »");
         }
 
+        // `without` doit désigner quelque chose d'héritable : un tag, une propriété, un comportement
+        var behaviourNames = new HashSet<string>(StringComparer.Ordinal);
+        foreach (var rule in _script.Rules)
+        {
+            if (rule.Group is not null) behaviourNames.Add(rule.Group);
+            if (rule.Label is not null) behaviourNames.Add(rule.Label);
+        }
+
+        foreach (var info in _types.Values)
+        {
+            foreach (var name in info.Without)
+            {
+                if (_tags.Contains(name) || _propertyDefaults.ContainsKey(name) ||
+                    behaviourNames.Contains(name)) continue;
+                throw new ScriptException(0,
+                    $"« {info.Name} » est déshérité de « {name} », qui n'est ni un tag, ni une propriété, " +
+                    "ni un comportement déclaré");
+            }
+        }
+
         AssignColors();
 
         foreach (var field in _fieldDecls)
@@ -258,6 +322,11 @@ public sealed class Compiler
             info.Id = nextId++;
             var grain = new Grain(info.Id, info.Name, _colors[name]);
             ApplyAttributes(grain, info.Attributes);
+            var properties = EffectiveProperties(info);
+            if (properties.Count > 0)
+                grain.Properties = properties
+                    .Select(p => new GrainProperty { Name = p.Name, Default = p.Value })
+                    .ToList();
             root.Grains.Add(grain);
             _grains.Add(grain);
         }
@@ -440,6 +509,14 @@ public sealed class Compiler
 
             foreach (var subject in subjects)
             {
+                // un descendant peut refuser un comportement de son parent : `without <bloc>`
+                var inherited = rule.Label ?? rule.Group;
+                if (RejectsBehaviour(subject, inherited))
+                {
+                    _notes.Add($"ligne {rule.Line} : « {subject.Name} » est déshérité de « {inherited} »");
+                    continue;
+                }
+
                 var name = rule.Label ?? (rule.Group is null ? DefaultName(rule, subject) : $"{rule.Group}/{index + 1}");
                 int? mainReactive = rule.Neighbour || rule.Kind == RuleKind.Spawn ? null : subject.Id;
                 int? mainProduct = rule.Neighbour || rule.Kind == RuleKind.Die ? null : productId;
@@ -882,10 +959,83 @@ public sealed class Compiler
         }
 
         if (_tags.Contains(name))
-            return _types.Values.Where(t => t.IsConcrete && t.Tags.Contains(name)).ToList();
+            return _types.Values
+                .Where(t => t.IsConcrete && t.Emitted && EffectiveTags(t).Contains(name))
+                .ToList();
 
         if (line == 0) return new List<TypeInfo>();
         throw new ScriptException(line, $"« {name} » n'est ni un agent, ni un type, ni un tag déclaré");
+    }
+
+    /// <summary>
+    /// Tags effectifs : ceux du type et de ses ancêtres, moins ceux dont il est déshérité par
+    /// `without`. Un type hérite donc des caractéristiques de son parent, et peut en refuser.
+    /// </summary>
+    private List<string> EffectiveTags(TypeInfo info)
+    {
+        var chain = new List<TypeInfo>();
+        var guard = 0;
+        for (var current = info; current is not null && guard++ < 32;)
+        {
+            chain.Insert(0, current);
+            current = current.Parent is not null && _types.TryGetValue(current.Parent, out var parent)
+                ? parent
+                : null;
+        }
+
+        var tags = new List<string>();
+        foreach (var type in chain)
+        {
+            foreach (var tag in type.Tags)
+                if (!tags.Contains(tag)) tags.Add(tag);
+            foreach (var name in type.Without) tags.Remove(name);
+        }
+
+        return tags;
+    }
+
+    /// <summary>
+    /// Propriétés effectives : celles des ancêtres d'abord, puis du type (une redéfinition
+    /// remplace la valeur), moins celles dont il est déshérité. Une propriété déclarée par un
+    /// ancêtre puis retirée par `without` ne figure pas dans le grain produit.
+    /// </summary>
+    private List<(string Name, string Value)> EffectiveProperties(TypeInfo info)
+    {
+        var chain = new List<TypeInfo>();
+        var guard = 0;
+        for (var current = info; current is not null && guard++ < 32;)
+        {
+            chain.Insert(0, current);
+            current = current.Parent is not null && _types.TryGetValue(current.Parent, out var parent)
+                ? parent
+                : null;
+        }
+
+        var values = new List<(string Name, string Value)>();
+        foreach (var type in chain)
+        {
+            foreach (var (name, value) in type.Properties)
+            {
+                var index = values.FindIndex(v => v.Name == name);
+                if (index >= 0) values[index] = (name, value);
+                else values.Add((name, value));
+            }
+
+            foreach (var name in type.Without)
+            {
+                var index = values.FindIndex(v => v.Name == name);
+                if (index >= 0) values.RemoveAt(index);
+            }
+        }
+
+        return values;
+    }
+
+    /// <summary>Vrai si [info] refuse le comportement nommé [name] par `without`.</summary>
+    private bool RejectsBehaviour(TypeInfo info, string? name)
+    {
+        if (string.IsNullOrEmpty(name)) return false;
+        return info.Without.Contains(name, StringComparer.Ordinal);
     }
 
     private bool DescendsFrom(TypeInfo candidate, string ancestor)

@@ -104,6 +104,18 @@ public sealed class Parser
 
         if (head.Is("tag")) return new TagDecl(line, ExpectWord(tokens, 1, line));
 
+        // caractéristique numérique d'un grain : property masse 20
+        if (head.Is("property"))
+        {
+            var propertyName = ExpectWord(tokens, 1, line);
+            if (tokens.Count < 3) throw new ScriptException(line, $"propriété « {propertyName} » sans valeur");
+            var raw = tokens[2].Text;
+            if (!double.TryParse(raw, System.Globalization.NumberStyles.Float,
+                    System.Globalization.CultureInfo.InvariantCulture, out _))
+                throw new ScriptException(line, $"valeur de propriété invalide « {raw} »");
+            return new PropertyDecl(line, propertyName, raw);
+        }
+
         if (head.Is("abstract"))
         {
             var name = ExpectWord(tokens, 1, line);
@@ -162,17 +174,19 @@ public sealed class Parser
             {
                 var parent = ExpectWord(tokens, 3, line);
                 var tags = new List<string>();
+                var properties = new Dictionary<string, string>(StringComparer.Ordinal);
+                var without = new List<string>();
                 var cursor = 4;
                 if (cursor < tokens.Count && tokens[cursor].Is("with"))
                 {
                     cursor++;
-                    while (cursor < tokens.Count && !tokens[cursor].Is("["))
-                    {
-                        if (tokens[cursor].Kind == TokKind.Word) tags.Add(tokens[cursor].Text);
-                        else if (!tokens[cursor].Is(","))
-                            throw new ScriptException(line, $"tag inattendu « {tokens[cursor].Text} »");
-                        cursor++;
-                    }
+                    ReadCharacteristics(tokens, ref cursor, line, tags, properties);
+                }
+
+                if (cursor < tokens.Count && tokens[cursor].Is("without"))
+                {
+                    cursor++;
+                    ReadWithout(tokens, ref cursor, line, without);
                 }
 
                 var subtypeColor = cursor < tokens.Count && tokens[cursor].Is("[")
@@ -180,7 +194,7 @@ public sealed class Parser
                     : null;
                 if (cursor < tokens.Count)
                     throw new ScriptException(line, $"texte inattendu après la déclaration : « {tokens[cursor].Text} »");
-                return new ConcreteDecl(line, name, parent, tags, subtypeColor);
+                return new ConcreteDecl(line, name, parent, tags, properties, without, subtypeColor);
             }
 
             var index = 2;
@@ -190,6 +204,20 @@ public sealed class Parser
             else if (index < tokens.Count && tokens[index].Kind == TokKind.Word)
                 throw new ScriptException(line,
                     $"la couleur s'écrit entre crochets : agent {name} [{tokens[index].Text}]");
+
+            var plainTags = new List<string>();
+            var plainProperties = new Dictionary<string, string>(StringComparer.Ordinal);
+            var plainWithout = new List<string>();
+            if (index < tokens.Count && tokens[index].Is("with"))
+            {
+                index++;
+                ReadCharacteristics(tokens, ref index, line, plainTags, plainProperties);
+                if (index < tokens.Count && tokens[index].Is("without"))
+                {
+                    index++;
+                    ReadWithout(tokens, ref index, line, plainWithout);
+                }
+            }
 
             var attributes = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
             for (var i = index; i < tokens.Count; i++)
@@ -206,7 +234,7 @@ public sealed class Parser
                 attributes[key] = tokens[++i].Text;
             }
 
-            return new AgentDecl(line, name, color, attributes);
+            return new AgentDecl(line, name, color, attributes, plainTags, plainProperties, plainWithout);
         }
 
         // Agent produces|absorbs|lets FIELD VALUE
@@ -611,6 +639,59 @@ public sealed class Parser
     // Conditions
     // -----------------------------------------------------------------------
 
+    /// <summary>
+    /// Lit la liste de `with` : un mot seul est un tag, un mot suivi d'un nombre est une
+    /// propriété (`with Active, masse 20`). Les virgules sont facultatives.
+    /// </summary>
+    private static void ReadCharacteristics(
+        List<Tok> tokens, ref int cursor, int line,
+        List<string> tags, Dictionary<string, string> properties)
+    {
+        while (cursor < tokens.Count && !tokens[cursor].Is("[") && !tokens[cursor].Is("without"))
+        {
+            var token = tokens[cursor];
+            if (token.Is(","))
+            {
+                cursor++;
+                continue;
+            }
+
+            if (token.Kind != TokKind.Word)
+                throw new ScriptException(line, $"caractéristique inattendue « {token.Text} »");
+
+            var name = token.Text;
+            cursor++;
+            if (cursor < tokens.Count && tokens[cursor].Kind == TokKind.Number)
+            {
+                properties[name] = tokens[cursor].Text;
+                cursor++;
+            }
+            else
+            {
+                tags.Add(name);
+            }
+        }
+    }
+
+    /// <summary>Lit `without` : des noms de tags, de propriétés ou de comportements.</summary>
+    private static void ReadWithout(List<Tok> tokens, ref int cursor, int line, List<string> without)
+    {
+        while (cursor < tokens.Count && !tokens[cursor].Is("["))
+        {
+            var token = tokens[cursor];
+            if (token.Is(","))
+            {
+                cursor++;
+                continue;
+            }
+
+            if (token.Kind != TokKind.Word)
+                throw new ScriptException(line, $"nom inattendu après « without » : « {token.Text} »");
+            without.Add(token.Text);
+            cursor++;
+        }
+    }
+
     private sealed class ConditionReader
     {
         private readonly List<Tok> _tokens;
@@ -796,5 +877,6 @@ public sealed class Parser
             _pos++;
             return op;
         }
+
     }
 }

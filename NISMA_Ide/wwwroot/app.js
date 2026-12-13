@@ -8,8 +8,8 @@
     // sections
     declare: 1, modifiers: 1, model: 1, process: 1, start: 1,
     // déclarations
-    grid: 1, update: 1, seed: 1, agent: 1, abstract: 1, tag: 1, field: 1,
-    produces: 1, absorbs: 1, lets: 1, with: 1, description: 1,
+    grid: 1, update: 1, seed: 1, agent: 1, abstract: 1, tag: 1, property: 1, field: 1,
+    produces: 1, absorbs: 1, lets: 1, with: 1, without: 1, description: 1,
     mob: 1, life: 1, diff: 1, dirs: 1, opacity: 1, walls: 1, icon: 1, size: 1, desc: 1,
     parallel: 1, sequential: 1,
     // comportements

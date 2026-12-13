@@ -56,6 +56,19 @@ Couleur facultative d'un agent ou d'un champ, entre crochets, après le nom :
 `agent Cell [Lime]`. Sans couleur, NISMA en tire une dans la palette vive de Centyllion, en
 évitant celles déjà prises.
 
+**caractère** — ce qu'un type transmet à ses descendants : un tag ou une propriété. Un
+comportement écrit sur le type s'étend aussi aux descendants. `without` en retire.
+
+**déshériter** — `agent X is Parent without Mobile` : `X` ne reçoit pas le caractère nommé.
+Trois sortes : un tag, une propriété, un comportement (désigné par son bloc).
+
+**héritage partiel** — héritage d'un parent dont on refuse certains caractères. Le reste
+descend normalement ; l'héritage complet reste la règle quand aucune clause `without` n'est
+écrite.
+
+**propriété** — caractéristique numérique d'un grain, déclarée par `property masse 20`, attachée
+par `with masse 20` et écrite dans le grain du fichier produit. Elle s'hérite comme un tag.
+
 ## Mots, de A à Z
 
 ### `absorbs`

@@ -7,6 +7,16 @@ namespace NISMA_Core;
 /// <summary>
 /// Represents a grain type in the NetBioDyn model.
 /// </summary>
+/// <summary>Caractéristique numérique d'un grain : son nom et sa valeur par défaut.</summary>
+public sealed class GrainProperty
+{
+    [JsonPropertyName("name")]
+    public string Name { get; set; } = string.Empty;
+
+    [JsonPropertyName("default")]
+    public string Default { get; set; } = string.Empty;
+}
+
 public class Grain
 {
     /// <summary>Unique identifier of the grain type.</summary>
@@ -79,6 +89,11 @@ public class Grain
     /// <summary>Effective boundary conditions (toric everywhere when unset).</summary>
     [JsonIgnore]
     public BoundaryConditions EffectiveBoundaryConditions => BoundaryConditions ?? new BoundaryConditions();
+
+    /// <summary>Caractéristiques numériques du grain (nom, valeur par défaut). Optional.</summary>
+    [JsonPropertyName("properties")]
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
+    public List<GrainProperty>? Properties { get; set; }
 
     /// <summary>Description of the grain. Optional.</summary>
     [JsonPropertyName("description")]
