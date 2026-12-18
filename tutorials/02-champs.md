@@ -8,21 +8,21 @@ déclare les deux de la même façon, dans `# declare`.
 
 ```ni
 # declare
-- model "Herbe" description "Un champ qui pousse, diffuse et se broute"
-- grid 60 60
-- seed 11
+model "Herbe" description "Un champ qui pousse, diffuse et se broute"
+grid 60 60
+seed 11
 
-- agent Sheep [White]
-- field Grass diff 0.2 life 6 dirs 4
-- Sheep produces Grass 0.4
+agent Sheep [White]
+field Grass diff 0.2 life 6 dirs 4
+Sheep produces Grass 0.4
 
 # model
 ## pâturage
-- Sheep spawns when finds Sheep >= 2 and Grass > 0.6
-- Sheep dies when finds Sheep >= 4 or Grass < 0.1
+Sheep spawns when finds Sheep >= 2 and Grass > 0.6
+Sheep dies when finds Sheep >= 4 or Grass < 0.1
 
 # start
-- 200 Sheep random
+200 Sheep random
 ```
 
 ## Les quatre nombres d'un champ
@@ -45,7 +45,7 @@ valeur. On peut mélanger un décompte de voisins et une valeur de champ dans la
 condition :
 
 ```
-- Sheep spawns when finds Sheep >= 2 and Grass > 0.6
+Sheep spawns when finds Sheep >= 2 and Grass > 0.6
 ```
 
 Un champ ne se déclare pas dans `# start` : il n'a pas de position. Sa valeur initiale est

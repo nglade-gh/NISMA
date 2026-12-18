@@ -11,24 +11,24 @@ Un script NISMA est fait de sections, repérées par `#` comme les titres d'un t
 - `# model` — ce qui se passe : les comportements ;
 - `# start` — l'état initial de la simulation.
 
-Les lignes d'une section commencent par un tiret. Les commentaires commencent par `//`.
+**Chaque ligne non vide est une instruction : aucun tiret n'est nécessaire** (le tiret ou l'étoile en tête reste accepté pour les anciens scripts). Les commentaires commencent par `//`.
 
 ## Le script
 
 ```ni
 # declare
-- model "Jeu de la vie" description "Automate cellulaire de Conway"
-- grid 50 50
-- seed 42
-- agent Cell [Lime] walls
+model "Jeu de la vie" description "Automate cellulaire de Conway"
+grid 50 50
+seed 42
+agent Cell [Lime] walls
 
 # model
 ## growth
-- Birth: Cell spawns when finds 3 Cell
-- Death: Cell dies when finds Cell < 2 or finds Cell > 3
+Birth: Cell spawns when finds 3 Cell
+Death: Cell dies when finds Cell < 2 or finds Cell > 3
 
 # start
-- 178 Cell random
+178 Cell random
 ```
 
 ## Ce que chaque ligne veut dire

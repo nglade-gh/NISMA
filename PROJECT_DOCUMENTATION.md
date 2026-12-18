@@ -267,6 +267,33 @@ utilisent `AddProduct(grain, dx, dy)` (dans le voisinage) ou `AddProduct(grain, 
 contenu est le même JSON que `.netbiodyn`, que les fichiers historiques restent
 lisibles (bouton « Charger » / « Import »).
 
+### 2.7 Langage naturel : mesures, géométries, exports et tiret facultatif (2026-12-18)
+
+Le compilateur `NISMA_Lang` accepte trois sections supplémentaires, dans l'ordre
+`declare`, `measures`, `geometries`, `exports`, `modifiers`, `model`, `process`, `start` :
+
+- `# measures` : blocs `## nom` avec `shape point|line|rect|circle|stencil …`,
+  `property NOM count|density|sum|mean|min|max|area …`, `cadence`, `disabled`,
+  `description`, `id` ;
+- `# geometries` : blocs `## nom` avec `shape …` et
+  `target agent AGENT open|blocked [predicate "…"]` (`all`), ou
+  `target field CHAMP neumann|transparent|dirichlet [valeur] [predicate "…"]` ;
+- `# exports` : blocs `## nom` avec `file "nom.csv"` (obligatoire), `separator`,
+  `decimal`, `predicate`, `disabled`, `description`, `id` et des lignes
+  `column NOM <source> …` (`step`, `total_agents`, `agent_count`,
+  `agent_position_x`, `agent_position_y`, `agent_property`, `measure`, `field`,
+  `formula`).
+
+Les formes, cibles et colonnes sont converties en `MeasureShape`, `BoundaryTarget` et
+`ExportColumn` (`NISMA_Core/ModelElements.cs`) ; les noms de grains, champs et mesures sont
+résolus à la compilation ; les identifiants sont attribués dans l'ordre de déclaration sauf
+`id N`. Spécification et exemples : `LANGAGE.md` §5bis, `GUIDE.md` §3bis,
+`scripts/capteurs.ni`.
+
+Le tiret de tête des objets n'est plus exigé par le lexeur : chaque ligne non vide est un
+objet logique. Un tiret ou une étoile en tête reste accepté et retiré pour lire les anciens
+scripts ; les scripts, tutoriels et exemples de la documentation sont désormais sans tiret.
+
 ## 3. Les exemples
 
 | Exemple | Fichier généré | Caractéristique |

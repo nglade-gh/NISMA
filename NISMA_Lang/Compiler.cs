@@ -12,6 +12,9 @@ public sealed class CompilationResult
     public List<string> Audit { get; } = new();
     public int BehaviourCount => Model.Model.Behaviours.Count;
     public int GrainCount => Model.Model.Grains.Count;
+    public int MeasureCount => Model.Model.Measures.Count;
+    public int GeometryCount => Model.Model.Geometries.Count;
+    public int ExportCount => Model.Model.Exports.Count;
 }
 
 /// <summary>
@@ -73,6 +76,12 @@ public sealed class Compiler
     private readonly Script _script;
     private readonly Dictionary<string, TypeInfo> _types = new(StringComparer.Ordinal);
     private readonly Dictionary<string, int> _fieldIds = new(StringComparer.Ordinal);
+    private readonly List<MeasureDecl> _measureDecls = new();
+    private readonly List<GeometryDecl> _geometryDecls = new();
+    private readonly List<ExportDecl> _exportDecls = new();
+    private readonly Dictionary<string, int> _measureIds = new(StringComparer.Ordinal);
+    private readonly Dictionary<string, int> _geometryIds = new(StringComparer.Ordinal);
+    private readonly Dictionary<string, int> _exportIds = new(StringComparer.Ordinal);
     private readonly List<string> _notes = new();
     private readonly HashSet<string> _tags = new(StringComparer.Ordinal);
 
@@ -110,6 +119,9 @@ public sealed class Compiler
         var root = model.Model;
 
         RegisterDeclarations(model, root);
+        AddMeasures(root);
+        AddGeometries(root);
+        AddExports(root);
         AddProductions(root);
         AddProcessEffects(root);
         AddBehaviours(root);
@@ -251,6 +263,24 @@ public sealed class Compiler
                     _fieldIds[field.Name] = _fieldIds.Count;
                     _fieldDecls.Add(field);
                     break;
+
+                case MeasureDecl measure:
+                    if (_measureDecls.Any(existing => existing.Name == measure.Name))
+                        throw new ScriptException(measure.Line, $"mesure « {measure.Name} » déclarée deux fois");
+                    _measureDecls.Add(measure);
+                    break;
+
+                case GeometryDecl geometry:
+                    if (_geometryDecls.Any(existing => existing.Name == geometry.Name))
+                        throw new ScriptException(geometry.Line, $"géométrie « {geometry.Name} » déclarée deux fois");
+                    _geometryDecls.Add(geometry);
+                    break;
+
+                case ExportDecl export:
+                    if (_exportDecls.Any(existing => existing.Name == export.Name))
+                        throw new ScriptException(export.Line, $"export « {export.Name} » déclaré deux fois");
+                    _exportDecls.Add(export);
+                    break;
             }
 
             // les formes traduites plus loin (transitions, durées, effets, productions)
@@ -301,7 +331,7 @@ public sealed class Compiler
         foreach (var declaration in _script.Declarations)
         {
             if (declaration is ProductionDecl or TransitionDecl or StateReactionDecl
-                or StateEffectDecl or StayDecl) continue;
+                or StateEffectDecl or StayDecl or MeasureDecl or GeometryDecl or ExportDecl) continue;
             Consume(declaration, RegistryTarget(declaration));
         }
 
@@ -479,6 +509,266 @@ public sealed class Compiler
             }
 
             Consume(decl, $"{decl.Verb} {decl.Field} sur « {decl.Agent} »");
+        }
+    }
+
+    // -----------------------------------------------------------------------
+    // Mesures, géométries, exports
+    // -----------------------------------------------------------------------
+
+    private static Dictionary<string, int> AssignIds(IEnumerable<(string Name, int? Id, int Line)> items)
+    {
+        var materialized = items.ToList();
+        var used = new HashSet<int>();
+        foreach (var item in materialized.Where(entry => entry.Id is not null))
+        {
+            if (!used.Add(item.Id!.Value))
+                throw new ScriptException(item.Line, $"identifiant {item.Id} déjà utilisé");
+        }
+
+        var result = new Dictionary<string, int>(StringComparer.Ordinal);
+        var next = 0;
+        foreach (var item in materialized)
+        {
+            if (item.Id is not null)
+            {
+                result[item.Name] = item.Id.Value;
+                continue;
+            }
+
+            while (used.Contains(next)) next++;
+            used.Add(next);
+            result[item.Name] = next;
+        }
+
+        return result;
+    }
+
+    private static MeasureShape BuildShape(ShapeSpec spec)
+    {
+        MeasureShape shape;
+        var fillable = false;
+        switch (spec.Kind)
+        {
+            case "point":
+                shape = new MeasureShapePoint { X = spec.Args[0], Y = spec.Args[1] };
+                break;
+            case "line":
+                shape = new MeasureShapeLine { X = spec.Args[0], Y = spec.Args[1], W = spec.Args[2], H = spec.Args[3] };
+                break;
+            case "rect":
+                shape = new MeasureShapeRect { X1 = spec.Args[0], Y1 = spec.Args[1], X2 = spec.Args[2], Y2 = spec.Args[3] };
+                fillable = true;
+                break;
+            case "circle":
+                shape = new MeasureShapeCircle { Cx = spec.Args[0], Cy = spec.Args[1], Radius = spec.Args[2] };
+                fillable = true;
+                break;
+            case "stencil":
+                shape = new MeasureShapeStencil { X = spec.Args[0], Y = spec.Args[1], Text = spec.Text ?? "" };
+                break;
+            default:
+                throw new ScriptException(spec.Line, $"forme inconnue « {spec.Kind} »");
+        }
+
+        shape.Mode = spec.Mode;
+        if (fillable && !spec.Fill)
+        {
+            if (shape is MeasureShapeRect rect) rect.Fill = false;
+            else if (shape is MeasureShapeCircle circle) circle.Fill = false;
+        }
+
+        return shape;
+    }
+
+    private string RequireProperty(string? name, int line, string context)
+    {
+        if (string.IsNullOrWhiteSpace(name))
+            throw new ScriptException(line, $"{context} : nom de propriété manquant");
+        var property = name!;
+        if (property != "age" && !_propertyDefaults.ContainsKey(property))
+            throw new ScriptException(line,
+                $"{context} : propriété « {property} » utilisée mais jamais déclarée (property {property} VALEUR)");
+        return property;
+    }
+
+    private MeasureProperty BuildMeasureProperty(MeasurePropertySpec spec, string measureName)
+    {
+        var operation = spec.Operation switch
+        {
+            "count" => "count",
+            "density" => "density",
+            "sum" => "sum",
+            "mean" => "mean",
+            "min" => "min",
+            "max" => "max",
+            "area" => "area",
+            _ => throw new ScriptException(spec.Line, $"opération de mesure inconnue « {spec.Operation} »"),
+        };
+        var property = new MeasureProperty
+        {
+            Name = spec.Name,
+            Operation = operation == "count" ? null : operation,
+        };
+        if (operation is "count" or "density")
+        {
+            if (spec.Grain is null)
+                throw new ScriptException(spec.Line, $"mesure « {measureName} » : type d'agent manquant pour {operation}");
+            property.Grain = ConcreteGrain(spec.Grain, spec.Line).Id;
+        }
+        else if (operation != "area")
+        {
+            property.Property = RequireProperty(spec.Property, spec.Line,
+                $"mesure « {measureName} » propriété « {spec.Name} »");
+        }
+
+        return property;
+    }
+
+    private void AddMeasures(NISMA_Core.Model root)
+    {
+        foreach (var entry in AssignIds(_measureDecls.Select(m => (m.Name, m.Id, m.Line))))
+            _measureIds[entry.Key] = entry.Value;
+
+        foreach (var decl in _measureDecls)
+        {
+            var measure = new Measure
+            {
+                Id = _measureIds[decl.Name],
+                Name = decl.Name,
+            };
+            if (decl.Shapes.Count > 0) measure.Shapes = decl.Shapes.Select(BuildShape).ToList();
+            if (decl.Properties.Count > 0)
+                measure.Properties = decl.Properties.Select(p => BuildMeasureProperty(p, decl.Name)).ToList();
+            if (decl.Cadence != 1) measure.Cadence = decl.Cadence;
+            if (!decl.Enabled) measure.Enabled = false;
+            if (!string.IsNullOrWhiteSpace(decl.Description)) measure.Description = decl.Description;
+            root.Measures.Add(measure);
+            Consume(decl, $"mesure « {decl.Name} »");
+        }
+    }
+
+    private void AddGeometries(NISMA_Core.Model root)
+    {
+        foreach (var entry in AssignIds(_geometryDecls.Select(g => (g.Name, g.Id, g.Line))))
+            _geometryIds[entry.Key] = entry.Value;
+
+        foreach (var decl in _geometryDecls)
+        {
+            var geometry = new Geometry
+            {
+                Id = _geometryIds[decl.Name],
+                Name = decl.Name,
+            };
+            if (decl.Shapes.Count > 0) geometry.Shapes = decl.Shapes.Select(BuildShape).ToList();
+            if (decl.Targets.Count > 0)
+            {
+                geometry.Targets = new List<BoundaryTarget>();
+                foreach (var spec in decl.Targets)
+                {
+                    if (spec.IsAgent)
+                    {
+                        var target = new BoundaryTargetAgent
+                        {
+                            Predicate = string.IsNullOrWhiteSpace(spec.Predicate) ? null : spec.Predicate,
+                            Open = spec.Open ? true : null,
+                        };
+                        if (spec.Grain is not null) target.Grain = ConcreteGrain(spec.Grain, spec.Line).Id;
+                        geometry.Targets.Add(target);
+                    }
+                    else
+                    {
+                        var target = new BoundaryTargetField
+                        {
+                            Predicate = string.IsNullOrWhiteSpace(spec.Predicate) ? null : spec.Predicate,
+                            Mode = spec.Mode,
+                            Value = spec.Value,
+                        };
+                        if (spec.Field is not null)
+                        {
+                            if (!_fieldIds.TryGetValue(spec.Field, out var fieldId))
+                                throw new ScriptException(spec.Line, $"champ « {spec.Field} » inconnu");
+                            target.FieldId = fieldId;
+                        }
+
+                        geometry.Targets.Add(target);
+                    }
+                }
+            }
+
+            if (!decl.Enabled) geometry.Enabled = false;
+            if (!string.IsNullOrWhiteSpace(decl.Description)) geometry.Description = decl.Description;
+            root.Geometries.Add(geometry);
+            Consume(decl, $"géométrie « {decl.Name} »");
+        }
+    }
+
+    private void AddExports(NISMA_Core.Model root)
+    {
+        foreach (var entry in AssignIds(_exportDecls.Select(e => (e.Name, e.Id, e.Line))))
+            _exportIds[entry.Key] = entry.Value;
+
+        foreach (var decl in _exportDecls)
+        {
+            if (string.IsNullOrWhiteSpace(decl.FileName))
+                throw new ScriptException(decl.Line, $"export « {decl.Name} » : file \"nom.csv\" attendu");
+
+            var export = new Export
+            {
+                Id = _exportIds[decl.Name],
+                Name = decl.Name,
+                FileName = decl.FileName,
+            };
+            if (decl.Separator != "tab") export.Separator = decl.Separator;
+            if (decl.DecimalSeparator != "dot") export.DecimalSeparator = decl.DecimalSeparator;
+            if (!string.IsNullOrWhiteSpace(decl.Predicate)) export.Predicate = decl.Predicate;
+            if (!decl.Enabled) export.Enabled = false;
+            if (!string.IsNullOrWhiteSpace(decl.Description)) export.Description = decl.Description;
+
+            if (decl.Columns.Count > 0)
+            {
+                export.Columns = new List<ExportColumn>();
+                foreach (var spec in decl.Columns)
+                {
+                    var column = new ExportColumn
+                    {
+                        Name = spec.Name,
+                        Type = spec.Type == "number" ? null : spec.Type,
+                        Source = spec.Source == "formula" ? null : spec.Source,
+                        Formula = string.IsNullOrEmpty(spec.Formula) ? null : spec.Formula,
+                        Property = string.IsNullOrEmpty(spec.Property) ? null : spec.Property,
+                        Aggregate = string.IsNullOrEmpty(spec.Aggregate) ? null : spec.Aggregate,
+                    };
+                    if (spec.Grain is not null) column.Grain = ConcreteGrain(spec.Grain, spec.Line).Id;
+                    if (spec.Field is not null)
+                    {
+                        if (!_fieldIds.TryGetValue(spec.Field, out var fieldId))
+                            throw new ScriptException(spec.Line, $"champ « {spec.Field} » inconnu");
+                        column.Field = fieldId;
+                    }
+
+                    if (spec.Measure is not null)
+                    {
+                        if (!_measureIds.TryGetValue(spec.Measure, out var measureId))
+                            throw new ScriptException(spec.Line, $"mesure « {spec.Measure} » inconnue");
+                        column.Measure = measureId;
+                        var measureDecl = _measureDecls.First(m => m.Name == spec.Measure);
+                        if (string.IsNullOrWhiteSpace(spec.MeasureProperty) ||
+                            measureDecl.Properties.All(p => p.Name != spec.MeasureProperty))
+                            throw new ScriptException(spec.Line,
+                                $"la mesure « {spec.Measure} » n'a pas de propriété « {spec.MeasureProperty} »");
+                        column.MeasureProperty = spec.MeasureProperty;
+                    }
+
+                    if (spec.Source == "agent_property")
+                        RequireProperty(spec.Property, spec.Line, $"export « {decl.Name} » colonne « {spec.Name} »");
+
+                    export.Columns.Add(column);
+                }
+            }
+
+            root.Exports.Add(export);
+            Consume(decl, $"export « {decl.Name} »");
         }
     }
 

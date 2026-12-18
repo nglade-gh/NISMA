@@ -514,8 +514,8 @@ Source : Ptolemy II. Le modèle nomme qui décide de l'ordre.
 
 ```
 # declare
-- schedule parallel          // défaut
-- schedule sequential        // équivalent de update sequential
+schedule parallel          // défaut
+schedule sequential        // équivalent de update sequential
 ```
 
 Dans le `.nbd2` : `model.updatePlan`. Un troisième mode (`shuffled`, ordre tiré au sort à
@@ -530,10 +530,10 @@ processus temporel ».
 ```
 # model
 ## cycle cellulaire
-- Cell is Quiescent
-- Cell becomes Active when IL2 > 1
-- Cell stays Active for 5 steps
-- Cell returns to Quiescent
+Cell is Quiescent
+Cell becomes Active when IL2 > 1
+Cell stays Active for 5 steps
+Cell returns to Quiescent
 ```
 
 Compilation, entièrement dans le format actuel :
@@ -558,9 +558,9 @@ qu'il a déjà connu repart de zéro. C'est cohérent avec NetBioDyn, et il faut
 Source : Lustre (calcul d'horloge), GAMA (`every`).
 
 ```
-- Cell acts every 3 steps
-- Cell acts after 10 steps
-- Cell acts for 20 steps
+Cell acts every 3 steps
+Cell acts after 10 steps
+Cell acts for 20 steps
 ```
 
 Compilation : `step % 3 == 0`, `step > 10`, `step <= 20` — en formule ou en prédicat
@@ -574,10 +574,10 @@ Source : Inform 7 (before / instead / after / every turn).
 ```
 # model
 ## infection (before growth)
-- neighbour Virus -> Debris when finds Virus
+neighbour Virus -> Debris when finds Virus
 
 ## growth (after infection)
-- Cell spawns when finds 3 Cell
+Cell spawns when finds 3 Cell
 ```
 
 Compilation : l'ordre des blocs devient l'ordre des comportements dans `behaviours[]`.
@@ -593,9 +593,9 @@ Source : Gherkin. Le modèle porte ses propres tests.
 
 ```
 # scenario "l'infection gagne en 20 pas"
-- given 50 Cell and 5 Virus
-- when 20 steps
-- then finds Virus > 20
+given 50 Cell and 5 Virus
+when 20 steps
+then finds Virus > 20
 ```
 
 **Attention** : NISMA ne simule pas. Un tel scénario n'est aujourd'hui qu'une
@@ -641,7 +641,7 @@ Source : ASP/clingo, Prolog.
 
 ```
 # start
-- 200 Cell where column <= 2
+200 Cell where column <= 2
 ```
 
 Formulation actuelle : impossible. Formulation réaliste : générer la grille **hors ligne**

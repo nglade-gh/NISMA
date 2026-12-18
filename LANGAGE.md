@@ -62,7 +62,8 @@ modèle, mais sans perte. C'est ce qui impose les deux niveaux du §3.
    n'ordonne pas des étapes.
 3. **Rien n'est implicite.** Toute résolution incertaine (un produit qui pourrait être
    deux grains) est une **erreur**, jamais un choix par défaut.
-4. **Le fichier se lit comme un document.** Sections en titres, objets en puces : la
+4. **Le fichier se lit comme un document.** Sections en titres, une instruction par
+   ligne : la
    forme du texte dit sa structure.
 
 ## 3. Deux niveaux, une seule cible
@@ -84,38 +85,45 @@ du langage.
 
 ## 4. Structure et mise en page
 
-**Un `#` ouvre une section, un `##` ouvre un bloc nommé, un `-` (ou `*`) introduit un
-objet.** La hiérarchie est portée par les titres, comme dans un document Markdown ;
-l'indentation n'a **aucune valeur syntaxique** et ne sert qu'à la lisibilité.
+**Un `#` ouvre une section, un `##` ouvre un bloc nommé.** La hiérarchie est portée
+par les titres, comme dans un document Markdown ; l'indentation n'a **aucune valeur
+syntaxique** et ne sert qu'à la lisibilité. **Chaque ligne non vide est une instruction :
+aucun tiret n'est nécessaire.** Un tiret ou une étoile en tête reste toléré pour relire
+les scripts écrits avant ce changement.
 
 ```
 # declare
-- agent Cell lime
-- agent Virus crimson mob 1
+agent Cell lime
+agent Virus crimson mob 1
 
 # model
 ## growth
-- Cell spawns when finds 3 Cell
-- Cell dies when finds Cell < 2 or finds Cell > 3
+Cell spawns when finds 3 Cell
+Cell dies when finds Cell < 2 or finds Cell > 3
 ```
 
-Quatre sections, dans cet ordre, toutes facultatives sauf `declare` :
+Sections, dans cet ordre, toutes facultatives sauf `declare` :
 
 | Section | Contenu |
 |---|---|
 | `# declare` | grille, graine, agents, types, tags, champs, productions |
+| `# measures` | capteurs et propriétés de mesure, en blocs `## nom` |
+| `# geometries` | géométries (masques et cibles), en blocs `## nom` |
+| `# exports` | exports CSV et leurs colonnes, en blocs `## nom` |
 | `# modifiers` | actions globales, périodiques ou conditionnelles |
 | `# model` | comportements, éventuellement groupés en blocs `##` |
+| `# process` | processus (états, durées, transitions) |
 | `# start` | état initial |
 
 Règles :
 
 - Les sections ne peuvent pas être déplacées. Une section vide est permise.
-- Un objet commence par une puce et peut se poursuivre sur plusieurs lignes, à condition
+- Une ligne est un objet et peut se poursuivre sur plusieurs lignes, à condition
   que la continuation soit **explicite** (§4bis).
-- `-` et `*` sont équivalents ; `-` est recommandé.
+- Le tiret de tête n'est plus requis (`-` ou `*` sont acceptés et ignorés s'ils sont
+  présents).
 - Les commentaires utilisent `//` : le dièse est réservé aux titres.
-- Les lignes vides sont ignorées ; deux puces séparées par une ligne vide restent dans
+- Les lignes vides sont ignorées ; deux objets séparés par une ligne vide restent dans
   la même section.
 - Un rapport d'erreur cite **la ligne du script** : c'est le script qu'on corrige.
 
@@ -125,28 +133,28 @@ des langages à indentation significative.
 
 ## 4bis. Lignes longues
 
-Une puce peut courir sur plusieurs lignes, mais **jamais par simple indentation** : une
+Une ligne peut courir sur plusieurs lignes, mais **jamais par simple indentation** : une
 indentation plus forte ne signifie rien, sinon on retombe sur le défaut des langages à
 indentation significative. La continuation est décidée par le lexique, selon trois
 règles.
 
 **1. La ligne suivante commence par un opérateur de liaison** — `and`, `&&`, `or`, `||`,
-`;`, `,`, `)` — **ou la ligne courante se termine par l'un d'eux**. La puce se poursuit
+`;`, `,`, `)` — **ou la ligne courante se termine par l'un d'eux**. L'objet se poursuit
 dans les deux cas : un connecteur en fin de ligne annonce visiblement une suite.
 
 ```
-- neighbour Virus -> Debris when finds Cell > 0
+neighbour Virus -> Debris when finds Cell > 0
   and finds Virus
   and IL2 < 0.1
   ; set IL2 0
   ; capture
 ```
 
-**2. Une parenthèse reste ouverte à la fin de la ligne.** La puce se poursuit jusqu'à la
+**2. Une parenthèse reste ouverte à la fin de la ligne.** L'objet se poursuit jusqu'à la
 parenthèse fermante.
 
 ```
-- Cell -> Debris when (finds Cell < 2
+Cell -> Debris when (finds Cell < 2
       or finds Virus > 3)
 ```
 
@@ -157,11 +165,12 @@ Règles de lecture :
 
 - Les lignes vides et les commentaires `//` sont ignorés quand on cherche la
   continuation : ils ne cassent ni ne prolongent un objet.
-- La puce est la seule à porter le `-` ; les lignes de continuation n'en portent pas.
-  Une seconde puce, elle, commence bien un nouvel objet.
+- Une ligne de continuation n'ouvre pas un nouvel objet : elle commence par un
+  connecteur (ou la ligne précédente en attend un). Toute autre ligne est un nouvel
+  objet.
 - Les erreurs citent la **première ligne** de l'objet, et l'analyse reprend à sa dernière
   ligne — une règle multiligne ne décale donc pas les numéros suivants.
-- Le style recommandé aligne la continuation sous le texte de la puce, mais cette
+- Le style recommandé aligne la continuation sous le texte de l'objet, mais cette
   indentation n'est qu'une convention de lecture.
 
 Pourquoi pas la règle inverse — « la ligne suivante est plus indentée donc elle
@@ -172,21 +181,21 @@ reformatage malheureux changerait alors la signification du fichier sans rien si
 
 ```
 # declare
-- grid 100 100
-- update parallel
-- seed 42
+grid 100 100
+update parallel
+seed 42
 
-- agent Cell [Lime]
-- agent Virus [Crimson] mob 1
-- agent Debris [Grey]
+agent Cell [Lime]
+agent Virus [Crimson] mob 1
+agent Debris [Grey]
 
-- abstract Immune is Cell
-- agent RestImmune is Immune
-- agent ActImmune is Immune with Active
-- tag Active
+abstract Immune is Cell
+agent RestImmune is Immune
+agent ActImmune is Immune with Active
+tag Active
 
-- field IL2 diff 0.3 life 4 dirs 8
-- field IFN diff 0.2 life 6 dirs 4 opacity 60
+field IL2 diff 0.3 life 4 dirs 8
+field IFN diff 0.2 life 6 dirs 4 opacity 60
 ```
 
 | Forme | Sens |
@@ -214,6 +223,128 @@ dans `declare` : on peut changer une couleur sans relire le modèle. `opacity` e
 (paroi imperméable) sont les seuls attributs de champ qui changent quelque chose, et ils
 restent ici parce qu'ils décrivent le support.
 
+## 5bis. measures, geometries, exports — la proposition
+
+Les trois familles d'objets ajoutées au format NF ont chacune leur **section** et des
+**blocs nommés** `## nom`, sur le même principe que `# process`. L'ordre des sections est
+celui du §4 : `declare` d'abord (les grains et les champs y sont déclarés), puis
+`measures`, `geometries`, `exports`. Les mesures et les géométries partagent le même
+vocabulaire de **formes** ; un export peut citer une mesure par son nom.
+
+### Formes (communes à `measures` et `geometries`)
+
+| Forme | Sens |
+|---|---|
+| `shape point X Y` | une case |
+| `shape line X Y W H` | ligne de `(X,Y)` à `(X+W,Y+H)`, déplacement signé |
+| `shape rect X1 Y1 X2 Y2` | rectangle plein, coins inclus |
+| `shape circle CX CY R` | disque plein de rayon `R` |
+| `shape stencil X Y "texte"` | motif posé en `(X,Y)` (cases non vides) |
+| `mode sub` | en fin de ligne : la forme retire ses cases (défaut `mode add`) |
+| `outline` | en fin de ligne (`rect`/`circle`) : contour seulement, sans remplissage |
+
+Les formes d'un bloc se composent dans l'ordre : `add` pose, `sub` retire. Une ligne
+`shape` = une forme dans l'ordre où elle apparaît.
+
+### `# measures`
+
+```
+# measures
+## Zone
+description "zone centrale"
+shape circle 15 15 8
+shape rect 12 12 18 18 mode sub
+shape rect 0 0 5 5 outline
+property proies count Proie
+property densite density Proie
+property masse_totale sum masse
+property masse_moyenne mean masse
+property surface area
+cadence 2
+
+## Predateurs
+shape point 3 3
+property preds density Predateur
+disabled
+```
+
+| Instruction | Sens |
+|---|---|
+| `property NOM count AGENT` | compte les agents du type dans le masque |
+| `property NOM density AGENT` | proportion des cases du masque occupées par ce type |
+| `property NOM sum\|mean\|min\|max PROPRIETE` | agrégat d'une propriété d'agent |
+| `property NOM area` | surface du masque en cases |
+| `cadence N` | pas entre deux échantillons (défaut 1) |
+| `disabled` | mesure éteinte (`enabled=false`) |
+| `description "…"`, `id N` | description et identifiant explicite (défaut : ordre de déclaration) |
+
+### `# geometries`
+
+```
+# geometries
+## Mur
+shape line 5 5 20 0
+target agent Proie blocked
+target agent Predateur open
+target agent all blocked predicate "get(\"masse\") > 10"
+target field IL2 dirichlet 0.5
+target field all neumann predicate "field(0) > 0"
+```
+
+| Instruction | Sens |
+|---|---|
+| `target agent AGENT open\|blocked` | un type d'agent (ou `all`) passe ou est bloqué sur la frontière ; `blocked` par défaut |
+| `target agent AGENT … predicate "…"` | prédicat facultatif évalué sur la case |
+| `target field CHAMP neumann\|transparent` | état du champ sur la frontière |
+| `target field CHAMP dirichlet [valeur]` | paroi à valeur imposée (valeur omise = 0) |
+| `target field all …` | règle pour tous les champs (dernière cible nommée qui correspond l'emporte) |
+| `disabled`, `description "…"`, `id N` | comme pour une mesure |
+
+Un agent bloqué ne peut ni entrer sur une case-frontière ni en sortir ; un type ouvert
+la traverse. Un champ voit une paroi (Neumann, transparente ou valeur imposée). Sans
+cible correspondante, un agent est bloqué et un champ est Neumann.
+
+### `# exports`
+
+```
+# exports
+## Suivi
+file "suivi.csv"
+separator semicolon
+decimal comma
+predicate "step % 2 == 0"
+column pas step
+column total total_agents
+column proies agent_count Proie
+column x agent_position_x Predateur
+column y agent_position_y
+column masse agent_property masse sum Proie
+column zone measure Zone proies
+column champ field IL2 mean
+column libre formula number "step * 2"
+column bool formula boolean "true"
+```
+
+| Colonne | Source (`source`) |
+|---|---|
+| `column NOM step` | `step` |
+| `column NOM total_agents` (ou `total`) | `total_agents` |
+| `column NOM agent_count AGENT` | `agent_count` |
+| `column NOM agent_position_x [AGENT]` / `agent_position_y [AGENT]` | position moyenne (`all` ou absent = tous) |
+| `column NOM agent_property PROPRIETE AGRÉGAT [AGENT]` | agrégat `sum\|mean\|min\|max` |
+| `column NOM measure MESURE PROPRIETE` | propriété d'une mesure déclarée |
+| `column NOM field CHAMP AGRÉGAT` | agrégat d'un champ |
+| `column NOM formula [number\|boolean\|string] "FORMULE"` | formule libre (type `number` par défaut) |
+
+`file "nom.csv"` est obligatoire. `separator` vaut `tab` (défaut), `comma`, `semicolon`,
+`pipe` ou `slash` ; `decimal` vaut `dot` (défaut) ou `comma`. `predicate "…"` décide si
+une ligne est ajoutée au pas courant. `disabled`, `description "…"` et `id N` s'appliquent
+aussi à un export.
+
+Les identifiants sont attribués dans l'ordre de déclaration (0, 1, …), sauf `id N`
+explicite ; ils sont ce qu'utilisent les méta-actions `Set(S, id, …)`, `Set(G, id, …)`,
+`Set(X, id, …)` et `WriteExport(id)` du fichier produit.
+
 ## 6. modifiers — ce qui pilote la simulation
 
 Des actions globales, déclenchées par le temps ou par une condition d'ensemble. Elles
@@ -221,11 +352,11 @@ deviennent des `modifiers` dans le fichier produit.
 
 ```
 # modifiers
-- every 50 steps: add 20 Virus in square (10,10)-(20,20)
-- at step 10: set IL2 0 everywhere
-- at step 200: capture
-- when IL2 < 0.01 everywhere: pause
-- at step 300: deactivate growth
+every 50 steps: add 20 Virus in square (10,10)-(20,20)
+at step 10: set IL2 0 everywhere
+at step 200: capture
+when IL2 < 0.01 everywhere: pause
+at step 300: deactivate growth
 ```
 
 | Déclencheur | Sens |
@@ -235,21 +366,21 @@ deviennent des `modifiers` dans le fichier produit.
 | `when CONDITION everywhere` | dès que la condition tient sur toute la grille |
 
 Actions : celles des comportements, plus `pause`, `capture`, `stop`, `activate BLOC` et
-`deactivate BLOC`. Une action par puce ; deux puces pour deux actions.
+`deactivate BLOC`. Une action par ligne ; deux lignes pour deux actions.
 
 ## 7. model — ce qui modélise
 
 ```
 # model
-- Cell produces IL2 1.0
+Cell produces IL2 1.0
 
 ## growth
-- Cell spawns when finds 3 Cell
-- Cell dies when finds Cell < 2 or finds Cell > 3
+Cell spawns when finds 3 Cell
+Cell dies when finds Cell < 2 or finds Cell > 3
 
 ## immunity
-- Immune -> ActImmune when IL2 > 1
-- neighbour Virus -> Debris when finds Virus; set IL2 0
+Immune -> ActImmune when IL2 > 1
+neighbour Virus -> Debris when finds Virus; set IL2 0
 ```
 
 | Forme | Sens |
@@ -294,7 +425,7 @@ Les comptages portent sur les huit voisins, la case centrale n'est jamais compt�
 Les connecteurs s'écrivent en mots ou en symboles, et se mêlent sans difficulté :
 
 ```
-- Cell -> Virus when finds Virus >= 3 or (finds Cell < 2 && IL2 > 0.5)
+Cell -> Virus when finds Virus >= 3 or (finds Cell < 2 && IL2 > 0.5)
 ```
 
 La formule produite parenthèse chaque sous-expression —
@@ -305,9 +436,9 @@ du script et non celle de l'analyseur qui la relira.
 
 ```
 # start
-- 200 Cell random
-- Cell in (5,5)
-- Virus from "glider.rle" in (10,10)
+200 Cell random
+Cell in (5,5)
+Virus from "glider.rle" in (10,10)
 ```
 
 Trois formes seulement. Un motif plus complexe s'écrit dans un fichier de stencil, pas
@@ -315,21 +446,23 @@ dans le script.
 
 ## 10. Blocs et portées
 
-Un `##` ouvre un bloc nommé dans `model`. Il ne crée ni variable ni sous-programme : il
-donne une **unité de lecture** et une **unité de pilotage**.
+Un `##` ouvre un bloc nommé dans `model`, `process`, `measures`, `geometries` ou
+`exports`. Il ne crée ni variable ni sous-programme : il donne une **unité de lecture**
+et une **unité de pilotage**. Dans `# measures`, `# geometries` et `# exports`, le nom du
+bloc est le nom de l'objet produit.
 
 ```
 # model
 ## infection
-- p 0.2
-- neighbour Virus -> Debris when finds Virus
-- Cell -> Debris when finds 3 Virus
+p 0.2
+neighbour Virus -> Debris when finds Virus
+Cell -> Debris when finds 3 Virus
 
 ## growth
-- Cell spawns when finds 3 Cell
+Cell spawns when finds 3 Cell
 ```
 
-1. Les puces qui suivent appartiennent au bloc jusqu'au `##` suivant ou à la section
+1. Les lignes qui suivent appartiennent au bloc jusqu'au `##` suivant ou à la section
    suivante. **Pas d'imbrication** : NetBioDyn ne connaît pas les groupes, et une
    hiérarchie poserait des questions sans réponse (une probabilité de groupe
    s'applique-t-elle à chaque règle, ou au groupe entier ?).
@@ -345,13 +478,13 @@ donne une **unité de lecture** et une **unité de pilotage**.
 
 ```
 # declare
-- abstract Cell
-- tag Active
-- agent RestingCell is Cell
-- agent ActiveCell is Cell with Active
+abstract Cell
+tag Active
+agent RestingCell is Cell
+agent ActiveCell is Cell with Active
 
 # model
-- Immune -> ActiveCell when IL2 > 1
+Immune -> ActiveCell when IL2 > 1
 ```
 
 **Un type abstrait en sujet désigne l'ensemble de ses grains concrets** et le
@@ -387,16 +520,16 @@ Un sous-type reçoit les **caractères** de son parent : ses tags et ses propri�
 
 ```
 # declare
-- tag Active
-- tag Mobile
-- property masse 20
-- property energie 100
+tag Active
+tag Mobile
+property masse 20
+property energie 100
 
-- abstract Cell
-- agent Base is Cell with Active, Mobile, masse 20, energie 100
-- agent Sleek is Base with masse 5 without Mobile, energie
-- agent Dormant is Base without Active
-- agent Frozen is Base without croissance
+abstract Cell
+agent Base is Cell with Active, Mobile, masse 20, energie 100
+agent Sleek is Base with masse 5 without Mobile, energie
+agent Dormant is Base without Active
+agent Frozen is Base without croissance
 ```
 
 | Type | Tags effectifs | Propriétés effectives |
@@ -458,28 +591,28 @@ qu'aucun modèle existant ne soit inexprimable.
 
 ```
 # declare
-- model "coeur" description "modèle de référence"
-- update sequential
-- agent 0 "C_a" colour lime icon square-full size 1 mobility 0
-- agent 1 "C_i" colour dodgerblue
-- field 0 "pa" colour orange speed 0.3 half-life 4 opacity 100 toric yes
+model "coeur" description "modèle de référence"
+update sequential
+agent 0 "C_a" colour lime icon square-full size 1 mobility 0
+agent 1 "C_i" colour dodgerblue
+field 0 "pa" colour orange speed 0.3 half-life 4 opacity 100 toric yes
 
 # model
 ## behaviour 1 "Birth"
-- enabled yes
-- probability 1
-- main -1 -> 0
-- count 0 is 3
-- neighbour 0 "C_a" -> 0 directions right left
-- actions "SetField(0, 0, 0, 1)"
+enabled yes
+probability 1
+main -1 -> 0
+count 0 is 3
+neighbour 0 "C_a" -> 0 directions right left
+actions "SetField(0, 0, 0, 1)"
 
 # modifiers
-- modifier 0 "Seed" enabled yes probability 1
-- formula "step == 10"
-- actions "AddAgent(rect, 0, 1, 50, 10, 10, 20, 20)"
+modifier 0 "Seed" enabled yes probability 1
+formula "step == 10"
+actions "AddAgent(rect, 0, 1, 50, 10, 10, 20, 20)"
 
 # start
-- grid 50 x 50 agents "…la grille, 2500 caractères…"
+grid 50 x 50 agents "…la grille, 2500 caractères…"
 ```
 
 Règles :
@@ -522,7 +655,7 @@ l'affichage par saturation n'encode qu'une propriété numérique, on écrit don
 une propriété numérique.
 
 ```
-- actions "set("teinte", product(1), asNumeric(get("code", reactive(1)), "hash"))"
+actions "set("teinte", product(1), asNumeric(get("code", reactive(1)), "hash"))"
 ```
 
 La référence complète, contexte par contexte, est le §4.6 de l'aide des applications ; le §4.7
@@ -552,38 +685,38 @@ que le sucre ne change pas la sémantique.
 
 ```
 # declare
-- grid 100 100
-- seed 42
-- agent Cell [Lime]
-- agent Virus [Crimson] mob 1
-- agent Debris [Grey]
-- abstract Immune is Cell
-- agent RestImmune is Immune
-- agent ActImmune is Immune with Active
-- tag Active
-- field IL2 diff 0.3 life 4 dirs 8
+grid 100 100
+seed 42
+agent Cell [Lime]
+agent Virus [Crimson] mob 1
+agent Debris [Grey]
+abstract Immune is Cell
+agent RestImmune is Immune
+agent ActImmune is Immune with Active
+tag Active
+field IL2 diff 0.3 life 4 dirs 8
 
 # modifiers
-- every 50 steps: add 20 Virus in square (10,10)-(20,20)
-- at step 500: capture
+every 50 steps: add 20 Virus in square (10,10)-(20,20)
+at step 500: capture
 
 # model
-- Cell produces IL2 1.0
+Cell produces IL2 1.0
 
 ## growth
-- Cell spawns when finds 3 Cell
-- Cell dies when finds Cell < 2 or finds Cell > 3
+Cell spawns when finds 3 Cell
+Cell dies when finds Cell < 2 or finds Cell > 3
 
 ## immunity
-- Immune -> ActImmune when IL2 > 1
-- neighbour Virus -> Debris when finds Virus
+Immune -> ActImmune when IL2 > 1
+neighbour Virus -> Debris when finds Virus
   and finds Cell > 0
   ; set IL2 0
   ; capture
 
 # start
-- 500 Cell random
-- 20 Virus random
+500 Cell random
+20 Virus random
 ```
 
 Vingt-cinq lignes utiles : deux grains plus un type abstrait et un tag, un champ, deux
@@ -600,6 +733,11 @@ d'emploi. Deux scripts compilent et ont été vérifiés :
 - `scripts/immunity.ni` — type abstrait, tag, champ, blocs ; `Immune -> ActImmune`
   s'étend en 2 comportements, `Cell -> Debris` en 3 (un agent concret qui a des sous-types
   désigne aussi ceux-ci).
+- `scripts/capteurs.ni` — mesures, géométrie et export : le script de démonstration des
+  sections `# measures`, `# geometries` et `# exports` (§5bis).
+- Le tiret de tête des objets n'est plus requis : les scripts et tutoriels sont écrits
+  sans tiret, un tiret ou une étoile en tête reste accepté et ignoré pour les anciens
+  scripts.
 
 ### Ce que l'implémentation a précisé
 
@@ -639,17 +777,17 @@ compilé et vérifié (`scripts/infection.ni`) :
 ```
 # process Cell
 ## Healthy
-- moves 0.1
-- becomes Infected when finds Virus >= 1
+moves 0.1
+becomes Infected when finds Virus >= 1
 
 ## Infected
-- produces IL2 0.4
-- stays 4 steps
-- becomes Sick
+produces IL2 0.4
+stays 4 steps
+becomes Sick
 
 ## Sick
-- a neighbour Cell becomes Infected when finds Cell >= 1
-- dies after 6 steps
+a neighbour Cell becomes Infected when finds Cell >= 1
+dies after 6 steps
 ```
 
 ### Ce que chaque ligne veut dire, et ce qu'elle devient

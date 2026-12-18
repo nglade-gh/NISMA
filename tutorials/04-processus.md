@@ -8,21 +8,21 @@ décrit le temps du phénomène, et non celui de la boucle.
 
 ```ni
 # declare
-- model "Cycle" description "Un rythme régulier dans un état"
-- grid 40 40
-- seed 5
-- agent Cell [Lime]
+model "Cycle" description "Un rythme régulier dans un état"
+grid 40 40
+seed 5
+agent Cell [Lime]
 
 # process Cell
 ## Quiescent
-- becomes Active every 3 steps
+becomes Active every 3 steps
 
 ## Active
-- stays 2 steps
-- becomes Quiescent
+stays 2 steps
+becomes Quiescent
 
 # start
-- 100 Cell random
+100 Cell random
 ```
 
 ## Un processus est une machine à états
@@ -30,11 +30,11 @@ décrit le temps du phénomène, et non celui de la boucle.
 `# process Cell` ouvre un processus pour le type `Cell`. Chaque `##` nomme un **état** :
 `Quiescent`, `Active`. Une cellule se trouve toujours dans l'un des états du processus.
 
-`- stays 2 steps` : dans cet état, elle reste deux pas, puis elle en sort. La sortie est
+`stays 2 steps` : dans cet état, elle reste deux pas, puis elle en sort. La sortie est
 écrite par la règle suivante, `becomes Quiescent` — sans elle, la compilation refuse : une
 durée de séjour qui ne mène nulle part n'est pas un processus.
 
-`- becomes Active every 3 steps` : le passage est périodique. `every 3 steps` devient
+`becomes Active every 3 steps` : le passage est périodique. `every 3 steps` devient
 `step % 3 == 0` dans le fichier produit : c'est le rythme de la simulation, pas un compteur
 propre à la cellule.
 

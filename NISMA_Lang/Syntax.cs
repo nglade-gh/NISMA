@@ -121,6 +121,93 @@ public sealed record Rule(
 
 public sealed record ModifierDecl(int Line, string Trigger, int Period, Cond? Condition, string Action);
 
+// ---------------------------------------------------------------------------
+// Mesures, géométries, exports
+// ---------------------------------------------------------------------------
+
+/// <summary>
+/// Une forme de masque (capteur ou géométrie) : point, line, rect, circle ou stencil.
+/// <paramref name="Args"/> contient les coordonnées dans l'ordre de la forme ; <paramref name="Text"/>
+/// porte le motif d'un stencil ; <paramref name="Mode"/> vaut "sub" ou null (add par défaut) ;
+/// <paramref name="Fill"/> vaut false pour un contour (rect/circle).
+/// </summary>
+public sealed record ShapeSpec(
+    int Line,
+    string Kind,
+    IReadOnlyList<int> Args,
+    string? Text,
+    string? Mode,
+    bool Fill);
+
+public sealed record MeasurePropertySpec(
+    int Line,
+    string Name,
+    string Operation,
+    string? Grain,
+    string? Property);
+
+/// <summary>Une mesure (capteur) : bloc ## nom dans # measures.</summary>
+public sealed record MeasureDecl(
+    int Line,
+    string Name,
+    IReadOnlyList<ShapeSpec> Shapes,
+    IReadOnlyList<MeasurePropertySpec> Properties,
+    int Cadence,
+    bool Enabled,
+    string? Description,
+    int? Id)
+    : Declaration(Line);
+
+/// <summary>Une cible de géométrie : agent (grain ou tous, ouvert/bloqué) ou champ (mode).</summary>
+public sealed record GeometryTargetSpec(
+    int Line,
+    bool IsAgent,
+    string? Grain,
+    bool Open,
+    string? Field,
+    string? Mode,
+    double? Value,
+    string? Predicate);
+
+/// <summary>Une géométrie : bloc ## nom dans # geometries.</summary>
+public sealed record GeometryDecl(
+    int Line,
+    string Name,
+    IReadOnlyList<ShapeSpec> Shapes,
+    IReadOnlyList<GeometryTargetSpec> Targets,
+    bool Enabled,
+    string? Description,
+    int? Id)
+    : Declaration(Line);
+
+/// <summary>Une colonne d'export ; les noms de mesure, grain et champ sont résolus à la compilation.</summary>
+public sealed record ExportColumnSpec(
+    int Line,
+    string Name,
+    string Type,
+    string Source,
+    string? Formula,
+    string? Measure,
+    string? MeasureProperty,
+    string? Grain,
+    string? Property,
+    string? Aggregate,
+    string? Field);
+
+/// <summary>Un export : bloc ## nom dans # exports.</summary>
+public sealed record ExportDecl(
+    int Line,
+    string Name,
+    string FileName,
+    string Separator,
+    string DecimalSeparator,
+    string? Predicate,
+    IReadOnlyList<ExportColumnSpec> Columns,
+    bool Enabled,
+    string? Description,
+    int? Id)
+    : Declaration(Line);
+
 public abstract record StartItem(int Line);
 
 public sealed record StartRandom(int Line, int Count, string Agent) : StartItem(Line);

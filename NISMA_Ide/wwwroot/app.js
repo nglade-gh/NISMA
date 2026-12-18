@@ -6,21 +6,30 @@
 
   var KEYWORDS = {
     // sections
-    declare: 1, modifiers: 1, model: 1, process: 1, start: 1,
+    declare: 1, measures: 1, geometries: 1, exports: 1, modifiers: 1, model: 1, process: 1, start: 1,
     // déclarations
     grid: 1, update: 1, seed: 1, agent: 1, abstract: 1, tag: 1, property: 1, field: 1,
     produces: 1, absorbs: 1, lets: 1, with: 1, without: 1, description: 1,
     mob: 1, life: 1, diff: 1, dirs: 1, opacity: 1, walls: 1, icon: 1, size: 1, desc: 1,
     parallel: 1, sequential: 1,
+    // mesures, géométries, exports
+    shape: 1, point: 1, line: 1, rect: 1, circle: 1, stencil: 1, mode: 1, add: 1, sub: 1,
+    outline: 1, cadence: 1, disabled: 1, count: 1, density: 1, sum: 1, mean: 1, min: 1,
+    max: 1, area: 1, target: 1, open: 1, blocked: 1, closed: 1, neumann: 1,
+    transparent: 1, dirichlet: 1, all: 1, predicate: 1, file: 1, separator: 1,
+    decimal: 1, column: 1, total: 1, agent_count: 1, position_x: 1, position_y: 1,
+    agent_position_x: 1, agent_position_y: 1, agent_property: 1, measure: 1,
+    formula: 1, number: 1, boolean: 1, string: 1, tab: 1, comma: 1, semicolon: 1,
+    pipe: 1, slash: 1, dot: 1, id: 1,
     // comportements
     spawns: 1, dies: 1, reacts: 1, into: 1, neighbour: 1, when: 1,
     and: 1, or: 1, not: 1, finds: 1, only: 1, nothing: 1, any: 1,
     in: 1, near: 1, age: 1, step: 1, at: 1, is: 1, p: 1,
     // modificateurs et actions
-    every: 1, steps: 1, everywhere: 1, set: 1, add: 1, pause: 1, capture: 1,
+    every: 1, steps: 1, everywhere: 1, set: 1, pause: 1, capture: 1,
     stop: 1, activate: 1, deactivate: 1, square: 1, random: 1,
     // processus
-    becomes: 1, stays: 1, moves: 1, after: 1, neighbour: 1
+    becomes: 1, stays: 1, moves: 1, after: 1
   };
 
   var TOKEN = new RegExp(

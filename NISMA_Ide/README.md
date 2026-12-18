@@ -23,7 +23,7 @@ compilation côté navigateur.
 
 ## Ce que fait l'atelier
 
-- **Coloration syntaxique** lexicale : sections (`#`), blocs (`##`), puces, mots-clés,
+- **Coloration syntaxique** lexicale : sections (`#`), blocs (`##`), lignes d'instruction, mots-clés,
   types (mots capitalisés), nombres, chaînes, opérateurs, commentaires `//`.
 - **Compilation** par `Ctrl+Entrée` ou le bouton ; le résultat s'affiche en trois onglets :
   résumé chiffré, `.nbd2` complet, problèmes.

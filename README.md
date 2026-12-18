@@ -184,6 +184,28 @@ Vérification : `dotnet build NISMA.sln` (0 erreur, 0 avertissement) et round-tr
 identique des 4 modèles `Gallery/*.nbd2` de NF, plus un modèle de test couvrant toutes les
 nouvelles clés (formes, cibles, colonnes, blocs, transferts, parois, graine).
 
+### 2.11 Langage : sections mesures, géométries, exports et fin du tiret obligatoire (2026-12-18)
+
+- Le tiret en tête d'une instruction n'est plus requis : chaque ligne non vide est un objet.
+  Un tiret ou une étoile en tête reste accepté et ignoré pour les anciens scripts ; les
+  `scripts/*.ni` et les exemples de la documentation sont écrits sans tiret.
+- Trois sections s'ajoutent dans l'ordre `declare`, `measures`, `geometries`, `exports`,
+  `modifiers`, `model`, `process`, `start`. Chacune utilise des blocs `## nom`.
+- `# measures` : `shape` (point/line/rect/circle/stencil, `mode sub`, `outline`),
+  `property NOM count|density AGENT`, `property NOM sum|mean|min|max PROPRIETE`,
+  `property NOM area`, `cadence N`, `disabled`, `description`, `id`.
+- `# geometries` : `shape` et `target agent AGENT open|blocked [predicate "…"]` (`all`),
+  `target field CHAMP neumann|transparent|dirichlet [valeur] [predicate "…"]`.
+- `# exports` : `file "nom.csv"` (obligatoire), `separator`, `decimal`, `predicate`, et
+  `column NOM` pour les sources `step`, `total_agents`, `agent_count`, `agent_position_x`,
+  `agent_position_y`, `agent_property`, `measure`, `field`, `formula`.
+- Exemple complet : `scripts/capteurs.ni` ; syntaxe détaillée dans `LANGAGE.md` §5bis et
+  `GUIDE.md` §3bis. Les identifiants (`id`) suivent l'ordre de déclaration sauf `id N`.
+
+Vérification : compilation de `scripts/capteurs.ni` vers un `.nbd2` contenant les trois
+collections, contrôle des clés produites, et compilation des six scripts existants sans
+tiret.
+
 ---
 
 ## 3. Modèle objet

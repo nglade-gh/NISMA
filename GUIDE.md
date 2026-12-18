@@ -9,15 +9,15 @@ kilo-octets de JSON.
 
 ```
 # declare
-- grid 50 50
-- agent Cell [Lime]
+grid 50 50
+agent Cell [Lime]
 
 # model
-- Cell spawns when finds 3 Cell
-- Cell dies when finds Cell < 2 or finds Cell > 3
+Cell spawns when finds 3 Cell
+Cell dies when finds Cell < 2 or finds Cell > 3
 
 # start
-- 178 Cell random
+178 Cell random
 ```
 
 ## 1. Premier essai
@@ -44,42 +44,48 @@ Si le script contient une faute, le compilateur la nomme et s'arrête, sans rien
 erreur : ligne 9: « Active » est ambigu : A, B répondent tous à ce nom. Nommez l'agent voulu.
 ```
 
-## 2. Les quatre sections
+## 2. Les sections
 
-Un script se lit comme un document : `#` pour une section, `##` pour un bloc nommé,
-`-` pour un objet.
+Un script se lit comme un document : `#` pour une section, `##` pour un bloc nommé.
+**Chaque ligne non vide est une instruction : aucun tiret n'est nécessaire.** Les
+commentaires commencent par `//`.
 
 | Section | Ce qu'on y met |
 |---|---|
 | `# declare` | la grille, la graine, les agents, les types, les tags, les champs |
+| `# measures` | les capteurs (formes, propriétés, cadence), en blocs `## nom` |
+| `# geometries` | les géométries (formes, cibles agent/champ), en blocs `## nom` |
+| `# exports` | les exports CSV (fichier, séparateurs, prédicat, colonnes), en blocs `## nom` |
 | `# modifiers` | les actions globales : tous les N pas, au pas N, sous condition |
 | `# model` | les comportements, groupés en blocs si on veut |
+| `# process` | les processus (états, durées, transitions) |
 | `# start` | qui est où au premier pas |
 
 L'ordre est imposé ; une section vide peut être omise. **L'indentation ne veut rien
-dire** : elle ne sert qu'à l'œil. Une puce se poursuit sur la ligne suivante si celle-ci
-commence par `and`, `or`, `;`, `,` ou `)`, ou si une parenthèse reste ouverte.
+dire** : elle ne sert qu'à l'œil. Une instruction se poursuit sur la ligne suivante si
+celle-ci commence par `and`, `or`, `;`, `,` ou `)`, ou si une parenthèse reste ouverte.
+Un tiret ou une étoile en tête reste accepté (ignoré) pour les anciens scripts.
 
 ## 3. Déclarer ce qui existe
 
 ```
 # declare
-- model "Immunité" description "Cellules infectées et réponse immune"
-- grid 60 60
-- update parallel
-- seed 7
+model "Immunité" description "Cellules infectées et réponse immune"
+grid 60 60
+update parallel
+seed 7
 
-- agent Cell [Lime]
-- agent Virus [Crimson] mob 1
-- agent Debris [Grey] walls
+agent Cell [Lime]
+agent Virus [Crimson] mob 1
+agent Debris [Grey] walls
 
-- abstract Immune is Cell
-- agent RestImmune is Immune
-- agent ActImmune is Immune with Active
-- tag Active
+abstract Immune is Cell
+agent RestImmune is Immune
+agent ActImmune is Immune with Active
+tag Active
 
-- field IL2 diff 0.3 life 4 dirs 8
-- Cell produces IL2 1.0
+field IL2 diff 0.3 life 4 dirs 8
+Cell produces IL2 1.0
 ```
 
 - `agent NOM` crée un grain. La couleur est **facultative**, entre crochets :
@@ -105,18 +111,67 @@ commence par `and`, `or`, `;`, `,` ou `)`, ou si une parenthèse reste ouverte.
 Les tags peuvent être déclarés après les agents qui les portent : le compilateur lit
 toutes les déclarations avant de résoudre les noms.
 
+## 3bis. Mesures, géométries, exports
+
+Trois sections s'ajoutent après `declare`, chacune organisée en blocs `## nom`.
+
+```
+# measures
+## Zone
+shape circle 15 15 8
+property proies count Proie
+property masse_totale sum masse
+cadence 2
+
+# geometries
+## Mur
+shape line 5 5 20 0
+target agent Predateur open
+target field IL2 dirichlet 0.5
+
+# exports
+## Suivi
+file "suivi.csv"
+separator semicolon
+predicate "step % 2 == 0"
+column pas step
+column proies agent_count Proie
+column zone measure Zone proies
+column libre formula number "step * 2"
+```
+
+Formes : `shape point X Y`, `shape line X Y W H`, `shape rect X1 Y1 X2 Y2`,
+`shape circle CX CY R`, `shape stencil X Y "texte"` ; `mode sub` retire les cases,
+`outline` ne garde que le contour (rect/circle).
+
+Mesures : `property NOM count|density AGENT`, `property NOM sum|mean|min|max PROPRIETE`,
+`property NOM area`, `cadence N`, `disabled`, `description "…"`, `id N`.
+
+Géométries : `target agent AGENT open|blocked [predicate "…"]` (`all` pour tous),
+`target field CHAMP neumann|transparent|dirichlet [valeur] [predicate "…"]`.
+
+Exports : `file "nom.csv"` obligatoire, `separator tab|comma|semicolon|pipe|slash`,
+`decimal dot|comma`, `predicate "…"`, et des colonnes :
+`step`, `total_agents`, `agent_count AGENT`, `agent_position_x [AGENT]`,
+`agent_position_y [AGENT]`, `agent_property PROPRIETE AGRÉGAT [AGENT]`,
+`measure MESURE PROPRIETE`, `field CHAMP AGRÉGAT`,
+`formula [number|boolean|string] "…"`.
+
+Le détail et les exemples complets sont dans `LANGAGE.md` §5bis et
+`scripts/capteurs.ni`.
+
 ## 4. Écrire ce qui se passe
 
 Cinq formes, pas une de plus.
 
 ```
 # model
-- Cell produces IL2 1.0
+Cell produces IL2 1.0
 
-- Cell spawns when finds 3 Cell
-- Cell dies when finds Cell < 2 or finds Cell > 3
-- Virus -> Debris when finds Cell > 0
-- neighbour Virus -> Debris when finds Virus
+Cell spawns when finds 3 Cell
+Cell dies when finds Cell < 2 or finds Cell > 3
+Virus -> Debris when finds Cell > 0
+neighbour Virus -> Debris when finds Virus
 ```
 
 | Forme | Sens |
@@ -127,10 +182,10 @@ Cinq formes, pas une de plus.
 | `A -> B` | A devient B (forme longue : `A reacts into B`) |
 | `neighbour A -> B` | un voisin A devient B |
 
-Une puce peut porter une étiquette, qui devient le nom du comportement dans NetBioDyn :
+Une ligne peut porter une étiquette, qui devient le nom du comportement dans NetBioDyn :
 
 ```
-- Birth: Cell spawns when finds 3 Cell
+Birth: Cell spawns when finds 3 Cell
 ```
 
 Sans étiquette, le nom est fabriqué (`Cell spawns`, `Cell -> Debris`), et préfixé par le
@@ -163,15 +218,15 @@ Les comptages portent sur les huit voisins ; la case centrale n'est jamais compt
 Les connecteurs s'écrivent en mots ou en symboles, et rien n'interdit de les mêler :
 
 ```
-- Cell -> Virus when finds Virus >= 3 or (finds Cell < 2 && IL2 > 0.5)
-- Cell dies when !(finds Cell >= 2) and age > 10
+Cell -> Virus when finds Virus >= 3 or (finds Cell < 2 && IL2 > 0.5)
+Cell dies when !(finds Cell >= 2) and age > 10
 ```
 
 Une règle longue se coupe sur plusieurs lignes : il suffit que la ligne suivante commence
 par un connecteur, ou que la ligne courante se termine par l'un d'eux.
 
 ```
-- Cell dies when finds Cell >= 2 and
+Cell dies when finds Cell >= 2 and
   (finds Virus >= 1 || IL2 > 0.9)
 ```
 
@@ -191,13 +246,13 @@ cellule immunitaire devient active ».
 
 ```
 # declare
-- abstract Immune is Cell
-- agent RestImmune is Immune
-- agent ActImmune is Immune with Active
-- tag Active
+abstract Immune is Cell
+agent RestImmune is Immune
+agent ActImmune is Immune with Active
+tag Active
 
 # model
-- Immune -> ActImmune when IL2 > 1
+Immune -> ActImmune when IL2 > 1
 ```
 
 `Immune` n'est pas un agent : c'est un nom qui désigne deux agents concrets. Le
@@ -235,8 +290,8 @@ règles, et ce nom devient un préfixe dans le fichier produit (`infection/3`).
 ```
 # model
 ## infection
-- p 0.2
-- neighbour Virus -> Debris when finds Virus
+p 0.2
+neighbour Virus -> Debris when finds Virus
   ; set IL2 0
 ```
 
@@ -252,9 +307,9 @@ Les modificateurs sont des actions globales, hors de toute cellule :
 
 ```
 # modifiers
-- every 10 steps: add 5 Food in square (2,2)-(10,10)
-- at step 30: capture
-- when IL2 < 0.01 everywhere: pause
+every 10 steps: add 5 Food in square (2,2)-(10,10)
+at step 30: capture
+when IL2 < 0.01 everywhere: pause
 ```
 
 `every N steps` devient `step % N == 0`, `at step N` devient `step == N` : le fichier
@@ -268,17 +323,17 @@ liste de transformations. On y nomme les états, les durées et les effets :
 ```
 # process Cell
 ## Healthy
-- moves 0.1
-- becomes Infected when finds Virus >= 1
+moves 0.1
+becomes Infected when finds Virus >= 1
 
 ## Infected
-- produces IL2 0.4
-- stays 4 steps
-- becomes Sick
+produces IL2 0.4
+stays 4 steps
+becomes Sick
 
 ## Sick
-- a neighbour Cell becomes Infected when finds Cell >= 1
-- dies after 6 steps
+a neighbour Cell becomes Infected when finds Cell >= 1
+dies after 6 steps
 ```
 
 Trois choses à savoir :
@@ -288,9 +343,9 @@ Trois choses à savoir :
   en reçoivent une pour rester visibles sur la grille.
 - `stays 4 steps` se compile en `age >= 4` sur les sorties de l'état, et l'entrée dans un
   état remet l'âge à zéro : la durée mesure le séjour, pas la vie de la cellule.
-- dans `# start`, `Cell` désigne le premier état déclaré : `- 800 Cell random` peuple des
+- dans `# start`, `Cell` désigne le premier état déclaré : `800 Cell random` peuple des
   cellules saines.
-- un rythme s'écrit sur une **sortie d'état** : `- becomes Active every 3 steps` devient
+- un rythme s'écrit sur une **sortie d'état** : `becomes Active every 3 steps` devient
   `step % 3 == 0` sur cette sortie. Pour un rythme global, on utilise un modificateur. Un
   effet (`produces`, `moves`) ne prend pas de rythme : il est permanent, et le compilateur
   le refuse en indiquant le modificateur à écrire à la place.
@@ -302,9 +357,9 @@ datés. Ce sont les limites du moteur, pas celles de la syntaxe.
 
 ```
 # start
-- 800 Cell random
-- 40 Virus random
-- RestImmune in (5,5)
+800 Cell random
+40 Virus random
+RestImmune in (5,5)
 ```
 
 `N Agent random` place N agents sur des cellules libres, en tirant dans l'ordre des
@@ -333,7 +388,7 @@ Trois fichiers, trois responsabilités :
 
 | Fichier | Rôle |
 |---|---|
-| `Lexer.cs` | découpe en objets logiques (sections, puces, continuations), puis en tokens |
+| `Lexer.cs` | découpe en objets logiques (sections, lignes, continuations), puis en tokens |
 | `Parser.cs` | tokens → `Script` (déclarations, règles, conditions, état initial) |
 | `Compiler.cs` | `Script` → `NbdModel` : résolution des noms, expansion, émission |
 

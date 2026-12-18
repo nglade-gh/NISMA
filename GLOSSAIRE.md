@@ -12,19 +12,32 @@ les approximer.
 
 ### `#`
 Ouvre une section. Le nom qui suit décide de ce que la suite du script décrit. L'ordre des
-sections est imposé : `declare`, puis `modifiers`, `model`, `process` si besoin, `start`.
+sections est imposé : `declare`, `measures`, `geometries`, `exports`, `modifiers`, `model`,
+`process` si besoin, `start`.
 
 ### `# declare`
 Ce qui existe : grille, graine, agents, types, tags, champs, productions.
-Exemple : `# declare` puis `- grid 60 60`.
+Exemple : `# declare` puis `grid 60 60`.
+
+### `# geometries`
+Géométries : blocs `## nom` contenant `shape` et `target`. Vient après `# measures` et
+avant `# exports`.
+
+### `# measures`
+Mesures (capteurs) : blocs `## nom` contenant `shape`, `property`, `cadence`. Vient après
+`# declare`.
+
+### `# exports`
+Exports CSV : blocs `## nom` contenant `file`, `separator`, `decimal`, `predicate`,
+`column`. Vient après `# geometries`.
 
 ### `# modifiers`
 Événements globaux, hors de toute cellule. Vient après `# declare` et avant `# model`.
-Exemple : `- every 10 steps: add 5 Food in square (2,2)-(10,10)`.
+Exemple : `every 10 steps: add 5 Food in square (2,2)-(10,10)`.
 
 ### `# model`
 Les comportements : naissances, morts, transformations, productions.
-Exemple : `- Cell dies when finds Cell > 3`.
+Exemple : `Cell dies when finds Cell > 3`.
 
 ### `# process`
 Machine à états d'un type. Chaque `##` nomme un état, et chaque état devient un grain
@@ -32,15 +45,17 @@ distinct dans le fichier produit (`Cell.Infected`).
 Exemple : `# process Cell` puis `## Infected`.
 
 ### `# start`
-État initial de la grille. Exemple : `- 800 Cell random`.
+État initial de la grille. Exemple : `800 Cell random`.
 
 ### `##`
-Ouvre un bloc nommé dans `# model` ou un état dans `# process`. Le nom devient un préfixe
-dans le fichier produit (`infection/3`). Un bloc ne crée aucune variable.
+Ouvre un bloc nommé dans `# model`, `# process`, `# measures`, `# geometries` ou
+`# exports`. Le nom devient un préfixe dans le fichier produit (`infection/3`) ou le nom de
+l'objet déclaré. Un bloc ne crée aucune variable.
 
 ### `-`
-Commence un objet : une déclaration, une règle, un peuplement. L'indentation n'a aucune
-valeur ; c'est ce tiret qui fait la ligne.
+Ancienne marque d'objet, **facultative** : chaque ligne non vide est désormais une
+instruction. Un tiret (ou une étoile) en tête reste accepté et ignoré pour les anciens
+scripts.
 
 ### `//`
 Commentaire, jusqu'à la fin de la ligne. Ignoré par le compilateur.
@@ -49,7 +64,7 @@ Commentaire, jusqu'à la fin de la ligne. Ignoré par le compilateur.
 Transforme : `A -> B` remplace l'agent `A` par `B`. Forme longue : `A reacts into B`.
 
 ### `;`
-Sépare la règle de ses actions. `- Cell -> Debris when finds Virus ; set IL2 0`.
+Sépare la règle de ses actions. `Cell -> Debris when finds Virus ; set IL2 0`.
 
 ### `[Couleur]`
 Couleur facultative d'un agent ou d'un champ, entre crochets, après le nom :
@@ -126,16 +141,27 @@ Dans un modificateur : événement à un pas précis. `at step 30` devient `step
 Dans un processus : passage d'un état à un autre. `becomes Active` depuis l'état courant.
 Une périodicité peut s'y ajouter : `becomes Active every 3 steps`.
 
+### `cadence`
+Dans une mesure : pas entre deux échantillons, `cadence 2` (défaut 1).
+
 ### `capture`
 Action : prend une image de la simulation. Utilisable dans un modificateur
-(`- at step 40: capture`) ou après une règle.
+(`at step 40: capture`) ou après une règle.
+
+### `column`
+Dans un export : `column NOM SOURCE …` ajoute une colonne. Sources : `step`,
+`total_agents`, `agent_count`, `agent_position_x`, `agent_position_y`, `agent_property`,
+`measure`, `field`, `formula`.
+
+### `decimal`
+Marque décimale d'un export : `decimal dot` (défaut) ou `decimal comma`.
 
 ### `desc`
 Description courte d'un agent, en attribut : `agent Cell [Lime] desc "cellule cible"`.
 
 ### `description`
 Description textuelle, dans la déclaration du modèle :
-`- model "Immunité" description "Cellules infectées et réponse immune"`.
+`model "Immunité" description "Cellules infectées et réponse immune"`.
 
 ### `dies`
 Disparition de l'agent. `Cell dies when finds Cell > 3`, ou `dies after 6 steps` dans un
@@ -146,6 +172,9 @@ Vitesse de diffusion d'un champ, de 0 à 1 : `field IL2 diff 0.3 life 4 dirs 8`.
 
 ### `dirs`
 Directions de diffusion d'un champ : `4` (orthogonales) ou `8` (avec les diagonales).
+
+### `disabled`
+Dans un bloc `##` de mesure, géométrie ou export : désactive l'objet (`enabled=false`).
 
 ### `every`
 Période : `every 3 steps` devient `step % 3 == 0`. S'emploie dans un modificateur, ou sur
@@ -161,6 +190,9 @@ Déclare un champ continu.
 Syntaxe : `field NOM [Couleur] diff D life L dirs 4|8 [opacity N]`.
 Exemple : `field Grass diff 0.2 life 6 dirs 4`.
 
+### `file`
+Dans un export : `file "nom.csv"` fixe le nom du fichier CSV (obligatoire).
+
 ### `finds`
 Compte les voisins, ou désigne un ensemble de voisins. Ne compte jamais la case centrale.
 `finds 3 Cell`, `finds Cell < 2`, `finds Cell`, `finds any`, `finds nothing`,
@@ -171,6 +203,10 @@ Taille de la grille : `grid 60 60` pour soixante colonnes et soixante lignes.
 
 ### `icon`
 Forme de l'icône d'un agent, en attribut : `agent Cell icon circle`.
+
+### `id`
+Dans un bloc `##` de mesure, géométrie ou export : identifiant explicite (`id 2`), sinon
+attribué dans l'ordre de déclaration.
 
 ### `in`
 Placement d'un agent sur une case : `RestImmune in (5,5)` en pose **un**. La forme avec
@@ -230,12 +266,16 @@ Opacité d'affichage d'un champ, en pourcentage : `field IL2 diff 0.3 life 4 dir
 Disjonction de deux conditions. Synonyme : `||`.
 
 ### `p`
-Probabilité d'une règle : en tête de puce (`- p 0.2`) ou en tête de bloc, où elle s'applique
+Probabilité d'une règle : en tête de ligne (`p 0.2`) ou en tête de bloc, où elle s'applique
 à chaque règle du bloc, indépendamment.
 
 ### `pause`
 Action : met la simulation en pause. Utilisable dans un modificateur :
-`- when IL2 < 0.01 everywhere: pause`.
+`when IL2 < 0.01 everywhere: pause`.
+
+### `predicate`
+Dans une géométrie (`target … predicate "…"`) ou un export (`predicate "…"`) : formule
+booléenne facultative.
 
 ### `process`
 Section de processus : `# process Cell`. Un seul processus par type.
@@ -244,7 +284,7 @@ Section de processus : `# process Cell`. Un seul processus par type.
 Production d'un champ par un agent : `Cell produces IL2 1.0`. Permanent : aucun rythme.
 
 ### `random`
-Placement au hasard dans `# start` : `- 800 Cell random` pose huit cents cellules sur des
+Placement au hasard dans `# start` : `800 Cell random` pose huit cents cellules sur des
 cases libres. Le tirage suit `seed`, donc il est reproductible.
 
 ### `reacts`
@@ -257,8 +297,16 @@ Mémoire par agent. **Refusé** : une cellule de `.nbd2` ne connaît que son gra
 Graine du hasard : `seed 42`. Deux compilations de la même graine produisent le même
 fichier, couleurs tirées comprises.
 
+### `separator`
+Séparateur de colonnes d'un export : `separator tab` (défaut), `comma`, `semicolon`, `pipe`
+ou `slash`.
+
 ### `set`
 Action sur la cellule courante : `set CHAMP VALEUR`. Exemple : `; set IL2 0`.
+
+### `shape`
+Forme d'une mesure ou d'une géométrie : `shape point X Y`, `line X Y W H`,
+`rect X1 Y1 X2 Y2`, `circle CX CY R`, `stencil X Y "texte"`, avec `mode sub` ou `outline`.
 
 ### `size`
 Taille relative de l'icône d'un agent, en attribut : `agent Cell icon circle size 1.4`.
@@ -278,8 +326,12 @@ modificateurs (`at step 30`, `every 5 steps`).
 Étiquette, qui n'est pas un type : `tag Active`. Un agent la porte avec
 `agent ActImmune is Immune with Active`.
 
+### `target`
+Dans une géométrie : `target agent AGENT open|blocked` ou
+`target field CHAMP neumann|transparent|dirichlet [valeur]`, avec `predicate "…"` facultatif.
+
 ### `update`
-Mode de mise à jour : `update parallel` (défaut) ou `update sequential`.
+Plan de mise à jour : `update parallel` (défaut) ou `update sequential`.
 
 ### `walls`
 Bords imperméables pour un agent, au lieu du tore par défaut : `agent Debris [Grey] walls`.

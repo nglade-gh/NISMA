@@ -9,23 +9,23 @@ capture.
 
 ```ni
 # declare
-- model "Apports" description "Un apport régulier de nourriture"
-- grid 60 60
-- seed 9
-- agent Food [Gold]
-- agent Grazer [Chocolate]
+model "Apports" description "Un apport régulier de nourriture"
+grid 60 60
+seed 9
+agent Food [Gold]
+agent Grazer [Chocolate]
 
 # modifiers
-- every 5 steps: add 3 Food in square (5,5)-(15,15)
-- at step 40: capture
+every 5 steps: add 3 Food in square (5,5)-(15,15)
+at step 40: capture
 
 # model
 ## pâturage
-- Grazer spawns when finds Food >= 2
-- Grazer dies when finds Food < 1
+Grazer spawns when finds Food >= 2
+Grazer dies when finds Food < 1
 
 # start
-- 60 Grazer random
+60 Grazer random
 ```
 
 ## Une troisième section, hors de la biologie
@@ -50,7 +50,7 @@ Un modificateur peut aussi observer toute la grille avant d'agir :
 
 ```
 # modifiers
-- when IL2 < 0.01 everywhere: pause
+when IL2 < 0.01 everywhere: pause
 ```
 
 `everywhere` interroge la grille entière, pas le voisinage d'une cellule. La simulation
@@ -68,7 +68,7 @@ s'arrête d'elle-même quand le champ est retombé.
 2. Remplace `every 5 steps` par `every 1 steps` : l'apport devient continu, les brouteurs
    prolifèrent.
 3. Change le rectangle en `(0,0)-(59,59)` : l'apport couvre toute la grille.
-4. Ajoute `- at step 1: pause` : la simulation s'arrête au premier pas. Pratique pour
+4. Ajoute `at step 1: pause` : la simulation s'arrête au premier pas. Pratique pour
    vérifier l'état initial.
 
 ## Erreurs fréquentes

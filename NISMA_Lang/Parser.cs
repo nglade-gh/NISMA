@@ -34,6 +34,15 @@ public sealed class Parser
                 case Section.Declare:
                     script.Declarations.Add(ParseDeclaration(item, tokens));
                     break;
+                case Section.Measures:
+                    ParseMeasureItem(item, tokens);
+                    break;
+                case Section.Geometries:
+                    ParseGeometryItem(item, tokens);
+                    break;
+                case Section.Exports:
+                    ParseExportItem(item, tokens);
+                    break;
                 case Section.Modifiers:
                     script.Modifiers.Add(ParseModifier(item, tokens));
                     break;
@@ -53,6 +62,9 @@ public sealed class Parser
             _pos++;
         }
 
+        foreach (var measure in _measureBuilders) script.Declarations.Add(measure.Build());
+        foreach (var geometry in _geometryBuilders) script.Declarations.Add(geometry.Build());
+        foreach (var export in _exportBuilders) script.Declarations.Add(export.Build());
         return script;
     }
 
@@ -292,6 +304,510 @@ public sealed class Parser
         var noSpaceBefore = token.Is(",") || token.Is(")") || token.Is("]");
         if (sb.Length > 0 && !noSpaceBefore) sb.Append(' ');
         sb.Append(token.Text);
+    }
+
+    // -----------------------------------------------------------------------
+    // measures, geometries, exports
+    // -----------------------------------------------------------------------
+
+    private readonly List<MeasureBuilder> _measureBuilders = new();
+    private readonly Dictionary<string, MeasureBuilder> _measureByName = new(StringComparer.Ordinal);
+    private readonly List<GeometryBuilder> _geometryBuilders = new();
+    private readonly Dictionary<string, GeometryBuilder> _geometryByName = new(StringComparer.Ordinal);
+    private readonly List<ExportBuilder> _exportBuilders = new();
+    private readonly Dictionary<string, ExportBuilder> _exportByName = new(StringComparer.Ordinal);
+
+    private sealed class MeasureBuilder
+    {
+        public required int Line { get; init; }
+        public required string Name { get; init; }
+        public List<ShapeSpec> Shapes { get; } = new();
+        public List<MeasurePropertySpec> Properties { get; } = new();
+        public int Cadence { get; set; } = 1;
+        public bool Enabled { get; set; } = true;
+        public string? Description { get; set; }
+        public int? Id { get; set; }
+
+        public MeasureDecl Build() => new(Line, Name, Shapes, Properties, Cadence, Enabled, Description, Id);
+    }
+
+    private sealed class GeometryBuilder
+    {
+        public required int Line { get; init; }
+        public required string Name { get; init; }
+        public List<ShapeSpec> Shapes { get; } = new();
+        public List<GeometryTargetSpec> Targets { get; } = new();
+        public bool Enabled { get; set; } = true;
+        public string? Description { get; set; }
+        public int? Id { get; set; }
+
+        public GeometryDecl Build() => new(Line, Name, Shapes, Targets, Enabled, Description, Id);
+    }
+
+    private sealed class ExportBuilder
+    {
+        public required int Line { get; init; }
+        public required string Name { get; init; }
+        public string FileName { get; set; } = "";
+        public string Separator { get; set; } = "tab";
+        public string DecimalSeparator { get; set; } = "dot";
+        public string? Predicate { get; set; }
+        public List<ExportColumnSpec> Columns { get; } = new();
+        public bool Enabled { get; set; } = true;
+        public string? Description { get; set; }
+        public int? Id { get; set; }
+
+        public ExportDecl Build() => new(Line, Name, FileName, Separator, DecimalSeparator, Predicate,
+            Columns, Enabled, Description, Id);
+    }
+
+    private void ParseMeasureItem(LogicalItem item, List<Tok> tokens)
+    {
+        var line = item.Line;
+        if (item.Text == "block")
+        {
+            var name = item.Group!;
+            if (!_measureByName.TryAdd(name, new MeasureBuilder { Line = line, Name = name }))
+                throw new ScriptException(line, $"mesure « {name} » déclarée deux fois");
+            _measureBuilders.Add(_measureByName[name]);
+            return;
+        }
+
+        if (item.Group is null || !_measureByName.TryGetValue(item.Group, out var builder))
+            throw new ScriptException(line, "une instruction de mesure doit être dans un bloc ## nom");
+        if (tokens.Count == 0) throw new ScriptException(line, "instruction de mesure vide");
+
+        switch (tokens[0].Text)
+        {
+            case "shape":
+                builder.Shapes.Add(ParseShape(tokens, line));
+                return;
+            case "property":
+                builder.Properties.Add(ParseMeasureProperty(tokens, line));
+                return;
+            case "cadence":
+                builder.Cadence = ExpectInt(tokens, 1, line);
+                if (builder.Cadence <= 0) throw new ScriptException(line, "la cadence doit être strictement positive");
+                EnsureEnd(tokens, 2, line, "cadence");
+                return;
+            case "disabled":
+                EnsureEnd(tokens, 1, line, "disabled");
+                builder.Enabled = false;
+                return;
+            case "description":
+                builder.Description = ExpectString(tokens, 1, line);
+                EnsureEnd(tokens, 2, line, "description");
+                return;
+            case "id":
+                builder.Id = ExpectNonNegativeInt(tokens, 1, line);
+                EnsureEnd(tokens, 2, line, "id");
+                return;
+            default:
+                throw new ScriptException(line, $"instruction de mesure inconnue « {tokens[0].Text} »");
+        }
+    }
+
+    private void ParseGeometryItem(LogicalItem item, List<Tok> tokens)
+    {
+        var line = item.Line;
+        if (item.Text == "block")
+        {
+            var name = item.Group!;
+            if (!_geometryByName.TryAdd(name, new GeometryBuilder { Line = line, Name = name }))
+                throw new ScriptException(line, $"géométrie « {name} » déclarée deux fois");
+            _geometryBuilders.Add(_geometryByName[name]);
+            return;
+        }
+
+        if (item.Group is null || !_geometryByName.TryGetValue(item.Group, out var builder))
+            throw new ScriptException(line, "une instruction de géométrie doit être dans un bloc ## nom");
+        if (tokens.Count == 0) throw new ScriptException(line, "instruction de géométrie vide");
+
+        switch (tokens[0].Text)
+        {
+            case "shape":
+                builder.Shapes.Add(ParseShape(tokens, line));
+                return;
+            case "target":
+                builder.Targets.Add(ParseGeometryTarget(tokens, line));
+                return;
+            case "disabled":
+                EnsureEnd(tokens, 1, line, "disabled");
+                builder.Enabled = false;
+                return;
+            case "description":
+                builder.Description = ExpectString(tokens, 1, line);
+                EnsureEnd(tokens, 2, line, "description");
+                return;
+            case "id":
+                builder.Id = ExpectNonNegativeInt(tokens, 1, line);
+                EnsureEnd(tokens, 2, line, "id");
+                return;
+            default:
+                throw new ScriptException(line, $"instruction de géométrie inconnue « {tokens[0].Text} »");
+        }
+    }
+
+    private void ParseExportItem(LogicalItem item, List<Tok> tokens)
+    {
+        var line = item.Line;
+        if (item.Text == "block")
+        {
+            var name = item.Group!;
+            if (!_exportByName.TryAdd(name, new ExportBuilder { Line = line, Name = name }))
+                throw new ScriptException(line, $"export « {name} » déclaré deux fois");
+            _exportBuilders.Add(_exportByName[name]);
+            return;
+        }
+
+        if (item.Group is null || !_exportByName.TryGetValue(item.Group, out var builder))
+            throw new ScriptException(line, "une instruction d'export doit être dans un bloc ## nom");
+        if (tokens.Count == 0) throw new ScriptException(line, "instruction d'export vide");
+
+        switch (tokens[0].Text)
+        {
+            case "file":
+                builder.FileName = ExpectString(tokens, 1, line).Trim();
+                EnsureEnd(tokens, 2, line, "file");
+                return;
+            case "separator":
+            {
+                var separator = ExpectWord(tokens, 1, line).ToLowerInvariant();
+                if (separator is not ("tab" or "comma" or "semicolon" or "pipe" or "slash"))
+                    throw new ScriptException(line,
+                        $"séparateur inconnu « {separator} » (attendu : tab, comma, semicolon, pipe, slash)");
+                builder.Separator = separator;
+                EnsureEnd(tokens, 2, line, "separator");
+                return;
+            }
+            case "decimal":
+            {
+                var decimalSeparator = ExpectWord(tokens, 1, line).ToLowerInvariant();
+                if (decimalSeparator is not ("dot" or "comma"))
+                    throw new ScriptException(line,
+                        $"marque décimale inconnue « {decimalSeparator} » (attendu : dot, comma)");
+                builder.DecimalSeparator = decimalSeparator;
+                EnsureEnd(tokens, 2, line, "decimal");
+                return;
+            }
+            case "predicate":
+                builder.Predicate = ExpectString(tokens, 1, line);
+                EnsureEnd(tokens, 2, line, "predicate");
+                return;
+            case "column":
+                builder.Columns.Add(ParseExportColumn(tokens, line));
+                return;
+            case "disabled":
+                EnsureEnd(tokens, 1, line, "disabled");
+                builder.Enabled = false;
+                return;
+            case "description":
+                builder.Description = ExpectString(tokens, 1, line);
+                EnsureEnd(tokens, 2, line, "description");
+                return;
+            case "id":
+                builder.Id = ExpectNonNegativeInt(tokens, 1, line);
+                EnsureEnd(tokens, 2, line, "id");
+                return;
+            default:
+                throw new ScriptException(line, $"instruction d'export inconnue « {tokens[0].Text} »");
+        }
+    }
+
+    private static ShapeSpec ParseShape(List<Tok> tokens, int line)
+    {
+        if (tokens.Count < 2 || tokens[1].Kind != TokKind.Word)
+            throw new ScriptException(line, "attendu : shape point|line|rect|circle|stencil …");
+        var kind = tokens[1].Text.ToLowerInvariant();
+        var args = new List<int>();
+        string? text = null;
+        var index = 2;
+        switch (kind)
+        {
+            case "point":
+                args.Add(ExpectInt(tokens, index++, line));
+                args.Add(ExpectInt(tokens, index++, line));
+                break;
+            case "line":
+                for (var i = 0; i < 4; i++) args.Add(ExpectInt(tokens, index++, line));
+                break;
+            case "rect":
+                for (var i = 0; i < 4; i++) args.Add(ExpectInt(tokens, index++, line));
+                break;
+            case "circle":
+                args.Add(ExpectInt(tokens, index++, line));
+                args.Add(ExpectInt(tokens, index++, line));
+                var radius = ExpectInt(tokens, index++, line);
+                if (radius < 1) throw new ScriptException(line, "le rayon d'un cercle doit être au moins 1");
+                args.Add(radius);
+                break;
+            case "stencil":
+                args.Add(ExpectInt(tokens, index++, line));
+                args.Add(ExpectInt(tokens, index++, line));
+                text = ExpectString(tokens, index++, line);
+                break;
+            default:
+                throw new ScriptException(line,
+                    $"forme inconnue « {kind} » (attendu : point, line, rect, circle, stencil)");
+        }
+
+        string? mode = null;
+        var fill = true;
+        while (index < tokens.Count)
+        {
+            var token = tokens[index];
+            if (token.Is("mode"))
+            {
+                var value = ExpectWord(tokens, ++index, line).ToLowerInvariant();
+                if (value is not ("add" or "sub"))
+                    throw new ScriptException(line, "mode attendu : add ou sub");
+                mode = value == "sub" ? "sub" : null;
+                index++;
+                continue;
+            }
+
+            if (token.Is("outline"))
+            {
+                if (kind is not ("rect" or "circle"))
+                    throw new ScriptException(line, "outline n'a de sens que pour rect ou circle");
+                fill = false;
+                index++;
+                continue;
+            }
+
+            throw new ScriptException(line, $"texte inattendu après la forme : « {token.Text} »");
+        }
+
+        return new ShapeSpec(line, kind, args, text, mode, fill);
+    }
+
+    private static MeasurePropertySpec ParseMeasureProperty(List<Tok> tokens, int line)
+    {
+        if (tokens.Count < 3) throw new ScriptException(line, "attendu : property NOM OPERATION …");
+        var name = ExpectName(tokens, 1, line);
+        var operation = ExpectWord(tokens, 2, line).ToLowerInvariant();
+        switch (operation)
+        {
+            case "count":
+            case "density":
+                if (tokens.Count != 4) throw new ScriptException(line,
+                    $"property {name} {operation} attend un type d'agent");
+                return new MeasurePropertySpec(line, name, operation, ExpectWord(tokens, 3, line), null);
+            case "sum":
+            case "mean":
+            case "min":
+            case "max":
+                if (tokens.Count != 4) throw new ScriptException(line,
+                    $"property {name} {operation} attend un nom de propriété");
+                return new MeasurePropertySpec(line, name, operation, null, ExpectWord(tokens, 3, line));
+            case "area":
+                EnsureEnd(tokens, 3, line, "property area");
+                return new MeasurePropertySpec(line, name, "area", null, null);
+            default:
+                throw new ScriptException(line,
+                    $"opération de mesure inconnue « {operation} » (attendu : count, density, sum, mean, min, max, area)");
+        }
+    }
+
+    private static GeometryTargetSpec ParseGeometryTarget(List<Tok> tokens, int line)
+    {
+        if (tokens.Count < 3 || tokens[1].Kind != TokKind.Word)
+            throw new ScriptException(line, "attendu : target agent|field CIBLE …");
+        var kind = tokens[1].Text.ToLowerInvariant();
+        var target = ExpectWord(tokens, 2, line);
+        var isAll = target.Equals("all", StringComparison.OrdinalIgnoreCase);
+        var index = 3;
+
+        if (kind == "agent")
+        {
+            var open = false;
+            string? predicate = null;
+            while (index < tokens.Count)
+            {
+                var token = tokens[index];
+                if (token.Is("open"))
+                {
+                    open = true;
+                    index++;
+                }
+                else if (token.Is("blocked") || token.Is("closed"))
+                {
+                    open = false;
+                    index++;
+                }
+                else if (token.Is("predicate"))
+                {
+                    predicate = ExpectString(tokens, index + 1, line);
+                    index += 2;
+                }
+                else
+                {
+                    throw new ScriptException(line,
+                        $"texte inattendu dans la cible d'agent : « {token.Text} »");
+                }
+            }
+
+            return new GeometryTargetSpec(line, true, isAll ? null : target, open, null, null, null, predicate);
+        }
+
+        if (kind == "field")
+        {
+            var mode = "n";
+            double? value = null;
+            string? predicate = null;
+            while (index < tokens.Count)
+            {
+                var token = tokens[index];
+                if (token.Is("neumann"))
+                {
+                    mode = "n";
+                    index++;
+                }
+                else if (token.Is("transparent"))
+                {
+                    mode = "t";
+                    index++;
+                }
+                else if (token.Is("dirichlet"))
+                {
+                    mode = "d";
+                    index++;
+                    if (index < tokens.Count && tokens[index].Kind == TokKind.Number)
+                        value = tokens[index++].Number;
+                }
+                else if (token.Is("predicate"))
+                {
+                    predicate = ExpectString(tokens, index + 1, line);
+                    index += 2;
+                }
+                else
+                {
+                    throw new ScriptException(line,
+                        $"texte inattendu dans la cible de champ : « {token.Text} »");
+                }
+            }
+
+            if (value is not null && mode != "d")
+                throw new ScriptException(line, "une valeur n'est admise que pour dirichlet");
+            return new GeometryTargetSpec(line, false, null, false, isAll ? null : target,
+                mode == "n" ? null : mode, value, predicate);
+        }
+
+        throw new ScriptException(line, $"type de cible inconnu « {kind} » (attendu : agent ou field)");
+    }
+
+    private static ExportColumnSpec ParseExportColumn(List<Tok> tokens, int line)
+    {
+        if (tokens.Count < 3) throw new ScriptException(line, "attendu : column NOM SOURCE …");
+        var name = ExpectName(tokens, 1, line);
+        var source = ExpectWord(tokens, 2, line).ToLowerInvariant();
+        var rest = tokens.Skip(3).ToList();
+
+        static string AggregateName(string raw, int line)
+        {
+            var normalized = raw.ToLowerInvariant();
+            if (normalized is not ("sum" or "mean" or "min" or "max"))
+                throw new ScriptException(line, $"agrégat inconnu « {raw} » (attendu : sum, mean, min, max)");
+            return normalized;
+        }
+
+        switch (source)
+        {
+            case "step":
+                EnsureEnd(tokens, 3, line, "column step");
+                return new ExportColumnSpec(line, name, "number", "step", null, null, null, null, null, null, null);
+            case "total":
+            case "total_agents":
+                EnsureEnd(tokens, 3, line, "column total_agents");
+                return new ExportColumnSpec(line, name, "number", "total_agents", null, null, null, null, null, null, null);
+            case "count":
+            case "agent_count":
+                if (rest.Count != 1 || rest[0].Kind != TokKind.Word)
+                    throw new ScriptException(line, $"column {name} agent_count attend un type d'agent");
+                return new ExportColumnSpec(line, name, "number", "agent_count", null, null, null,
+                    rest[0].Text, null, null, null);
+            case "position_x":
+            case "agent_position_x":
+            case "position_y":
+            case "agent_position_y":
+            {
+                if (rest.Count > 1) throw new ScriptException(line,
+                    $"column {name} {source} accepte au plus un type d'agent");
+                string? grain = null;
+                if (rest.Count == 1)
+                {
+                    if (rest[0].Kind != TokKind.Word) throw new ScriptException(line, "type d'agent attendu");
+                    grain = rest[0].Is("all") ? null : rest[0].Text;
+                }
+                var canonical = source.EndsWith("x", StringComparison.Ordinal) ? "agent_position_x" : "agent_position_y";
+                return new ExportColumnSpec(line, name, "number", canonical, null, null, null, grain, null, null, null);
+            }
+            case "property":
+            case "agent_property":
+            {
+                if (rest.Count < 1 || rest[0].Kind != TokKind.Word)
+                    throw new ScriptException(line, $"column {name} agent_property attend une propriété");
+                if (rest.Count > 3) throw new ScriptException(line,
+                    $"column {name} agent_property attend : PROPRIÉTÉ AGRÉGAT [AGENT]");
+                // ordre souple : une propriété, un agrégat et au plus un type d'agent
+                var property = rest[0].Text;
+                string? aggregate = null;
+                string? grain = null;
+                for (var i = 1; i < rest.Count; i++)
+                {
+                    var token = rest[i];
+                    if (token.Kind != TokKind.Word) throw new ScriptException(line, "mot attendu dans une colonne");
+                    var lower = token.Text.ToLowerInvariant();
+                    if (lower is "sum" or "mean" or "min" or "max")
+                    {
+                        if (aggregate is not null) throw new ScriptException(line, "deux agrégats dans une colonne");
+                        aggregate = AggregateName(token.Text, line);
+                    }
+                    else
+                    {
+                        if (grain is not null) throw new ScriptException(line, "deux types d'agent dans une colonne");
+                        grain = token.Is("all") ? null : token.Text;
+                    }
+                }
+                if (aggregate is null)
+                    throw new ScriptException(line, $"column {name} agent_property attend un agrégat (sum, mean, min, max)");
+                return new ExportColumnSpec(line, name, "number", "agent_property", null, null, null,
+                    grain, property, aggregate, null);
+            }
+            case "measure":
+                if (rest.Count != 2 || rest[0].Kind != TokKind.Word || rest[1].Kind != TokKind.Word)
+                    throw new ScriptException(line, $"column {name} measure attend : MESURE PROPRIÉTÉ");
+                return new ExportColumnSpec(line, name, "number", "measure", null, rest[0].Text, rest[1].Text,
+                    null, null, null, null);
+            case "field":
+                if (rest.Count != 2 || rest[0].Kind != TokKind.Word || rest[1].Kind != TokKind.Word)
+                    throw new ScriptException(line, $"column {name} field attend : CHAMP AGRÉGAT");
+                return new ExportColumnSpec(line, name, "number", "field", null, null, null,
+                    null, null, AggregateName(rest[1].Text, line), rest[0].Text);
+            case "formula":
+            {
+                var type = "number";
+                var cursor = 0;
+                if (rest.Count > 0 && rest[0].Kind == TokKind.Word)
+                {
+                    var candidate = rest[0].Text.ToLowerInvariant();
+                    if (candidate is not ("number" or "boolean" or "string"))
+                        throw new ScriptException(line,
+                            $"type de colonne inconnu « {rest[0].Text} » (attendu : number, boolean, string)");
+                    type = candidate;
+                    cursor = 1;
+                }
+                if (rest.Count != cursor + 1 || rest[cursor].Kind != TokKind.String)
+                    throw new ScriptException(line,
+                        $"column {name} formula attend une formule entre guillemets");
+                return new ExportColumnSpec(line, name, type, "formula", rest[cursor].Text,
+                    null, null, null, null, null, null);
+            }
+            default:
+                throw new ScriptException(line,
+                    $"source de colonne inconnue « {source} » (attendu : step, total_agents, agent_count, " +
+                    "agent_position_x, agent_position_y, agent_property, measure, field, formula)");
+        }
     }
 
     // -----------------------------------------------------------------------
@@ -626,6 +1142,21 @@ public sealed class Parser
         var token = Expect(tokens, index, line, "un nom");
         if (token.Kind != TokKind.Word) throw new ScriptException(line, $"attendu un nom, trouvé « {token.Text} »");
         return token.Text;
+    }
+
+    private static string ExpectName(List<Tok> tokens, int index, int line)
+    {
+        var token = Expect(tokens, index, line, "un nom");
+        if (token.Kind is not (TokKind.Word or TokKind.String))
+            throw new ScriptException(line, $"attendu un nom, trouvé « {token.Text} »");
+        return token.Text;
+    }
+
+    private static int ExpectNonNegativeInt(List<Tok> tokens, int index, int line)
+    {
+        var value = ExpectInt(tokens, index, line);
+        if (value < 0) throw new ScriptException(line, "identifiant négatif");
+        return value;
     }
 
     private static string ExpectString(List<Tok> tokens, int index, int line)

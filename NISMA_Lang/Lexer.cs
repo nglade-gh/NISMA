@@ -6,23 +6,28 @@ public enum Section
 {
     None = 0,
     Declare = 1,
-    Modifiers = 2,
-    Model = 3,
-    Process = 4,
-    Start = 5,
+    Measures = 2,
+    Geometries = 3,
+    Exports = 4,
+    Modifiers = 5,
+    Model = 6,
+    Process = 7,
+    Start = 8,
 }
 
-/// <summary>Un objet logique : une puce, ses continuations recollées, et son contexte.</summary>
+/// <summary>Un objet logique : une ligne d'instruction, ses continuations recollées, et son contexte.</summary>
 public sealed record LogicalItem(int Line, string Text, Section Section, string? Group, string? Subject = null);
 
 /// <summary>
-/// Découpe le texte en objets logiques. L'indentation n'a aucune valeur : une puce se
-/// poursuit uniquement si la ligne suivante commence par un opérateur de liaison, si une
-/// parenthèse reste ouverte, ou si la ligne courante se termine par un antislash.
+/// Découpe le texte en objets logiques. L'indentation n'a aucune valeur : il n'y a pas de
+/// tiret obligatoire, une ligne est un objet et se poursuit uniquement si la ligne suivante
+/// commence par un opérateur de liaison, si une parenthèse reste ouverte, ou si la ligne
+/// courante se termine par un antislash. Un tiret ou une étoile en tête reste accepté pour
+/// relire les anciens scripts.
 /// </summary>
 public static class Lexer
 {
-    private static readonly string[] SectionNames = { "declare", "modifiers", "model", "process", "start" };
+    private static readonly string[] SectionNames = { "declare", "measures", "geometries", "exports", "modifiers", "model", "process", "start" };
 
     public static List<LogicalItem> Read(string text)
     {
@@ -42,11 +47,15 @@ public static class Lexer
             {
                 var name = line[2..].Trim();
                 if (name.Length == 0) throw new ScriptException(lineNo, "bloc sans nom après ##");
-                if (section != Section.Model && section != Section.Process)
-                    throw new ScriptException(lineNo, "un bloc ## n'a de sens que dans # model ou # process");
+                if (section != Section.Model && section != Section.Process &&
+                    section != Section.Measures && section != Section.Geometries && section != Section.Exports)
+                    throw new ScriptException(lineNo,
+                        "un bloc ## n'a de sens que dans # model, # process, # measures, # geometries ou # exports");
                 group = name;
                 if (section == Section.Process)
                     items.Add(new LogicalItem(lineNo, "state", section, name, process));
+                else if (section is Section.Measures or Section.Geometries or Section.Exports)
+                    items.Add(new LogicalItem(lineNo, "block", section, name));
                 continue;
             }
 
@@ -57,7 +66,7 @@ public static class Lexer
                 var index = Array.IndexOf(SectionNames, name);
                 if (index < 0)
                     throw new ScriptException(lineNo,
-                        $"section inconnue « {name} » (attendu : declare, modifiers, model, process, start)");
+                        $"section inconnue « {name} » (attendu : declare, measures, geometries, exports, modifiers, model, process, start)");
                 if (index < order)
                     throw new ScriptException(lineNo, $"la section « {name} » est en désordre");
                 order = index;
@@ -74,12 +83,12 @@ public static class Lexer
                 continue;
             }
 
-            if (line[0] is not ('-' or '*'))
-                throw new ScriptException(lineNo, "ligne inattendue : un objet commence par - ou *");
             if (section == Section.None)
                 throw new ScriptException(lineNo, "objet hors de toute section");
 
-            var body = line[1..].TrimStart();
+            // Le tiret n'est plus requis : une ligne d'instruction est un objet. Un tiret ou
+            // une étoile en tête reste accepté pour relire les scripts existants.
+            var body = line[0] is '-' or '*' ? line[1..].TrimStart() : line;
             if (body.Length == 0) throw new ScriptException(lineNo, "objet vide");
 
             var sb = new StringBuilder(body);
