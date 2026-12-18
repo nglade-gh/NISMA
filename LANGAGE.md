@@ -476,7 +476,7 @@ qu'aucun modèle existant ne soit inexprimable.
 # modifiers
 - modifier 0 "Seed" enabled yes probability 1
 - formula "step == 10"
-- actions "AddRect(1, 50, 10, 10, 20, 20)"
+- actions "AddAgent(rect, 0, 1, 50, 10, 10, 20, 20)"
 
 # start
 - grid 50 x 50 agents "…la grille, 2500 caractères…"
@@ -494,6 +494,13 @@ Règles :
 - `formula` et `actions` acceptent le texte NetBioDyn tel quel : c'est l'échappatoire qui
   rend la complétude possible. Ces textes sont **évalués par le simulateur**, pas par NISMA :
   le compilateur les recopie sans les interpréter, et ne refuse donc aucune fonction.
+  Les noms d'actions sont ceux du langage harmonisé de NF : `AddAgent`/`EraseAgent` (formes
+  `rect`, `circle`, `line`, `point`, `world`), `AddSensor`/`EraseSensor`, `AddProduct(grain, dx, dy)`
+  ou `AddProduct(grain, N)`, `Set(B|M|F|S|G|X, id, ON|OFF)`, `SetBoundary`, `WriteExport`, etc.
+  Les anciens noms (`AddRect`, `Add`, `Unuse`, `Within`…) sont refusés par NF.
+- Les clés récentes `executionBlocks`, `measures`, `geometries` et `exports` sont connues de
+  `NISMA_Core/ModelElements.cs` (voir README §2.10) ; elles ne sont pas encore émises par le
+  niveau naturel du compilateur.
 
 ### Le langage des formules
 

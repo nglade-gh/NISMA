@@ -245,6 +245,8 @@ pas une probabilité de groupe. Une règle qui porte son propre `p` l'emporte.
 
 Les actions suivent `;` et s'exécutent quand la règle se déclenche : `pause`, `capture`,
 `set CHAMP VALEUR` (sur la cellule courante), `add N AGENT in square (x1,y1)-(x2,y2)`.
+Le compilateur écrit ces actions dans le langage harmonisé de NetBioDyn Forever
+(`add … in square` devient `AddAgent(rect, 0, grain, N, x1, y1, x2, y2)`).
 
 Les modificateurs sont des actions globales, hors de toute cellule :
 

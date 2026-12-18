@@ -94,6 +94,11 @@ public class Reaction
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
     public int? SourceReactive { get; set; }
 
+    /// <summary>Lignes « Propriétés » de ce produit (remplace sourceReactive).</summary>
+    [JsonPropertyName("transfers")]
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
+    public List<PropertyTransfer>? Transfers { get; set; }
+
     public Reaction()
     {
     }
@@ -154,6 +159,21 @@ public class Behaviour
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
     public int? SourceReactive { get; set; }
 
+    /// <summary>Lignes « Propriétés » du produit principal (remplace sourceReactive).</summary>
+    [JsonPropertyName("transfers")]
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
+    public List<PropertyTransfer>? Transfers { get; set; }
+
+    /// <summary>Parois du voisinage visible par ce comportement (défaut : torique partout).</summary>
+    [JsonPropertyName("boundaryConditions")]
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
+    public BoundaryConditions? BoundaryConditions { get; set; }
+
+    /// <summary>Lien vers le proxy d'agent qui a engendré ce comportement (déplacement ou demi-vie).</summary>
+    [JsonPropertyName("grainProxy")]
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
+    public GrainProxyBehaviour? GrainProxy { get; set; }
+
     /// <summary>Age predicate condition for this behaviour. Optional.</summary>
     [JsonPropertyName("agePredicate")]
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
@@ -177,7 +197,9 @@ public class Behaviour
 
     /// <summary>
     /// Optional imperative actions executed when the behaviour is applied
-    /// (e.g. "Add(0, 1, 0), Remove(1, 0, 0), Move(0, 0, 0, 1, 0)").
+    /// (e.g. "AddProduct(0, 1, 0), Remove(1, 0, 0), Move(0, 0, 0, 1, 0)").
+    /// Meta-actions (AddAgent, EraseAgent, AddSensor, Pause, Set…) are only
+    /// allowed in a modifier, not in a behaviour.
     /// Serialized only when not empty.
     /// </summary>
     [JsonPropertyName("actions")]

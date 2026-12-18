@@ -30,7 +30,8 @@ public class SimulationModifier
 
     /// <summary>
     /// Meta-actions executed once per step when the condition holds, e.g.
-    /// "AddRect(1, 50, 10, 10, 20, 20), Unuse(0)". Optional — removed when empty.
+    /// "AddAgent(rect, 0, 1, 50, 10, 10, 20, 20), Set(M, 0, OFF)". Optional —
+    /// removed when empty.
     /// </summary>
     [JsonPropertyName("actions")]
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
@@ -54,7 +55,7 @@ public class SimulationModifier
     public bool IsEnabled => Enabled ?? true;
 
     /// <summary>
-    /// Identifier of the modifier, target of Use(id) / Unuse(id).
+    /// Identifier of the modifier, target of Set(M, id, ON|OFF).
     /// Optional — omitted when 0.
     /// </summary>
     [JsonPropertyName("id")]

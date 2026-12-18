@@ -58,6 +58,10 @@ public class Model
     [JsonPropertyName("behaviours")]
     public List<Behaviour> Behaviours { get; set; } = new List<Behaviour>();
 
+    /// <summary>Blocs d'exécution, dans l'ordre d'exécution. Optionnel : omis si vide.</summary>
+    [JsonPropertyName("executionBlocks")]
+    public List<ExecutionBlock> ExecutionBlocks { get; set; } = new List<ExecutionBlock>();
+
     [JsonPropertyName("fields")]
     public List<Field> Fields { get; set; } = new List<Field>();
 
@@ -68,6 +72,18 @@ public class Model
     /// </summary>
     [JsonPropertyName("modifiers")]
     public List<SimulationModifier> Modifiers { get; set; } = new List<SimulationModifier>();
+
+    /// <summary>Mesures (capteurs et propriétés de mesure). Omis si vide.</summary>
+    [JsonPropertyName("measures")]
+    public List<Measure> Measures { get; set; } = new List<Measure>();
+
+    /// <summary>Géométries (frontières et conditions aux limites intérieures). Omis si vide.</summary>
+    [JsonPropertyName("geometries")]
+    public List<Geometry> Geometries { get; set; } = new List<Geometry>();
+
+    /// <summary>Exports de données personnalisés. Omis si vide.</summary>
+    [JsonPropertyName("exports")]
+    public List<Export> Exports { get; set; } = new List<Export>();
 
     public Model()
     {
@@ -115,8 +131,12 @@ public static class JsonUtils
             // empty collections are omitted by Centyllion
             CleanEmptyArray(modelObj, "grains");
             CleanEmptyArray(modelObj, "behaviours");
+            CleanEmptyArray(modelObj, "executionBlocks");
             CleanEmptyArray(modelObj, "fields");
             CleanEmptyArray(modelObj, "modifiers");
+            CleanEmptyArray(modelObj, "measures");
+            CleanEmptyArray(modelObj, "geometries");
+            CleanEmptyArray(modelObj, "exports");
 
             // updatePlan is kept only when it is "Sequential" (the default is "Parallel")
             var planNode = modelObj["updatePlan"];
@@ -137,21 +157,21 @@ public static class JsonUtils
                 CleanEmptyObject(g, "fieldProductions");
                 CleanEmptyObject(g, "fieldInfluences");
                 CleanDefaultBool(g, "invisible", false);
+                CleanDefaultInt(g, "initialAge", 0);
+
+                // grain properties: type "double" and empty names/defaults are omitted
+                if (g["properties"] is JsonArray properties)
+                {
+                    foreach (var property in properties.OfType<JsonObject>())
+                    {
+                        CleanOptionalString(property, "name");
+                        CleanOptionalString(property, "default");
+                        CleanDefaultString(property, "type", "double");
+                    }
+                }
 
                 // boundaryConditions: keep only when the grain is not toric everywhere
-                if (g["boundaryConditions"] is JsonObject bcObj)
-                {
-                    bool allToric = true;
-                    foreach (var wall in new[] { "left", "right", "top", "bottom" })
-                    {
-                        if (bcObj[wall] is not JsonValue wv || !wv.TryGetValue<bool>(out var open) || !open)
-                        {
-                            allToric = false;
-                            break;
-                        }
-                    }
-                    if (allToric) g.Remove("boundaryConditions");
-                }
+                CleanBoundaryConditions(g);
             }
         }
 
@@ -176,48 +196,109 @@ public static class JsonUtils
         // Clean behaviours
         if (root["model"]?["behaviours"] is JsonArray behaviours)
         {
-            foreach (var b in behaviours.OfType<JsonObject>())
+            foreach (var b in behaviours.OfType<JsonObject>()) CleanBehaviour(b);
+        }
+
+        // Clean execution blocks (nested behaviours follow the same rules)
+        if (root["model"]?["executionBlocks"] is JsonArray blocks)
+        {
+            foreach (var block in blocks.OfType<JsonObject>())
             {
-                CleanOptionalString(b, "description");
-                CleanOptionalString(b, "name");
-                CleanOptionalString(b, "formula");
-                CleanOptionalString(b, "actions");
-                CleanNullSafe(b, "probability");
-                CleanNullSafe(b, "agePredicate");
-                CleanEmptyArray(b, "agePredicates");
-                CleanEmptyArray(b, "fieldPredicates");
-                CleanEmptyObject(b, "fieldInfluences");
-                CleanEmptyArray(b, "reaction");
-                CleanEmptyArray(b, "agentCountPredicates");
-
-                // Clean reaction items
-                if (b["reaction"] is JsonArray reactions)
+                CleanOptionalString(block, "name");
+                CleanOptionalString(block, "description");
+                CleanOptionalString(block, "formula");
+                CleanDefaultBool(block, "enabled", true);
+                CleanDefaultDouble(block, "probability", 1.0);
+                CleanEmptyArray(block, "agePredicates");
+                CleanEmptyArray(block, "agentCountPredicates");
+                CleanEmptyArray(block, "fieldPredicates");
+                CleanEmptyArray(block, "behaviours");
+                if (block["behaviours"] is JsonArray nested)
                 {
-                    foreach (var r in reactions.OfType<JsonObject>())
-                    {
-                        CleanNullSafe(r, "reactiveId");
-                        CleanNullSafe(r, "productId");
-                        CleanEmptyArray(r, "allowedDirection");
+                    foreach (var b in nested.OfType<JsonObject>()) CleanBehaviour(b);
+                }
+            }
+        }
 
-                        // per-reaction age inheritance: only remove if < 0 (keep 0)
-                        if (r["sourceReactive"] is JsonValue rsv && rsv.TryGetValue<int>(out var rsrcVal) && rsrcVal < 0)
-                        {
-                            r.Remove("sourceReactive");
-                        }
+        // Clean measures
+        if (root["model"]?["measures"] is JsonArray measures)
+        {
+            foreach (var measure in measures.OfType<JsonObject>())
+            {
+                CleanDefaultInt(measure, "id", 0);
+                CleanOptionalString(measure, "name");
+                CleanOptionalString(measure, "description");
+                CleanDefaultBool(measure, "enabled", true);
+                CleanDefaultInt(measure, "cadence", 1);
+                CleanEmptyArray(measure, "shapes");
+                CleanEmptyArray(measure, "properties");
+                CleanShapes(measure);
+                if (measure["properties"] is JsonArray measureProperties)
+                {
+                    foreach (var p in measureProperties.OfType<JsonObject>())
+                    {
+                        CleanOptionalString(p, "name");
+                        CleanDefaultString(p, "operation", "count");
+                        CleanOptionalString(p, "property");
                     }
                 }
+            }
+        }
 
-                // sourceReactive: only remove if < 0 (keep 0)
-                if (b["sourceReactive"] is JsonValue sv && sv.TryGetValue<int>(out var srcVal) && srcVal < 0)
+        // Clean geometries
+        if (root["model"]?["geometries"] is JsonArray geometries)
+        {
+            foreach (var geometry in geometries.OfType<JsonObject>())
+            {
+                CleanDefaultInt(geometry, "id", 0);
+                CleanOptionalString(geometry, "name");
+                CleanOptionalString(geometry, "description");
+                CleanDefaultBool(geometry, "enabled", true);
+                CleanEmptyArray(geometry, "shapes");
+                CleanEmptyArray(geometry, "targets");
+                CleanEmptyArray(geometry, "boundaries");
+                CleanShapes(geometry);
+                CleanTargets(geometry);
+                if (geometry["boundaries"] is JsonArray legacyBoundaries)
                 {
-                    b.Remove("sourceReactive");
+                    foreach (var boundary in legacyBoundaries.OfType<JsonObject>())
+                    {
+                        CleanOptionalString(boundary, "name");
+                        CleanEmptyArray(boundary, "shapes");
+                        CleanEmptyArray(boundary, "targets");
+                        CleanShapes(boundary);
+                        CleanTargets(boundary);
+                    }
                 }
+            }
+        }
 
-                // mainProductId: remove if null
-                CleanNullSafe(b, "mainProductId");
-
-                // mainReactiveId: remove if null (but 0 is valid)
-                CleanNullSafe(b, "mainReactiveId");
+        // Clean exports
+        if (root["model"]?["exports"] is JsonArray exports)
+        {
+            foreach (var export in exports.OfType<JsonObject>())
+            {
+                CleanDefaultInt(export, "id", 0);
+                CleanOptionalString(export, "name");
+                CleanOptionalString(export, "fileName");
+                CleanOptionalString(export, "description");
+                CleanDefaultBool(export, "enabled", true);
+                CleanDefaultString(export, "separator", "tab");
+                CleanDefaultString(export, "decimalSeparator", "dot");
+                CleanOptionalString(export, "predicate");
+                CleanEmptyArray(export, "columns");
+                if (export["columns"] is JsonArray columns)
+                {
+                    foreach (var column in columns.OfType<JsonObject>())
+                    {
+                        CleanOptionalString(column, "name");
+                        CleanDefaultString(column, "type", "number");
+                        CleanDefaultString(column, "source", "formula");
+                        CleanOptionalString(column, "formula");
+                        CleanOptionalString(column, "measureProperty");
+                        CleanOptionalString(column, "property");
+                    }
+                }
             }
         }
 
@@ -229,6 +310,7 @@ public static class JsonUtils
                 CleanDefaultInt(f, "id", -1);
                 CleanDefaultBool(f, "invisible", false);
                 CleanDefaultBool(f, "toric", true);
+                CleanDefaultInt(f, "opacity", 100);
                 CleanEmptyArray(f, "allowedDirection");
                 CleanNull(f, "speed");
                 CleanNull(f, "halfLife");
@@ -236,6 +318,13 @@ public static class JsonUtils
                 CleanOptionalString(f, "description");
                 CleanOptionalString(f, "color");
                 CleanOptionalString(f, "name");
+                if (f["walls"] is JsonObject walls)
+                {
+                    CleanDefaultDouble(walls, "leftValue", 0.0);
+                    CleanDefaultDouble(walls, "rightValue", 0.0);
+                    CleanDefaultDouble(walls, "topValue", 0.0);
+                    CleanDefaultDouble(walls, "bottomValue", 0.0);
+                }
             }
         }
 
@@ -254,6 +343,7 @@ public static class JsonUtils
                 CleanDefaultInt(settings, "size", 0);
                 CleanOptionalString(settings, "gridTextureUrl");
                 CleanOptionalString(settings, "backgroundColor");
+                CleanDefaultDouble(settings, "saturationMin", 0.3);
             }
 
             if (sim["assets"] is JsonArray assets)
@@ -269,6 +359,7 @@ public static class JsonUtils
             if (sim["width"] is JsonValue wv && wv.TryGetValue<int>(out var wv2) && wv2 == 0) sim.Remove("width");
             if (sim["height"] is JsonValue hv && hv.TryGetValue<int>(out var hv2) && hv2 == 0) sim.Remove("height");
             if (sim["depth"] is JsonValue dv && dv.TryGetValue<int>(out var dv2) && dv2 == 0) sim.Remove("depth");
+            if (sim["seed"] is JsonValue sdv && sdv.TryGetValue<long>(out var sdv2) && sdv2 == 42) sim.Remove("seed");
         }
 
         return root.ToJsonString(SerializerOptions.WriteIndented ? new JsonSerializerOptions { WriteIndented = true } : null);
@@ -341,6 +432,140 @@ public static class JsonUtils
         if (obj[property] is JsonValue v && v.TryGetValue<bool>(out var val) && val == defaultValue)
         {
             obj.Remove(property);
+        }
+    }
+
+    private static void CleanDefaultString(JsonObject obj, string property, string defaultValue)
+    {
+        if (obj[property] is JsonValue v && v.TryGetValue<string>(out var val) && val == defaultValue)
+        {
+            obj.Remove(property);
+        }
+    }
+
+    private static void CleanDefaultDouble(JsonObject obj, string property, double defaultValue)
+    {
+        if (obj[property] is JsonValue v && v.TryGetValue<double>(out var val) && val == defaultValue)
+        {
+            obj.Remove(property);
+        }
+    }
+
+    private static void CleanBoundaryConditions(JsonObject owner)
+    {
+        if (owner["boundaryConditions"] is JsonObject bcObj)
+        {
+            bool allToric = true;
+            foreach (var wall in new[] { "left", "right", "top", "bottom" })
+            {
+                if (bcObj[wall] is not JsonValue wv || !wv.TryGetValue<bool>(out var open) || !open)
+                {
+                    allToric = false;
+                    break;
+                }
+            }
+            if (allToric) owner.Remove("boundaryConditions");
+        }
+    }
+
+    private static void CleanBehaviour(JsonObject b)
+    {
+        CleanOptionalString(b, "description");
+        CleanOptionalString(b, "name");
+        CleanOptionalString(b, "formula");
+        CleanOptionalString(b, "actions");
+        CleanNullSafe(b, "probability");
+        CleanNullSafe(b, "agePredicate");
+        CleanEmptyArray(b, "agePredicates");
+        CleanEmptyArray(b, "fieldPredicates");
+        CleanEmptyObject(b, "fieldInfluences");
+        CleanEmptyArray(b, "reaction");
+        CleanEmptyArray(b, "agentCountPredicates");
+        CleanEmptyArray(b, "transfers");
+        CleanBoundaryConditions(b);
+
+        if (b["grainProxy"] is JsonObject proxy)
+        {
+            CleanOptionalString(proxy, "kind");
+        }
+
+        if (b["transfers"] is JsonArray transfers)
+        {
+            foreach (var t in transfers.OfType<JsonObject>()) CleanTransfer(t);
+        }
+
+        // Clean reaction items
+        if (b["reaction"] is JsonArray reactions)
+        {
+            foreach (var r in reactions.OfType<JsonObject>())
+            {
+                CleanNullSafe(r, "reactiveId");
+                CleanNullSafe(r, "productId");
+                CleanEmptyArray(r, "allowedDirection");
+                CleanEmptyArray(r, "transfers");
+
+                if (r["transfers"] is JsonArray reactionTransfers)
+                {
+                    foreach (var t in reactionTransfers.OfType<JsonObject>()) CleanTransfer(t);
+                }
+
+                // per-reaction age inheritance: only remove if < 0 (keep 0)
+                if (r["sourceReactive"] is JsonValue rsv && rsv.TryGetValue<int>(out var rsrcVal) && rsrcVal < 0)
+                {
+                    r.Remove("sourceReactive");
+                }
+            }
+        }
+
+        // sourceReactive: only remove if < 0 (keep 0)
+        if (b["sourceReactive"] is JsonValue sv && sv.TryGetValue<int>(out var srcVal) && srcVal < 0)
+        {
+            b.Remove("sourceReactive");
+        }
+
+        // mainProductId: remove if null
+        CleanNullSafe(b, "mainProductId");
+
+        // mainReactiveId: remove if null (but 0 is valid)
+        CleanNullSafe(b, "mainReactiveId");
+    }
+
+    private static void CleanTransfer(JsonObject transfer)
+    {
+        CleanDefaultString(transfer, "property", "age");
+        CleanDefaultString(transfer, "operation", "copy");
+        CleanDefaultInt(transfer, "sourceReactive", 1);
+        CleanDefaultString(transfer, "source", "reactive");
+        CleanDefaultInt(transfer, "targetProduct", -1);
+    }
+
+    private static void CleanShapes(JsonObject owner)
+    {
+        if (owner["shapes"] is not JsonArray shapes) return;
+        foreach (var shape in shapes.OfType<JsonObject>())
+        {
+            CleanDefaultString(shape, "mode", "add");
+            CleanDefaultBool(shape, "fill", true);
+            CleanOptionalString(shape, "text");
+        }
+    }
+
+    private static void CleanTargets(JsonObject owner)
+    {
+        if (owner["targets"] is not JsonArray targets) return;
+        foreach (var target in targets.OfType<JsonObject>())
+        {
+            var type = target["type"] is JsonValue tv && tv.TryGetValue<string>(out var t) ? t : null;
+            if (type == "agent")
+            {
+                CleanDefaultBool(target, "open", false);
+                CleanOptionalString(target, "predicate");
+            }
+            else if (type == "field")
+            {
+                CleanDefaultString(target, "mode", "n");
+                CleanOptionalString(target, "predicate");
+            }
         }
     }
 }

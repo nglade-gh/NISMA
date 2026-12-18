@@ -12,6 +12,7 @@
     <Compile Include="Simulation.cs" />
     <Compile Include="Modifier.cs" />
     <Compile Include="JsonUtils.cs" />
+    <Compile Include="ModelElements.cs" />
     <Compile Include="sub classes\FieldTools.cs" />
   </ItemGroup>
 </Project>

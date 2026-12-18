@@ -937,7 +937,8 @@ public sealed class Compiler
             var numbers = tokens.Where(t => t.Kind == Lexer.TokKind.Number).Select(t => (int)t.Number).Skip(1).ToList();
             if (numbers.Count != 4)
                 throw new ScriptException(line, "attendu un rectangle (x1,y1)-(x2,y2)");
-            return $"AddRect({grain.Id}, {count}, {numbers[0]}, {numbers[1]}, {numbers[2]}, {numbers[3]})";
+            // Langage harmonisé de NF : AddAgent(rect, id du monde, grain, N, x1, y1, x2, y2)
+            return $"AddAgent(rect, 0, {grain.Id}, {count}, {numbers[0]}, {numbers[1]}, {numbers[2]}, {numbers[3]})";
         }
 
         throw new ScriptException(line, $"action non implémentée dans le prototype : « {text} »");

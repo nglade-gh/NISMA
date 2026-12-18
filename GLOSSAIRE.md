@@ -96,6 +96,7 @@ descendants concrets.
 Action d'un modificateur : dépose des agents dans un rectangle.
 Syntaxe : `add N AGENT in square (x1,y1)-(x2,y2)`.
 Exemple : `- every 5 steps: add 3 Food in square (5,5)-(15,15)`.
+Dans le `.nbd2`, elle est compilée en `AddAgent(rect, 0, grain, N, x1, y1, x2, y2)`.
 
 ### `after`
 Sortie d'état après une durée : `dies after 6 steps`. Se combine avec `stays` pour exprimer

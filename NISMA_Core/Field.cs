@@ -71,6 +71,14 @@ public class Field
     [JsonIgnore]
     public bool IsToric => Toric ?? true;
 
+    /// <summary>
+    /// État des quatre parois (Neumann / torique / Dirichlet) et valeurs imposées.
+    /// Absent des fichiers antérieurs, qui ne connaissaient que <see cref="Toric"/>.
+    /// </summary>
+    [JsonPropertyName("walls")]
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
+    public FieldWalls? Walls { get; set; }
+
     /// <summary>Formula defining the field value. Optional.</summary>
     [JsonPropertyName("formula")]
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]

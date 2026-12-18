@@ -13,6 +13,12 @@ public sealed class GrainProperty
     [JsonPropertyName("name")]
     public string Name { get; set; } = string.Empty;
 
+    /// <summary>Type de la propriété : "double" (défaut), "uint", "int", "bool", "double",
+    /// "positiveDouble", "vector2", "vector3" ou "string". Omis pour le défaut.</summary>
+    [JsonPropertyName("type")]
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
+    public string? Type { get; set; }
+
     [JsonPropertyName("default")]
     public string Default { get; set; } = string.Empty;
 }
@@ -45,17 +51,22 @@ public class Grain
     /// <summary>Relative size of the grain icon. Optional.</summary>
     [JsonPropertyName("size")]
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
-    public float? Size { get; set; }
+    public double? Size { get; set; }
 
     /// <summary>Half-life for the grain (used in field calculations). Optional.</summary>
     [JsonPropertyName("halfLife")]
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
     public int? HalfLife { get; set; }
 
+    /// <summary>Age of new agents of this type (built-in `age` property). Default 0.</summary>
+    [JsonPropertyName("initialAge")]
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
+    public int? InitialAge { get; set; }
+
     /// <summary>Probability of movement for this grain (0-1). Optional.</summary>
     [JsonPropertyName("movementProbability")]
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
-    public float? MovementProbability { get; set; }
+    public double? MovementProbability { get; set; }
 
     /// <summary>Allowed movement directions for this grain. Optional.</summary>
     [JsonPropertyName("allowedDirection")]

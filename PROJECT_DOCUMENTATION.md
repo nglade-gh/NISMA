@@ -21,10 +21,11 @@ NISMA/
 ├── PROJECT_DOCUMENTATION.md       # ← Ce fichier
 ├── models/                        # Fichiers de test (.json, .netbiodyn)
 ├── NISMA_Core/                    # Bibliothèque métier (projet console de démo)
-│   ├── NISMA_Core.csproj          # Liste explicite des 6 fichiers compilés (cf. §6.7)
+│   ├── NISMA_Core.csproj          # Liste explicite des 7 fichiers compilés (cf. §6.7)
 │   ├── Grain.cs                   # Classe Grain (+ classe BoundaryConditions, cf. §2.4)
 │   ├── Behaviour.cs               # Classe Behaviour + Predicate/AgentCountPredicate/FieldPredicate/Reaction
-│   ├── Field.cs                   # Classe Field (champ / grille, propriété toric)
+│   ├── Field.cs                   # Classe Field (champ / grille, propriété toric, parois)
+│   ├── ModelElements.cs           # Blocs d'exécution, mesures, géométries, exports, transferts
 │   ├── Simulation.cs              # Simulation + SimulationSettings (état initial)
 │   ├── JsonUtils.cs               # Sérialisation .netbiodyn (NbdModel/Model + JsonUtils.SaveNbd)
 │   ├── ModelWrapper.cs            # Wrapper legacy, non compilé (cf. §6.7)
@@ -55,10 +56,14 @@ classe Kotlin `ModelAndSimulation` (`centyllion-app/core/.../model.kt`) :
   "model": {                      // GrainModel
     "name": "…",
     "description": "…",
-    "grains":      [ /* Grain[] */ ],
-    "behaviours":  [ /* Behaviour[] */ ],
-    "fields":      [ /* Field[] */ ],
-    "modifiers":   [ /* SimulationModifier[] */ ]
+    "grains":       [ /* Grain[] */ ],
+    "behaviours":   [ /* Behaviour[] */ ],
+    "executionBlocks": [ /* ExecutionBlock[] */ ],
+    "fields":       [ /* Field[] */ ],
+    "modifiers":    [ /* SimulationModifier[] */ ],
+    "measures":     [ /* Measure[] */ ],
+    "geometries":   [ /* Geometry[] */ ],
+    "exports":      [ /* Export[] */ ]
   },
   "simulation": {                 // Simulation
     "name": "…",
@@ -90,6 +95,18 @@ classe Kotlin `ModelAndSimulation` (`centyllion-app/core/.../model.kt`) :
 | `behaviours` | `Behaviour[]` | `id` (affiché `Nom (id)`, cible de `Set(B, id, ON|OFF)`, omis si 0), `enabled` (défaut `true`, écrit seulement si `false`), `mainReactiveId` **obligatoire** (≥ 0), `probability` ∈ [0,1], `agePredicate` {`op`,`constant`} et `agePredicates` (lignes supplémentaires « âge de la simulation », ET entre elles), `fieldPredicates`, `reaction[]` (chaque réaction : `reactiveId`, `productId`, `allowedDirection`, `sourceReactive` = héritage d'âge, cf. §2.5), `fieldInfluences`, `formula` (condition optionnelle), `actions` (listes d'actions impératives optionnelles, omises si vides), `agentCountPredicates` (prédicats de count sur les voisins, cf. §2.4) |
 | `fields` | `Field[]` | `description`, `speed` ∈ [0,1], `halfLife` ≥ 0, `formula` (évaluée dynamiquement), `opacity` ∈ [0,100] (défaut 100, omis à 100 ; n'affecte que l'affichage), `toric` (défaut `true` = torique, cf. §2.4) |
 | `modifiers` | `SimulationModifier[]` | `formula` (condition, évaluée **une fois par pas**, hors case courante), `actions` (méta-actions, cf. §2.6), `probability` ∈ [0,1] (défaut 1), `enabled` (défaut `true`, écrit seulement si `false`), `id` (cible de `Set(M, id, ON|OFF)`, omis si 0) |
+| `executionBlocks` | `ExecutionBlock[]` | blocs d'exécution (`behaviours`, probabilité, prédicats, `enabled`) ; omis si vide |
+| `measures` | `Measure[]` | capteurs : formes `point`/`line`/`rect`/`circle`/`stencil` (`mode` `add`/`sub`, `fill`), propriétés (`operation`, `grain`, `property`), `cadence`, `enabled` |
+| `geometries` | `Geometry[]` | masque de formes et table de `targets` `agent` (`grain`, `open`, `predicate`) ou `field` (`field`, `mode` `n`/`t`/`d`, `value`, `predicate`) ; ancienne clé `boundaries` lue pour migration |
+| `exports` | `Export[]` | colonnes typées CSV (`source`, `formula`, `measure`, `measureProperty`, `grain`, `property`, `aggregate`, `field`), `fileName`, séparateurs, `predicate` |
+
+Champs associés (alignés sur NF, décembre 2026) : `grains[].initialAge`,
+`grains[].properties[].type` (`double` par défaut, omis), `behaviours[].transfers` et
+`reactions[].transfers` (`PropertyTransfer`), `behaviours[].boundaryConditions`,
+`behaviours[].grainProxy` (`grainId`, `kind`), `fields[].walls` (`FieldWalls` :
+`left`/`right`/`top`/`bottom` ∈ `TORIC`/`NEUMANN`/`DIRICHLET`, valeurs Dirichlet),
+`simulation.seed` et `settings.saturationMin`. Les classes correspondantes sont dans
+`NISMA_Core/ModelElements.cs` et `NISMA_Core/JsonUtils.cs` les nettoie sans perte.
 
 **`fieldPredicates` — format objet.** Chaque prédicat de champ est sérialisé
 comme un objet `{ "first": <idChamp>, "second": { "op": "…", "constant": n } }`
@@ -217,29 +234,34 @@ case courante** : on y dispose de `step`, `agent(x, y)`, `age(x, y)`,
 `x`, `y`, `z`, ni de `age(n)`, `count(grainId)` ou `field(id)` sans coordonnées.
 
 Méta-actions admises dans `actions` (et **interdites** dans `actions` d'un
-comportement, où le validateur les refuse) :
+comportement, où le validateur les refuse), dans le langage harmonisé de NF :
 
-`pause()`, `Add(id, N)`, `AddRect(id, N, x1, y1, x2, y2)`,
-`AddDisc(id, N, x, y, radius)`, `DrawLine(id, x1, y1, x2, y2)`,
-`EraseRect(x1, y1, x2, y2)`, `EraseDisc(x, y, radius)`,
-`EraseRect(id, x1, y1, x2, y2)`, `EraseDisc(id, x, y, radius)`, `Erase(id)`,
-`Set(B, id, ON|OFF)` (comportements), `Set(M, id, ON|OFF)` (modificateurs), `Set(E, id, ON|OFF)` (blocs) et `Set(F, id, ON|OFF)` (champs)
-(modificateurs).
+- agents : `AddAgent(rect|circle|line|point|world, id, grain, N…[, fill])`,
+  `EraseAgent(rect|circle|line|point|world, id, [grain,] …[, fill])` ;
+- capteurs : `AddSensor(rect|circle|line|point|world, id, sensor, N…[, fill])`,
+  `EraseSensor(rect|circle|line|point|world, id, [sensor,] …[, fill])` ;
+- divers : `Pause()`, `Capture()`, `RunOneStep()`, `Rewind()`, `Restart()`,
+  `WriteExport(id)` ;
+- activation : `Set(B|M|F|S|G|X, id, ON|OFF)` (comportement, modificateur, champ,
+  mesure, géométrie, export) ;
+- bornes : `SetBoundary(A|B|F, [id,] L|R|U|D, N|T|D[, valeur])` et
+  `SetBoundary(G, id, champ, N|T|D[, valeur])`.
 
-Sémantique utile pour les exemples : `Add`/`AddRect`/`AddDisc` tirent les
-positions parmi les **cases vides** de la zone (tirage sans remise, au plus N) ;
-une méta-action ne s'exécute qu'**une fois par modificateur et par pas**.
-Exemple complet, au format `.nbd2` :
+Sémantique utile pour les exemples : `AddAgent` tire les positions parmi les
+**cases vides** de la zone (tirage sans remise, au plus N) ; une méta-action ne s'exécute
+qu'**une fois par modificateur et par pas**. Exemple complet, au format `.nbd2` :
 
 ```json
 "modifiers": [
   { "name": "Modificateur", "formula": "step == 10",
-    "actions": "AddRect(1, 50, 10, 10, 20, 20), Set(M, 0, OFF)" }
+    "actions": "AddAgent(rect, 0, 1, 50, 10, 10, 20, 20), Set(M, 0, OFF)" }
 ]
 ```
 
 Ce modificateur ajoute cinquante agents de type 1 dans le rectangle
-(10,10)-(20,20) au pas 10, puis s'éteint lui-même.
+(10,10)-(20,20) au pas 10, puis s'éteint lui-même. Les méta-actions de comportement
+utilisent `AddProduct(grain, dx, dy)` (dans le voisinage) ou `AddProduct(grain, N)`,
+`Remove(id, dx, dy)`, `Move(…)`, `SetField(…)`, `AddField(…)`, `ClearField(…)`.
 
 **Extension de fichier.** Centyllion enregistre désormais en **`.nbd2`** ; le
 contenu est le même JSON que `.netbiodyn`, que les fichiers historiques restent
@@ -282,7 +304,7 @@ Extraites de `centyllion-app/core/.../model/validation.kt`
 - `agePredicate.constant` ≥ 0 ;
 - constantes des `fieldPredicates` ∈ [0, 1] ;
 - `reaction` : `reactiveId`/`productId` (quand ≥ 0) doivent référencer un grain existant ; `allowedDirection` non vide.
-- **Pas de propriété `id` sur `Behaviour`** — un comportement n'est identifié que par son contenu ; n'en émettre aucun.
+- `id` est un identifiant optionnel (cible de `Set(B, id, ON|OFF)`), omis s'il vaut 0 ; `enabled` vaut `true` par défaut et n'est écrit que s'il vaut `false`.
 
 **Field**
 - `halfLife` ≥ 0 ;
@@ -294,7 +316,8 @@ Extraites de `centyllion-app/core/.../model/validation.kt`
 
 Les fichiers générés par les 4 exemples respectent ces règles (vérification :
 10000 agents pour `size = 100`, `mainReactiveId ≥ 0` partout, `fieldPredicates`
-au format objet, aucun `id` sur les comportements).
+au format objet). Le `id` des comportements est optionnel et n'est émis que s'il est
+non nul (0 est omis par `JsonUtils.SaveNbd`).
 
 ---
 

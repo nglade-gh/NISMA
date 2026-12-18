@@ -39,6 +39,7 @@ NISMA/
 │   ├── Grain.cs
 │   ├── JsonUtils.cs
 │   ├── Modifier.cs              # Modificateurs (prédicat global, méta-actions)
+│   ├── ModelElements.cs         # Blocs d'exécution, mesures, géométries, exports
 │   ├── Simulation.cs            # Réglages, assets, simulation
 │   ├── NISMA_Core.csproj        # Liste explicite des fichiers compilés
 │   ├── sub classes/
@@ -148,6 +149,41 @@ Vérification : build de la solution NISMA (0 erreur, 0 avertissement) + test
 console dédié (16/16 assertions : écriture, nettoyage, round-trip, lecture
 legacy). Documentation : README §4.1ter et PROJECT_DOCUMENTATION §2.4.
 
+### 2.10 Alignement sur le modèle NF — mesures, géométries, exports, blocs (2026-12-18)
+
+Le format `.nbd2` de NetBioDyn Forever a gagné quatre familles d'objets et quelques champs
+de grain/comportement/champ. `NISMA_Core` les connaît désormais dans `ModelElements.cs` et les
+nettoie dans `JsonUtils.SaveNbd` sans perte au round-trip :
+
+- `model.executionBlocks` — blocs d'exécution (`name`, `description`, `enabled`, `probability`,
+  `formula`, `agePredicates`, `agentCountPredicates`, `fieldPredicates`, `behaviours`) ;
+- `model.measures` — capteurs (`Measure` : `id`, `name`, `shapes`, `properties`, `cadence`,
+  `enabled`, `description`) ; formes `point`, `line`, `rect`, `circle`, `stencil` (discriminant
+  `type`, `mode` `add`/`sub`, `fill` booléen) ; propriétés de mesure `name`, `operation`
+  (`count`, `sum`, `mean`, `min`, `max`, `density`, `area`), `grain`, `property` ;
+- `model.geometries` — géométries (`Geometry` : `id`, `name`, `shapes`, `targets`, ancienne
+  forme `boundaries`) ; cibles `agent` (`grain`, `open`, `predicate`) ou `field` (`field`,
+  `mode` `n`/`t`/`d`, `value`, `predicate`) ;
+- `model.exports` — exports CSV (`Export` : `id`, `name`, `fileName`, `separator`,
+  `decimalSeparator`, `predicate`, `columns`) ; colonnes `ExportColumn` (`name`, `type`,
+  `source`, `formula`, `measure`, `measureProperty`, `grain`, `property`, `aggregate`, `field`).
+
+Champs de modèle alignés en même temps : `Grain.InitialAge`, type des propriétés de grain
+(`GrainProperty.Type`, défaut `double`), `Grain.Size`/`MovementProbability` en `double`,
+`Behaviour.BoundaryConditions`, `Behaviour.GrainProxy`, `Behaviour.Transfers` (et sur chaque
+`Reaction`), `Field.Walls` (`FieldWalls` Neumann/torique/Dirichlet + valeurs), `Simulation.Seed`,
+`SimulationSettings.SaturationMin`.
+
+Côté langage, le compilateur émet les noms d'actions harmonisés de NF : un modificateur
+`add N Agent in square (x1,y1)-(x2,y2)` produit désormais
+`AddAgent(rect, 0, grain, N, x1, y1, x2, y2)` (l'identifiant du monde est `0`), et non plus
+`AddRect(...)`, supprimé côté NF. `SetField(...)`, `Pause()` et `Capture()` restent valides ;
+les méta-actions de comportement utilisent la forme `AddProduct(...)` / `Remove(...)` / `Move(...)`.
+
+Vérification : `dotnet build NISMA.sln` (0 erreur, 0 avertissement) et round-trip sémantique
+identique des 4 modèles `Gallery/*.nbd2` de NF, plus un modèle de test couvrant toutes les
+nouvelles clés (formes, cibles, colonnes, blocs, transferts, parois, graine).
+
 ---
 
 ## 3. Modèle objet
@@ -164,30 +200,38 @@ legacy). Documentation : README §4.1ter et PROJECT_DOCUMENTATION §2.4.
 | `size` | `double` | non | [1, 5] |
 | `description` | `string` | non | texte libre |
 | `halfLife` | `int` | non | >= 0 |
+| `initialAge` | `int` | non | âge initial des agents (défaut 0, omis si 0) |
 | `movementProbability` | `double` | non | [0, 1] |
 | `allowedDirections` | `List<string>` | non | 8 directions |
 | `fieldProductions` | `Dictionary<int,float>` | non | champ→valeur |
 | `fieldInfluences` | `Dictionary<int,float>` | non | champ→valeur |
 | `fieldPermeable` | `Dictionary<int,float>` | non | champ→valeur |
 | `boundaryConditions` | `BoundaryConditions` | non | `{left,right,top,bottom}` (bool, défaut `true` = torique) ; omis si toutes les parois sont ouvertes |
+| `properties` | `List<GrainProperty>?` | non | `[{name, type, default}]` ; `type` vaut `double` par défaut et est omis alors |
 
 ### 3.2 `Behaviour` — règle de réaction
 
 | Propriété | Type | Obligatoire | Plage |
 |---|---|---|---|
 | `name` | `string` | oui | — |
+| `id` | `int` | non | identifiant cible de `Set(B, id, ON\|OFF)` ; omis si 0 |
+| `enabled` | `bool` | non | défaut `true` ; écrit seulement si `false` |
 | `description` | `string` | non | — |
 | `probability` | `double` | non | [0, 1] (par défaut 1) |
 | `agePredicate` | `Predicate` | non | `{op, constant}` (conservé pour rétrocompatibilité) |
 | `agePredicates` | `List<Predicate>` | non | lignes supplémentaires « âge de la simulation » ; omis si vide ; toutes ET entre elles et avec `agePredicate` |
 | `formula` | `string` | non | formule de condition, ex. `count(0)>=3 && count(0)<5` |
+| `actions` | `string` | non | actions impératives (`AddProduct`, `Remove`, `Move`, `SetField`…) ; méta-actions interdites ici |
 | `fieldPredicates` | `List<FieldPredicate>` | non | `champId → prédicat` |
 | `mainReactiveId` | `int` | oui | >= 0 |
 | `mainProductId` | `int` | non | >= 0 |
 | `sourceReactive` | `int` | non | >= -1 |
 | `fieldInfluences` | `Dictionary<int,float>` | non | champ→valeur |
-| `reaction` | `List<Reaction>` | non | liste de réactions |
+| `reaction` | `List<Reaction>` | non | liste de réactions ; chaque réaction peut porter `transfers` (`property`, `operation`, `sourceReactive`, `targetProduct`) |
 | `agentCountPredicates` | `List<AgentCountPredicate>` | non | omis si vide ; chaque prédicat `{grainId, op, count}` est toujours écrit en entier (cf. §4.1ter) |
+| `transfers` | `List<PropertyTransfer>?` | non | lignes « Propriétés » du produit principal ; remplace `sourceReactive` |
+| `boundaryConditions` | `BoundaryConditions?` | non | parois du voisinage visible ; omis si torique partout |
+| `grainProxy` | `GrainProxyBehaviour?` | non | lien d'un comportement engendré vers le proxy d'agent (`grainId`, `kind` `movement`/`half_life`) ; omis si absent |
 
 ### 3.3 `Field` — structure d'espace
 
@@ -201,6 +245,7 @@ legacy). Documentation : README §4.1ter et PROJECT_DOCUMENTATION §2.4.
 | `speed` | `float` | non | [0, 1] (par défaut 0.8) |
 | `halfLife` | `int` | non | >= 0 (par défaut 10) |
 | `toric` | `bool` | non | défaut `true` (torique) ; `false` = bordure imperméable ; omis si `true` |
+| `walls` | `FieldWalls?` | non | parois par côté (`left/right/top/bottom` : `TORIC`, `NEUMANN`, `DIRICHLET`, plus `leftValue` etc. pour Dirichlet) ; omis si absent |
 | `formula` | `string` | non | formule (évaluée dynamiquement) |
 
 ### 3.4 `GrainModel` — modèle de simulation
@@ -211,9 +256,18 @@ legacy). Documentation : README §4.1ter et PROJECT_DOCUMENTATION §2.4.
   "description": "Description",
   "grains": [ /* Grain[] */ ],
   "behaviours": [ /* Behaviour[] */ ],
-  "fields": [ /* Field[] */ ]
+  "executionBlocks": [ /* ExecutionBlock[] */ ],
+  "fields": [ /* Field[] */ ],
+  "modifiers": [ /* SimulationModifier[] */ ],
+  "measures": [ /* Measure[] */ ],
+  "geometries": [ /* Geometry[] */ ],
+  "exports": [ /* Export[] */ ]
 }
 ```
+
+Les collections `executionBlocks`, `fields`, `modifiers`, `measures`, `geometries` et `exports`
+sont omises quand elles sont vides. Les éléments `Measure`, `Geometry`, `Export`, leurs formes
+et leurs cibles sont décrits au §2.10 et dans `NISMA_Core/ModelElements.cs`.
 
 ---
 

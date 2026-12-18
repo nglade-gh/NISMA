@@ -44,6 +44,11 @@ public class SimulationSettings
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
     public string? BackgroundColor { get; set; }
 
+    /// <summary>Saturation minimale de l'encodage d'une propriété (défaut 0.3).</summary>
+    [JsonPropertyName("saturationMin")]
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
+    public double? SaturationMin { get; set; }
+
     public SimulationSettings()
     {
     }
@@ -166,6 +171,11 @@ public class Simulation
     [JsonPropertyName("assets")]
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
     public List<Asset3d>? Assets { get; set; }
+
+    /// <summary>Graine de la simulation (défaut 42, omise alors).</summary>
+    [JsonPropertyName("seed")]
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
+    public long? Seed { get; set; }
 
     public Simulation()
     {
