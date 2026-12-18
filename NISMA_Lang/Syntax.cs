@@ -59,8 +59,11 @@ public sealed record ConcreteDecl(
 
 public sealed record TagDecl(int Line, string Name) : Declaration(Line);
 
-/// <summary>Caractéristique numérique d'un grain : un nom et sa valeur par défaut.</summary>
-public sealed record PropertyDecl(int Line, string Name, string Value) : Declaration(Line);
+/// <summary>Caractéristique d'un grain : un nom, un type et sa valeur par défaut.</summary>
+public sealed record PropertyDecl(int Line, string Name, string Type, string Value) : Declaration(Line);
+
+/// <summary>Variable globale typée : <c>variable NOM TYPE VALEUR</c>.</summary>
+public sealed record VariableDecl(int Line, string Name, string Type, string Value) : Declaration(Line);
 
 public sealed record FieldDecl(int Line, string Name, string? Color, double Diffusion, int HalfLife, int Directions, int Opacity)
     : Declaration(Line);
@@ -95,6 +98,12 @@ public sealed record PeriodCond(int Period) : Cond;
 
 /// <summary>Grandeur comparée : champ, âge ou pas. <paramref name="Near"/> = chez un voisin.</summary>
 public sealed record MeasureCond(string Name, string Op, double Value, bool Near) : Cond;
+
+/// <summary>
+/// Lecture d'une variable globale : <c>get(P, nom)</c> seul (booléen) ou comparé à une
+/// valeur. <paramref name="Op"/> vaut null pour la lecture booléenne seule.
+/// </summary>
+public sealed record GlobalCond(string Name, string? Op, string? Value) : Cond;
 
 // ---------------------------------------------------------------------------
 // Règles et modificateurs

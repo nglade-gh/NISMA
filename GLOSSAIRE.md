@@ -12,7 +12,7 @@ les approximer.
 
 ### `#`
 Ouvre une section. Le nom qui suit décide de ce que la suite du script décrit. L'ordre des
-sections est imposé : `declare`, `measures`, `geometries`, `exports`, `modifiers`, `model`,
+sections est imposé : `declare`, `variables`, `measures`, `geometries`, `exports`, `modifiers`, `model`,
 `process` si besoin, `start`.
 
 ### `# declare`
@@ -26,6 +26,10 @@ avant `# exports`.
 ### `# measures`
 Mesures (capteurs) : blocs `## nom` contenant `shape`, `property`, `cadence`. Vient après
 `# declare`.
+
+### `# variables`
+Variables globales typées : une ligne `variable NOM TYPE VALEUR` par variable. Vient juste
+après `# declare` et avant `# measures`. Exemple : `variable seuil double 2.5`.
 
 ### `# exports`
 Exports CSV : blocs `## nom` contenant `file`, `separator`, `decimal`, `predicate`,
@@ -81,8 +85,11 @@ Trois sortes : un tag, une propriété, un comportement (désigné par son bloc)
 descend normalement ; l'héritage complet reste la règle quand aucune clause `without` n'est
 écrite.
 
-**propriété** — caractéristique numérique d'un agent, déclarée par `property masse 20`, attachée
-par `with masse 20` et écrite dans l'agent du fichier produit. Elle s'hérite comme un tag.
+**propriété** — caractéristique typée d'un agent, déclarée par `property masse 20`
+(`double` par défaut) ou `property rotation matrix2 [[1, 0], [0, 1]]`, attachée par
+`with masse 20` et écrite dans l'agent du fichier produit. Types : `uint`, `int`, `bool`,
+`double`, `positiveDouble`, `string`, `vector2`, `vector3`, `matrix2`, `matrix3`. Elle
+s'hérite comme un tag.
 
 **Any** — « n'importe quel agent » dans une formule, sentinelle `-3`. Comme réactif d'une ligne
 de réaction, il désigne une case voisine occupée quel que soit son agent ; comme réactif
@@ -198,6 +205,12 @@ Compte les voisins, ou désigne un ensemble de voisins. Ne compte jamais la case
 `finds 3 Cell`, `finds Cell < 2`, `finds Cell`, `finds any`, `finds nothing`,
 `finds only Cell, Virus`.
 
+### `get`
+Lecture d'une variable globale dans une condition ou une formule : `get(P, NOM)`.
+Exemple : `Proie dies when get(P, actif) is true`. Dans une formule brute, le nom peut être
+écrit sans guillemets ou entre guillemets ; la variable doit être déclarée dans
+`# variables`.
+
 ### `grid`
 Taille de la grille : `grid 60 60` pour soixante colonnes et soixante lignes.
 
@@ -231,8 +244,12 @@ Perméabilité d'un agent à un champ : `Agent lets CHAMP VALEUR`.
 Demi-vie. Pour un agent : nombre de pas avant de disparaître, en attribut. Pour un champ :
 demi-vie de la valeur en pas : `field Grass diff 0.2 life 6 dirs 4`.
 
+### `matrix2` / `matrix3`
+Types de propriété ou de variable globale pour une matrice carrée 2×2 ou 3×3. Valeur :
+`[[a, b], [c, d]]` ou `((a, b), (c, d))` (idem 3×3).
+
 ### `mob`
-Probabilité de mouvement d'un agent, en attribut : `agent Virus [Crimson] mob 1`.
+Probabilité de mouvement d'un agent, attribut de `# declare` : `agent Virus mob 1`.
 
 ### `model`
 Ouvre la déclaration du modèle et lui donne son nom :
@@ -302,7 +319,9 @@ Séparateur de colonnes d'un export : `separator tab` (défaut), `comma`, `semic
 ou `slash`.
 
 ### `set`
-Action sur la cellule courante : `set CHAMP VALEUR`. Exemple : `; set IL2 0`.
+Action sur un champ de la cellule courante : `set CHAMP VALEUR` (`; set IL2 0`), ou
+écriture d'une variable globale : `set(P, NOM, VALEUR)` (`set(P, seuil, get(P, seuil) + 0.5)`).
+La variable doit être déclarée dans `# variables`.
 
 ### `shape`
 Forme d'une mesure ou d'une géométrie : `shape point X Y`, `line X Y W H`,
@@ -333,6 +352,16 @@ Dans une géométrie : `target agent AGENT open|blocked` ou
 ### `update`
 Plan de mise à jour : `update parallel` (défaut) ou `update sequential`.
 
+### `variable`
+Déclare une variable globale typée dans `# variables` :
+`variable NOM TYPE VALEUR`. Types : `uint`, `int`, `bool`, `double`, `positiveDouble`,
+`string`, `vector2`, `vector3`, `matrix2`, `matrix3`. Exemple : `variable seuil double 2.5`.
+Elle est lue par `get(P, NOM)` et modifiée par `set(P, NOM, VALEUR)`.
+
+### `vector2` / `vector3`
+Types de propriété ou de variable globale pour un vecteur à deux ou trois nombres. Valeur :
+`[a, b]` ou `(a, b)` (et `[a, b, c]` / `(a, b, c)`).
+
 ### `walls`
 Bords imperméables pour un agent, au lieu du tore par défaut : `agent Debris [Grey] walls`.
 
@@ -346,3 +375,6 @@ Introduit la condition d'une règle ou d'une sortie d'état :
 
 ### `with`
 Introduit les tags d'un sous-type : `agent ActImmune is Immune with Active`.
+
+### `without`
+Retire un caractère hérité du parent : `agent Sleek is Base without Mobile, energie`.

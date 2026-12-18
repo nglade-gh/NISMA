@@ -6,9 +6,11 @@
 
   var KEYWORDS = {
     // sections
-    declare: 1, measures: 1, geometries: 1, exports: 1, modifiers: 1, model: 1, process: 1, start: 1,
+    declare: 1, variables: 1, measures: 1, geometries: 1, exports: 1, modifiers: 1, model: 1, process: 1, start: 1,
     // déclarations
     grid: 1, update: 1, seed: 1, agent: 1, abstract: 1, tag: 1, property: 1, field: 1,
+    variable: 1, uint: 1, int: 1, bool: 1, double: 1, positiveDouble: 1, vector2: 1, vector3: 1,
+    matrix2: 1, matrix3: 1, get: 1,
     produces: 1, absorbs: 1, lets: 1, with: 1, without: 1, description: 1,
     mob: 1, life: 1, diff: 1, dirs: 1, opacity: 1, walls: 1, icon: 1, size: 1, desc: 1,
     parallel: 1, sequential: 1,
@@ -192,6 +194,7 @@
       '<dt>champs</dt><dd>' + summary.fields + '</dd>' +
       '<dt>comportements</dt><dd>' + summary.behaviours + '</dd>' +
       '<dt>modificateurs</dt><dd>' + summary.modifiers + '</dd>' +
+      '<dt>variables</dt><dd>' + (summary.variables || 0) + '</dd>' +
       '<dt>cellules</dt><dd>' + summary.cells + '</dd>' +
       '<dt>fichier</dt><dd>' + summary.bytes + ' octets</dd>' +
       '</dl>';
@@ -225,7 +228,8 @@
           showSummary(data.summary, data.notes);
           jsonEl.textContent = data.nbd2;
           setStatus(data.summary.agents + ' agents · ' + data.summary.behaviours +
-            ' comportements · ' + data.summary.cells + ' cellules', 'ok');
+            ' comportements · ' + (data.summary.variables || 0) + ' variables · ' +
+            data.summary.cells + ' cellules', 'ok');
           activateTab('summary');
         } else {
           lastNbd2 = null;

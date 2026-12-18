@@ -6,13 +6,14 @@ public enum Section
 {
     None = 0,
     Declare = 1,
-    Measures = 2,
-    Geometries = 3,
-    Exports = 4,
-    Modifiers = 5,
-    Model = 6,
-    Process = 7,
-    Start = 8,
+    Variables = 2,
+    Measures = 3,
+    Geometries = 4,
+    Exports = 5,
+    Modifiers = 6,
+    Model = 7,
+    Process = 8,
+    Start = 9,
 }
 
 /// <summary>Un objet logique : une ligne d'instruction, ses continuations recollées, et son contexte.</summary>
@@ -27,7 +28,7 @@ public sealed record LogicalItem(int Line, string Text, Section Section, string?
 /// </summary>
 public static class Lexer
 {
-    private static readonly string[] SectionNames = { "declare", "measures", "geometries", "exports", "modifiers", "model", "process", "start" };
+    private static readonly string[] SectionNames = { "declare", "variables", "measures", "geometries", "exports", "modifiers", "model", "process", "start" };
 
     public static List<LogicalItem> Read(string text)
     {
@@ -66,7 +67,7 @@ public static class Lexer
                 var index = Array.IndexOf(SectionNames, name);
                 if (index < 0)
                     throw new ScriptException(lineNo,
-                        $"section inconnue « {name} » (attendu : declare, measures, geometries, exports, modifiers, model, process, start)");
+                        $"section inconnue « {name} » (attendu : declare, variables, measures, geometries, exports, modifiers, model, process, start)");
                 if (index < order)
                     throw new ScriptException(lineNo, $"la section « {name} » est en désordre");
                 order = index;
@@ -224,7 +225,7 @@ public static class Lexer
     }
 
     private static readonly string[] TwoCharOps = { "->", ">=", "<=", "==", "!=", "&&", "||" };
-    private static readonly char[] OneCharOps = { '>', '<', '=', '∈', '!' };
+    private static readonly char[] OneCharOps = { '>', '<', '=', '∈', '!', '+', '*', '/', '%', '?' };
 
     public static List<Tok> Tokenize(int line, string text)
     {

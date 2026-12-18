@@ -102,11 +102,12 @@ Cell spawns when finds 3 Cell
 Cell dies when finds Cell < 2 or finds Cell > 3
 ```
 
-Sections, dans cet ordre, toutes facultatives sauf `declare` :
+Les sections, dans cet ordre, toutes facultatives sauf `declare` :
 
 | Section | Contenu |
 |---|---|
 | `# declare` | grille, graine, agents, types, tags, champs, productions |
+| `# variables` | variables globales typées (nom, type, valeur initiale) |
 | `# measures` | capteurs et propriétés de mesure, en blocs `## nom` |
 | `# geometries` | géométries (masques et cibles), en blocs `## nom` |
 | `# exports` | exports CSV et leurs colonnes, en blocs `## nom` |
@@ -205,7 +206,8 @@ field IFN diff 0.2 life 6 dirs 4 opacity 60
 | `seed N` | graine aléatoire |
 | `agent NOM [COULEUR]` | agent concret, couleur facultative |
 | `agent NOM with T1, masse 20` | tags et propriétés d'un agent sans parent |
-| `property NOM VALEUR` | caractéristique numérique d'un agent, avec sa valeur par défaut |
+| `property NOM VALEUR` | propriété numérique (`double`) d'un agent, avec sa valeur par défaut |
+| `property NOM TYPE VALEUR` | propriété typée : `uint`, `int`, `bool`, `double`, `positiveDouble`, `string`, `vector2`, `vector3`, `matrix2` ou `matrix3` |
 | `abstract NOM is PARENT` | type abstrait, absent du fichier produit (`NOM` seul : famille racine) |
 | `agent NOM is PARENT with T1, T2 [COULEUR]` | sous-type concret, un seul parent |
 | `agent NOM is PARENT with T1 without T2` | héritage partiel : reçoit les caractères du parent sauf ceux listés |
@@ -222,6 +224,59 @@ pas, l'héritage n'existant que dans `# declare`.
 dans `declare` : on peut changer une couleur sans relire le modèle. `opacity` et `wall`
 (paroi imperméable) sont les seuls attributs de champ qui changent quelque chose, et ils
 restent ici parce qu'ils décrivent le support.
+
+## 5ter. variables — variables globales typées et matrices
+
+La section `# variables`, placée juste après `# declare`, déclare des variables globales
+qui peuvent être lues dans les conditions et les formules, et modifiées par une action ou
+une méta-action.
+
+```
+# variables
+variable seuil double 2.5
+variable actif bool true
+variable etiquette string "cellule"
+variable cible vector2 (4, 5)
+variable direction vector3 [1, 0, -1]
+variable rotation matrix2 ((0, -1), (1, 0))
+variable repere matrix3 [[1, 0, 0], [0, 1, 0], [0, 0, 1]]
+variable taille uint 3
+variable offset int -1
+variable poids positiveDouble 0.5
+```
+
+| Forme | Sens |
+|---|---|
+| `variable NOM TYPE VALEUR` | variable globale : nom, type et valeur initiale |
+| `get(P, NOM)` | lecture dans une condition (`when get(P, actif) everywhere`) ou une formule |
+| `set(P, NOM, VALEUR)` | écriture dans une action de comportement ou une méta-action de modificateur |
+
+Types acceptés : `uint`, `int`, `bool`, `double`, `positiveDouble`, `string`, `vector2`,
+`vector3`, `matrix2`, `matrix3`. Une valeur `string` s'écrit entre guillemets ; les
+vecteurs acceptent `[a, b]` et `(a, b)` (ou `[a, b, c]` / `(a, b, c)`) ; les matrices
+acceptent `[[a, b], [c, d]]` et `((a, b), (c, d))` (ou leurs formes 3×3). Les valeurs sont
+validées à la compilation, et un nom ne peut être déclaré deux fois ; `P` est réservé à
+l'espace de noms des variables globales.
+
+Dans le fichier produit, la collection est `model.variables` (`{name, type, value}`) ; le
+nombre de variables figure dans le résumé du compilateur et de l'atelier. Un rembobinage
+de la simulation rétablit la valeur initiale. Les matrices et les vecteurs sont aussi des
+types de propriété d'agent :
+
+```
+# declare
+property position vector2 [0, 0]
+property rotation matrix2 [[1, 0], [0, 1]]
+agent Cell [Lime] with position (2, 3), rotation ((0, 1), (-1, 0))
+```
+
+Dans les formules et les actions brutes (`formula`, `actions` du niveau mécanique, ou
+valeurs d'action du niveau naturel), les écritures NetBioDyn `get(P, NOM)` et
+`set(P, NOM, VALEUR)` sont recopiées telles quelles. Les opérations matricielles (`m + n`,
+`m - n`, `m * n`, `m * v`, `v * m`, scalaire, `transpose(m)`, `det(m)`, `inverse(m)`,
+`abs(m)` = déterminant) sont celles du moteur NetBioDyn.
+
+Exemple complet : `scripts/variables.ni`.
 
 ## 5bis. measures, geometries, exports — la proposition
 
@@ -365,8 +420,15 @@ at step 300: deactivate growth
 | `at step N` | au pas N exactement |
 | `when CONDITION everywhere` | dès que la condition tient sur toute la grille |
 
-Actions : celles des comportements, plus `pause`, `capture`, `stop`, `activate BLOC` et
-`deactivate BLOC`. Une action par ligne ; deux lignes pour deux actions.
+Actions : celles des comportements, plus `pause`, `capture`, `stop`, `activate BLOC`,
+`deactivate BLOC`, et `set(P, NOM, VALEUR)` pour modifier une variable globale. Une action
+par ligne ; deux lignes pour deux actions.
+
+```
+# modifiers
+every 5 steps: set(P, seuil, get(P, seuil) + 0.5)
+when get(P, actif) is true everywhere: pause
+```
 
 ## 7. model — ce qui modélise
 
@@ -415,6 +477,8 @@ neighbour Virus -> Debris when finds Virus; set IL2 0
 | `IL2 in near > 0.2` | champ chez un voisin |
 | `age > 10` | âge de l'agent |
 | `at step 10` | numéro de pas |
+| `get(P, seuil) > 1` | variable globale déclarée dans `# variables` |
+| `get(P, actif)` | variable booléenne globale (condition vraie si elle vaut `true`) |
 | `Cell ∈ around` | forme symbolique de `finds Cell` |
 | `not` / `!`, `and` / `&&`, `or` / `||` | combinaison, les deux écritures admises |
 | parenthèses | groupement, imbriquable |
@@ -631,9 +695,10 @@ Règles :
   `rect`, `circle`, `line`, `point`, `world`), `AddSensor`/`EraseSensor`, `AddProduct(agent, dx, dy)`
   ou `AddProduct(agent, N)`, `Set(B|M|F|S|G|X, id, ON|OFF)`, `SetBoundary`, `WriteExport`, etc.
   Les anciens noms (`AddRect`, `Add`, `Unuse`, `Within`…) sont refusés par NF.
-- Les clés récentes `executionBlocks`, `measures`, `geometries` et `exports` sont connues de
-  `NISMA_Core/ModelElements.cs` (voir README §2.10) ; elles ne sont pas encore émises par le
-  niveau naturel du compilateur.
+- Les clés récentes `executionBlocks`, `measures`, `geometries`, `exports` et `variables`
+  sont connues de `NISMA_Core` (voir README §2.10 et §2.12) et émises par le niveau naturel
+  (`# measures`, `# geometries`, `# exports`, `# variables`) ; les blocs d'exécution restent
+  une clé de lecture du format.
 
 ### Le langage des formules
 
@@ -648,6 +713,8 @@ opérateurs et les fonctions se répartissent en deux familles.
 | Textes | `+` et `add` (concaténation dès qu'une chaîne est en jeu), `subStr`, `extract`, `insert`, `length`, `texte[i]` (1-based, hors bornes : chaîne vide) | partout |
 | Conversion | `asNumeric(texte[, encodage])`, `as.numeric(…)` — encodages `"parse"`, `"prefix"`, `"hash"` (valeur dans [0, 1), pour colorer par une propriété de texte), `"length"` | partout |
 | Dépendantes d'une case | `count`, `onAgent`, `hasAnyOf`/`hasAllOf`/`hasOnly`/`hasExactly`, `field(id[, dx, dy])`, `x`, `y`, `z`, `current`, `get`, `age(n)` | prédicat et actions d'un comportement, formule de champ |
+| Variables globales | `get(P, nom)`, `set(P, nom, valeur)` — nom nu ou entre guillemets, variable déclarée dans `# variables` | partout où une formule ou une action est évaluée |
+| Matrices | `m + n`, `m - n`, `m * n`, `m * v`, `v * m`, scalaire, `transpose(m)`, `det(m)`, `inverse(m)`, `abs(m)` (déterminant) | formules et actions |
 | Toute la grille | `agent(x, y)`, `ageAt(x, y)`, `count(id, x, y)`, `field(id, x, y)`, `step`, tests d'état `Is*` et `GetBoundary*` | condition d'un modificateur, prédicat de bloc |
 
 L'encodage `"hash"` est ce qui permet de colorer des agents par une propriété de **texte** :
@@ -734,7 +801,9 @@ d'emploi. Deux scripts compilent et ont été vérifiés :
   s'étend en 2 comportements, `Cell -> Debris` en 3 (un agent concret qui a des sous-types
   désigne aussi ceux-ci).
 - `scripts/capteurs.ni` — mesures, géométrie et export : le script de démonstration des
-  sections `# measures`, `# geometries` et `# exports` (§5bis).
+  sections `# measures`, `# geometries` et `# exports` (§5bis) ;
+- `scripts/variables.ni` — variables globales typées, propriétés vecteurs/matrices et
+  accès `get(P, nom)` / `set(P, nom, valeur)` (§5ter).
 - Le tiret de tête des objets n'est plus requis : les scripts et tutoriels sont écrits
   sans tiret, un tiret ou une étoile en tête reste accepté et ignoré pour les anciens
   scripts.

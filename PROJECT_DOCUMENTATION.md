@@ -91,7 +91,7 @@ classe Kotlin `ModelAndSimulation` (`centyllion-app/core/.../model.kt`) :
 | Propriété | Type | Note |
 |---|---|---|
 | `name` / `description` | `string` | |
-| `agents` | `Agent[]` | id ≥ 0, `color` CSS, `icon` FontAwesome, `invisible`, `size` ∈ [1,5], `halfLife` ≥ 0, `movementProbability` ∈ [0,1], `allowedDirection` (8 directions), `fieldProductions`/`fieldInfluences` ∈ [-1,1] par champ, `fieldPermeable` ∈ [0,1] par champ, `boundaryConditions` (parois `left/right/top/bottom`, défaut torique, cf. §2.4), `properties` (`[{name, default}]`, caractères numériques hérités du type parent, cf. LANGAGE.md §11bis) |
+| `agents` | `Agent[]` | id ≥ 0, `color` CSS, `icon` FontAwesome, `invisible`, `size` ∈ [1,5], `halfLife` ≥ 0, `movementProbability` ∈ [0,1], `allowedDirection` (8 directions), `fieldProductions`/`fieldInfluences` ∈ [-1,1] par champ, `fieldPermeable` ∈ [0,1] par champ, `boundaryConditions` (parois `left/right/top/bottom`, défaut torique, cf. §2.4), `properties` (`[{name, type, default}]`, propriétés typées héritées du type parent, cf. LANGAGE.md §11bis ; types `uint`, `int`, `bool`, `double`, `positiveDouble`, `string`, `vector2`, `vector3`, `matrix2`, `matrix3`) |
 | `behaviours` | `Behaviour[]` | `id` (affiché `Nom (id)`, cible de `Set(B, id, ON|OFF)`, omis si 0), `enabled` (défaut `true`, écrit seulement si `false`), `mainReactiveId` **obligatoire** (≥ 0), `probability` ∈ [0,1], `agePredicate` {`op`,`constant`} et `agePredicates` (lignes supplémentaires « âge de la simulation », ET entre elles), `fieldPredicates`, `reaction[]` (chaque réaction : `reactiveId`, `productId`, `allowedDirection`, `sourceReactive` = héritage d'âge, cf. §2.5), `fieldInfluences`, `formula` (condition optionnelle), `actions` (listes d'actions impératives optionnelles, omises si vides), `agentCountPredicates` (prédicats de count sur les voisins, cf. §2.4) |
 | `fields` | `Field[]` | `description`, `speed` ∈ [0,1], `halfLife` ≥ 0, `formula` (évaluée dynamiquement), `opacity` ∈ [0,100] (défaut 100, omis à 100 ; n'affecte que l'affichage), `toric` (défaut `true` = torique, cf. §2.4) |
 | `modifiers` | `SimulationModifier[]` | `formula` (condition, évaluée **une fois par pas**, hors case courante), `actions` (méta-actions, cf. §2.6), `probability` ∈ [0,1] (défaut 1), `enabled` (défaut `true`, écrit seulement si `false`), `id` (cible de `Set(M, id, ON|OFF)`, omis si 0) |
@@ -99,6 +99,7 @@ classe Kotlin `ModelAndSimulation` (`centyllion-app/core/.../model.kt`) :
 | `measures` | `Measure[]` | capteurs : formes `point`/`line`/`rect`/`circle`/`stencil` (`mode` `add`/`sub`, `fill`), propriétés (`operation`, `agent`, `property`), `cadence`, `enabled` |
 | `geometries` | `Geometry[]` | masque de formes et table de `targets` `agent` (`agent`, `open`, `predicate`) ou `field` (`field`, `mode` `n`/`t`/`d`, `value`, `predicate`) ; ancienne clé `boundaries` lue pour migration |
 | `exports` | `Export[]` | colonnes typées CSV (`source`, `formula`, `measure`, `measureProperty`, `agent`, `property`, `aggregate`, `field`), `fileName`, séparateurs, `predicate` |
+| `variables` | `GlobalVariable[]` | variables globales typées (`name`, `type` omis si `double`, `value` omis si `"0"`), cf. §2.8 |
 
 Champs associés (alignés sur NF, décembre 2026) : `agents[].initialAge`,
 `agents[].properties[].type` (`double` par défaut, omis), `behaviours[].transfers` et
@@ -270,7 +271,7 @@ lisibles (bouton « Charger » / « Import »).
 ### 2.7 Langage naturel : mesures, géométries, exports et tiret facultatif (2026-12-18)
 
 Le compilateur `NISMA_Lang` accepte trois sections supplémentaires, dans l'ordre
-`declare`, `measures`, `geometries`, `exports`, `modifiers`, `model`, `process`, `start` :
+`declare`, `variables`, `measures`, `geometries`, `exports`, `modifiers`, `model`, `process`, `start` :
 
 - `# measures` : blocs `## nom` avec `shape point|line|rect|circle|stencil …`,
   `property NOM count|density|sum|mean|min|max|area …`, `cadence`, `disabled`,
@@ -293,6 +294,23 @@ résolus à la compilation ; les identifiants sont attribués dans l'ordre de d�
 Le tiret de tête des objets n'est plus exigé par le lexeur : chaque ligne non vide est un
 objet logique. Un tiret ou une étoile en tête reste accepté et retiré pour lire les anciens
 scripts ; les scripts, tutoriels et exemples de la documentation sont désormais sans tiret.
+
+### 2.8 Variables globales, matrices et propriétés typées (2026-12-18)
+
+- **Schéma** : `Model.Variables` (`NISMA_Core/GlobalVariable.cs`) sérialise `model.variables`
+  avec `name`, `type` (omis si `double`) et `value` (omis si `"0"`). La collection vide est
+  omise. Les types de valeur sont ceux de NF : `uint`, `int`, `bool`, `double`,
+  `positiveDouble`, `string`, `vector2`, `vector3`, `matrix2`, `matrix3`.
+- **Propriétés d'agent** : `GrainProperty.Type` porte ces mêmes types, matrices comprises ;
+  `property NOM VALEUR` reste `double`, `property NOM TYPE VALEUR` déclare un type explicite,
+  et les valeurs de `with` acceptent vecteurs et matrices. Chaque littéral est validé à la
+  compilation par `NISMA_Lang/Literals.cs` (formes `[a, b]`/`(a, b)` et
+  `[[a, b], [c, d]]`/`((a, b), (c, d))`).
+- **Langage** : section `# variables` avec `variable NOM TYPE VALEUR` ; conditions
+  `get(P, NOM)` (éventuellement comparée à un nombre, un booléen ou une chaîne) ; actions et
+  méta-actions `set(P, NOM, VALEUR)`. Les noms de variables sont résolus à la compilation.
+- **Exemple** : `scripts/variables.ni` ; documentation : `LANGAGE.md` §5ter, `GUIDE.md`
+  §3ter, `GLOSSAIRE.md`, tutoriel `06-variables-et-matrices.md`.
 
 ## 3. Les exemples
 
@@ -340,6 +358,11 @@ Extraites de `centyllion-app/core/.../model/validation.kt`
 **Simulation (à l'import)**
 - `agents` doit contenir `settings.size * settings.size` valeurs ;
 - les ids dans `agents` doivent référencer des agents existants du modèle.
+
+**Variables globales**
+- nom unique, identifiant `[A-Za-z_][A-Za-z0-9_]*`, `P` réservé ;
+- valeur lisible dans son type (mêmes formes que les propriétés d'agent) ;
+- `get(P, nom)` et `set(P, nom, valeur)` ne référencent que des variables déclarées.
 
 Les fichiers générés par les 4 exemples respectent ces règles (vérification :
 10000 agents pour `size = 100`, `mainReactiveId ≥ 0` partout, `fieldPredicates`

@@ -78,7 +78,8 @@ public static class Program
                 $"{result.GrainCount} agent(s), {result.Model.Model.Fields.Count} champ(s), " +
                 $"{result.BehaviourCount} comportement(s), {result.Model.Model.Modifiers.Count} modificateur(s), " +
                 $"{result.MeasureCount} mesure(s), {result.GeometryCount} géométrie(s), " +
-                $"{result.ExportCount} export(s), {result.Model.Simulation.Agents?.Count ?? 0} cellule(s)");
+                $"{result.ExportCount} export(s), {result.VariableCount} variable(s) globale(s), " +
+                $"{result.Model.Simulation.Agents?.Count ?? 0} cellule(s)");
 
             return 0;
         }

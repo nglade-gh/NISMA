@@ -14,7 +14,7 @@ public sealed class GrainProperty
     public string Name { get; set; } = string.Empty;
 
     /// <summary>Type de la propriété : "double" (défaut), "uint", "int", "bool", "double",
-    /// "positiveDouble", "vector2", "vector3" ou "string". Omis pour le défaut.</summary>
+    /// "positiveDouble", "vector2", "vector3", "matrix2", "matrix3" ou "string". Omis pour le défaut.</summary>
     [JsonPropertyName("type")]
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
     public string? Type { get; set; }

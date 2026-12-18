@@ -9,7 +9,7 @@ script `NISMA` pour générer des simulations plus puissantes que l'interface gr
 JSON/opérationnelle, tests passés. Nouveau : développement complet par l'assistant.
 
 **Langage** : `LANGAGE.md` (spécification), `GUIDE.md` (mode d'emploi du modélisateur),
-`GLOSSAIRE.md` (une entrée par commande, ordre alphanumérique), `tutorials/` (cinq tutoriels
+`GLOSSAIRE.md` (une entrée par commande, ordre alphanumérique), `tutorials/` (six tutoriels
 progressifs), `NISMA_Lang/` (prototype du compilateur : script `.ni` → `.nbd2`) et
 `NISMA_Ide/` (atelier web avec coloration syntaxique, aide et tutoriels),
 `docs/revue-langages.md` (revue des familles de langages et décisions de conception).
@@ -40,6 +40,7 @@ NISMA/
 │   ├── JsonUtils.cs
 │   ├── Modifier.cs              # Modificateurs (prédicat global, méta-actions)
 │   ├── ModelElements.cs         # Blocs d'exécution, mesures, géométries, exports
+│   ├── GlobalVariable.cs        # Variables globales typées (nom, type, valeur)
 │   ├── Simulation.cs            # Réglages, assets, simulation
 │   ├── NISMA_Core.csproj        # Liste explicite des fichiers compilés
 │   ├── sub classes/
@@ -203,8 +204,36 @@ nouvelles clés (formes, cibles, colonnes, blocs, transferts, parois, graine).
   `GUIDE.md` §3bis. Les identifiants (`id`) suivent l'ordre de déclaration sauf `id N`.
 
 Vérification : compilation de `scripts/capteurs.ni` vers un `.nbd2` contenant les trois
-collections, contrôle des clés produites, et compilation des six scripts existants sans
+collections, contrôle des clés produites, et compilation des scripts existants sans
 tiret.
+
+### 2.12 Variables globales, matrices et propriétés typées (2026-12-18)
+
+NetBioDyn Forever a ajouté des variables globales typées et les matrices comme types de
+propriété. NISMA s'aligne :
+
+- `NISMA_Core/GlobalVariable.cs` et `Model.Variables` reproduisent `model.variables`
+  (`name`, `type` omis si `double`, `value` omis si `"0"`), nettoyé par `JsonUtils.SaveNbd` ;
+  la collection vide est omise.
+- `NISMA_Core/GrainProperty.Type` reconnaît aussi `matrix2` et `matrix3` (en plus de
+  `uint`, `int`, `bool`, `double`, `positiveDouble`, `string`, `vector2`, `vector3`).
+- Le langage naturel gagne la section `# variables` (entre `# declare` et `# measures`) :
+  `variable NOM TYPE VALEUR`, avec validation des littéraux (`uint`, `int`, `bool`, `double`,
+  `positiveDouble`, `string`, `vector2`, `vector3`, `matrix2`, `matrix3`). Vecteurs
+  `[a, b]`/`(a, b)`, matrices `[[a, b], [c, d]]`/`((a, b), (c, d))`.
+- `property NOM VALEUR` reste numérique (`double`) ; `property NOM TYPE VALEUR` ajoute le
+  type, et `with propriete VALEUR` accepte nombres, chaînes, vecteurs et matrices. Les
+  valeurs sont validées à la compilation ; `GrainProperty.Type` est écrit sauf pour
+  `double`.
+- Conditions : `get(P, nom)` (ou comparé à un nombre, un booléen, une chaîne) dans `# model`
+  et les modificateurs `when ... everywhere`. Actions et méta-actions : `set(P, nom, valeur)`
+  dans les comportements et les modificateurs.
+- Exemple : `scripts/variables.ni` ; documentation : `LANGAGE.md` §5ter, `GUIDE.md` §3ter,
+  `GLOSSAIRE.md`, tutoriel `06-variables-et-matrices.md`.
+
+Vérification : `dotnet build NISMA.sln` (0 erreur, 0 avertissement), compilation de
+`scripts/variables.ni` et contrôle des clés `model.variables`, `properties[].type`, formules
+`get(P, "nom")` et actions `set(P, "nom", valeur)`.
 
 ---
 
@@ -229,7 +258,7 @@ tiret.
 | `fieldInfluences` | `Dictionary<int,float>` | non | champ→valeur |
 | `fieldPermeable` | `Dictionary<int,float>` | non | champ→valeur |
 | `boundaryConditions` | `BoundaryConditions` | non | `{left,right,top,bottom}` (bool, défaut `true` = torique) ; omis si toutes les parois sont ouvertes |
-| `properties` | `List<GrainProperty>?` | non | `[{name, type, default}]` ; `type` vaut `double` par défaut et est omis alors |
+| `properties` | `List<GrainProperty>?` | non | `[{name, type, default}]` ; `type` vaut `double` par défaut et est omis alors ; types : `uint`, `int`, `bool`, `double`, `positiveDouble`, `string`, `vector2`, `vector3`, `matrix2`, `matrix3` |
 
 ### 3.2 `Behaviour` — règle de réaction
 
@@ -283,13 +312,24 @@ tiret.
   "modifiers": [ /* SimulationModifier[] */ ],
   "measures": [ /* Measure[] */ ],
   "geometries": [ /* Geometry[] */ ],
-  "exports": [ /* Export[] */ ]
+  "exports": [ /* Export[] */ ],
+  "variables": [ /* GlobalVariable[] */ ]
 }
 ```
 
-Les collections `executionBlocks`, `fields`, `modifiers`, `measures`, `geometries` et `exports`
-sont omises quand elles sont vides. Les éléments `Measure`, `Geometry`, `Export`, leurs formes
-et leurs cibles sont décrits au §2.10 et dans `NISMA_Core/ModelElements.cs`.
+Les collections `executionBlocks`, `fields`, `modifiers`, `measures`, `geometries`,
+`exports` et `variables` sont omises quand elles sont vides. Les éléments `Measure`,
+`Geometry`, `Export`, leurs formes et leurs cibles sont décrits au §2.10 et dans
+`NISMA_Core/ModelElements.cs` ; les variables globales au §2.12 et dans
+`NISMA_Core/GlobalVariable.cs`.
+
+### 3.5 `GlobalVariable` — variable globale typée
+
+| Propriété | Type | Obligatoire | Remarque |
+|---|---|---|---|
+| `name` | `string` | oui | identifiant `[A-Za-z_][A-Za-z0-9_]*` ; `P` réservé |
+| `type` | `string` | non | `double` par défaut (omis) ; `uint`, `int`, `bool`, `positiveDouble`, `string`, `vector2`, `vector3`, `matrix2`, `matrix3` |
+| `value` | `string` | non | valeur initiale ; `"0"` par défaut (omis) ; lue par `get(P, "nom")` |
 
 ---
 

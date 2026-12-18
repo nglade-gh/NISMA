@@ -34,6 +34,9 @@ public sealed class Parser
                 case Section.Declare:
                     script.Declarations.Add(ParseDeclaration(item, tokens));
                     break;
+                case Section.Variables:
+                    script.Declarations.Add(ParseVariable(item, tokens));
+                    break;
                 case Section.Measures:
                     ParseMeasureItem(item, tokens);
                     break;
@@ -116,16 +119,25 @@ public sealed class Parser
 
         if (head.Is("tag")) return new TagDecl(line, ExpectWord(tokens, 1, line));
 
-        // caractéristique numérique d'un grain : property masse 20
+        // caractéristique d'un grain : property masse 20 ou property m matrix2 [[1, 0], [0, 1]]
         if (head.Is("property"))
         {
             var propertyName = ExpectWord(tokens, 1, line);
-            if (tokens.Count < 3) throw new ScriptException(line, $"propriété « {propertyName} » sans valeur");
-            var raw = tokens[2].Text;
-            if (!double.TryParse(raw, System.Globalization.NumberStyles.Float,
-                    System.Globalization.CultureInfo.InvariantCulture, out _))
-                throw new ScriptException(line, $"valeur de propriété invalide « {raw} »");
-            return new PropertyDecl(line, propertyName, raw);
+            var index = 2;
+            var type = "double";
+            if (index < tokens.Count && tokens[index].Kind == TokKind.Word &&
+                PropertyTypes.IsType(tokens[index].Text))
+            {
+                type = PropertyTypes.Canonical(tokens[index].Text);
+                index++;
+            }
+
+            if (index >= tokens.Count)
+                throw new ScriptException(line, $"propriété « {propertyName} » sans valeur");
+            var raw = ReadValueLiteral(tokens, index, line, type);
+            if (!PropertyLiteral.TryNormalize(type, raw, out var normalized, out var error))
+                throw new ScriptException(line, $"propriété « {propertyName} » : {error}");
+            return new PropertyDecl(line, propertyName, type, normalized);
         }
 
         if (head.Is("abstract"))
@@ -255,6 +267,59 @@ public sealed class Parser
                 tokens[2].Text, ExpectNumber(tokens, 3, line));
 
         throw new ScriptException(line, $"déclaration inconnue « {head.Text} »");
+    }
+
+    // -----------------------------------------------------------------------
+    // variables — variables globales typées
+    // -----------------------------------------------------------------------
+
+    private static Declaration ParseVariable(LogicalItem item, List<Tok> tokens)
+    {
+        var line = item.Line;
+        if (tokens.Count == 0 || !tokens[0].Is("variable"))
+            throw new ScriptException(line, "attendu : variable NOM TYPE VALEUR");
+        var name = ExpectWord(tokens, 1, line);
+        if (!IsVariableName(name))
+            throw new ScriptException(line,
+                $"nom de variable invalide « {name} » (lettre ou _, puis lettres, chiffres ou _)");
+        if (name == "P")
+            throw new ScriptException(line, "le nom « P » est réservé à l'espace de noms des variables globales");
+        if (tokens.Count < 3) throw new ScriptException(line, "type et valeur de la variable attendus");
+        var typeToken = ExpectWord(tokens, 2, line);
+        if (!PropertyTypes.IsType(typeToken))
+            throw new ScriptException(line,
+                $"type de variable inconnu « {typeToken} » (attendu : {PropertyTypes.TypeList})");
+        var type = PropertyTypes.Canonical(typeToken);
+        var raw = ReadValueLiteral(tokens, 3, line, type);
+        if (!PropertyLiteral.TryNormalize(type, raw, out var normalized, out var error))
+            throw new ScriptException(line, $"variable « {name} » : {error}");
+        return new VariableDecl(line, name, type, normalized);
+    }
+
+    private static bool IsVariableName(string name)
+    {
+        if (name.Length == 0 || !(char.IsLetter(name[0]) || name[0] == '_')) return false;
+        for (var i = 1; i < name.Length; i++)
+            if (!(char.IsLetterOrDigit(name[i]) || name[i] == '_')) return false;
+        return true;
+    }
+
+    /// <summary>
+    /// Lit le littéral qui suit le nom (et le type éventuel) jusqu'à la fin de la ligne.
+    /// Pour un texte, une seule chaîne entre guillemets est acceptée et rendue sans ses
+    /// guillemets (la valeur stockée dans .nbd2 est le contenu).
+    /// </summary>
+    private static string ReadValueLiteral(List<Tok> tokens, int start, int line, string type)
+    {
+        if (start >= tokens.Count) throw new ScriptException(line, "valeur attendue");
+        if (type == "string")
+        {
+            if (tokens.Count != start + 1 || tokens[start].Kind != TokKind.String)
+                throw new ScriptException(line, "une chaîne entre guillemets est attendue pour une valeur string");
+            return tokens[start].Text;
+        }
+
+        return PropertyLiteral.RenderTokens(tokens, start, tokens.Count);
     }
 
     // -----------------------------------------------------------------------
@@ -1192,16 +1257,60 @@ public sealed class Parser
 
             var name = token.Text;
             cursor++;
-            if (cursor < tokens.Count && tokens[cursor].Kind == TokKind.Number)
+            if (cursor < tokens.Count && IsValueStart(tokens[cursor]))
             {
-                properties[name] = tokens[cursor].Text;
-                cursor++;
+                properties[name] = ReadGroupedValue(tokens, ref cursor, line);
             }
             else
             {
                 tags.Add(name);
             }
         }
+    }
+
+    /// <summary>Vrai si le token peut commencer la valeur d'une propriété dans <c>with</c>.</summary>
+    private static bool IsValueStart(Tok token) =>
+        token.Kind is TokKind.Number or TokKind.String ||
+        token.Is("[") || token.Is("(") ||
+        (token.Kind == TokKind.Word && (token.Is("true") || token.Is("false")));
+
+    /// <summary>
+    /// Lit une valeur simple ou un littéral entre crochets/parenthèses (vecteur, matrice)
+    /// dans une clause <c>with</c> et rend son texte.
+    /// </summary>
+    private static string ReadGroupedValue(List<Tok> tokens, ref int cursor, int line)
+    {
+        var start = cursor;
+        var first = tokens[cursor];
+        if (first.Kind == TokKind.String)
+        {
+            cursor++;
+            return first.Text;
+        }
+
+        if (first.Kind == TokKind.Number || first.Kind == TokKind.Word)
+        {
+            cursor++;
+            return first.Text;
+        }
+
+        var depth = 0;
+        for (; cursor < tokens.Count; cursor++)
+        {
+            var token = tokens[cursor];
+            if (token.Is("[") || token.Is("(")) depth++;
+            else if (token.Is("]") || token.Is(")"))
+            {
+                depth--;
+                if (depth == 0)
+                {
+                    cursor++;
+                    return PropertyLiteral.RenderTokens(tokens, start, cursor);
+                }
+            }
+        }
+
+        throw new ScriptException(line, "littéral entre crochets ou parenthèses non fermé");
     }
 
     /// <summary>Lit `without` : des noms de tags, de propriétés ou de comportements.</summary>
@@ -1296,6 +1405,9 @@ public sealed class Parser
 
             if (token.Is("finds")) return ReadFinds();
 
+            if (token.Is("get") && _pos + 1 < _tokens.Count && _tokens[_pos + 1].Is("("))
+                return ReadGlobal();
+
             if (token.Is("at") && _pos + 1 < _tokens.Count && _tokens[_pos + 1].Is("step"))
             {
                 _pos += 2;
@@ -1330,6 +1442,51 @@ public sealed class Parser
             var constant = ExpectNumber(_tokens, _pos, _line);
             _pos++;
             return new MeasureCond(name, comparison, constant, near);
+        }
+
+        private Cond ReadGlobal()
+        {
+            _pos++; // get
+            if (AtEnd || !Peek.Is("(")) throw new ScriptException(_line, "attendu « ( » après get");
+            _pos++;
+            if (AtEnd || !Peek.Is("P"))
+                throw new ScriptException(_line, "get attend l'espace de noms P : get(P, nom)");
+            _pos++;
+            if (AtEnd || !Peek.Is(","))
+                throw new ScriptException(_line, "attendu « , » après P");
+            _pos++;
+            var name = ExpectName(_tokens, _pos, _line);
+            _pos++;
+            if (AtEnd || !Peek.Is(")")) throw new ScriptException(_line, "attendu « ) » après le nom de la variable");
+            _pos++;
+
+            var hasComparison = !AtEnd &&
+                (Peek.Is("is") || Peek.Kind == TokKind.Op) &&
+                !(Peek.Is("!")); // « ! » n'est pas une comparaison ici
+            if (!hasComparison) return new GlobalCond(name, null, null);
+
+            var op = ReadOp();
+            if (AtEnd) throw new ScriptException(_line, "valeur attendue après la comparaison");
+            string value;
+            if (Peek.Kind == TokKind.String)
+            {
+                value = "\"" + Peek.Text.Replace("\\", "\\\\").Replace("\"", "\\\"") + "\"";
+                _pos++;
+            }
+            else if (Peek.Kind == TokKind.Word && (Peek.Is("true") || Peek.Is("false")))
+            {
+                value = Peek.Text.ToLowerInvariant();
+                _pos++;
+            }
+            else
+            {
+                var number = ExpectNumber(_tokens, _pos, _line);
+                value = Peek.Text;
+                _pos++;
+                _ = number;
+            }
+
+            return new GlobalCond(name, op, value);
         }
 
         private Cond ReadFinds()

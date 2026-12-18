@@ -56,9 +56,9 @@ d'elle-même. La structuration se fait sur le HTML rendu, pas dans le Markdown :
 textes restent lisibles tels quels dans un éditeur ou sur GitHub.
 
 Le bouton **Tutoriel**, à côté de la liste des exemples, ouvre une fenêtre à deux colonnes :
-les tutoriels à gauche, le texte à droite. Les cinq tutoriels de `NISMA/tutorials/`
+les tutoriels à gauche, le texte à droite. Les six tutoriels de `NISMA/tutorials/`
 apprennent le langage dans l'ordre — premier modèle, champs, types et tags, processus,
-modificateurs. Chaque modèle complet porte un bouton **Ouvrir dans l'éditeur** : le script
+modificateurs, variables et matrices. Chaque modèle complet porte un bouton **Ouvrir dans l'éditeur** : le script
 est chargé dans l'éditeur et la fenêtre se ferme, il ne reste qu'à compiler.
 
 Les deux pages viennent des routes `GET /api/help`, `GET /api/tutorials` et

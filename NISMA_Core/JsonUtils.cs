@@ -85,6 +85,10 @@ public class Model
     [JsonPropertyName("exports")]
     public List<Export> Exports { get; set; } = new List<Export>();
 
+    /// <summary>Variables globales typées. Omis si vide.</summary>
+    [JsonPropertyName("variables")]
+    public List<GlobalVariable> Variables { get; set; } = new List<GlobalVariable>();
+
     public Model()
     {
     }
@@ -137,11 +141,23 @@ public static class JsonUtils
             CleanEmptyArray(modelObj, "measures");
             CleanEmptyArray(modelObj, "geometries");
             CleanEmptyArray(modelObj, "exports");
+            CleanEmptyArray(modelObj, "variables");
 
             // updatePlan is kept only when it is "Sequential" (the default is "Parallel")
             var planNode = modelObj["updatePlan"];
             var keepPlan = planNode is JsonValue pv && pv.TryGetValue<string>(out var plan) && plan == Model.SequentialUpdatePlan;
             if (!keepPlan) modelObj.Remove("updatePlan");
+        }
+
+        // Clean variables: name is required; type double and value "0" are defaults
+        if (root["model"]?["variables"] is JsonArray variables)
+        {
+            foreach (var v in variables.OfType<JsonObject>())
+            {
+                CleanOptionalString(v, "name");
+                CleanDefaultString(v, "type", "double");
+                CleanDefaultString(v, "value", "0");
+            }
         }
 
         // Clean grains

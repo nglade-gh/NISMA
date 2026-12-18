@@ -53,6 +53,7 @@ commentaires commencent par `//`.
 | Section | Ce qu'on y met |
 |---|---|
 | `# declare` | la grille, la graine, les agents, les types, les tags, les champs |
+| `# variables` | les variables globales typées (nom, type, valeur initiale) |
 | `# measures` | les capteurs (formes, propriétés, cadence), en blocs `## nom` |
 | `# geometries` | les géométries (formes, cibles agent/champ), en blocs `## nom` |
 | `# exports` | les exports CSV (fichier, séparateurs, prédicat, colonnes), en blocs `## nom` |
@@ -103,6 +104,11 @@ Cell produces IL2 1.0
   désormais refusé. Un seul parent, couleur facultative après les tags
   (`agent ActImmune is Immune with Active [Crimson]`). Sans couleur, il reçoit la sienne :
   deux agents distincts doivent se distinguer sur la grille.
+- `property NOM VALEUR` déclare une propriété numérique (`double`) ; la forme typée
+  `property NOM TYPE VALEUR` accepte `uint`, `int`, `bool`, `double`, `positiveDouble`,
+  `string`, `vector2`, `vector3`, `matrix2` et `matrix3` :
+  `property rotation matrix2 [[1, 0], [0, 1]]`. Les vecteurs s'écrivent `[a, b]` ou
+  `(a, b)`, les matrices `[[a, b], [c, d]]` ou `((a, b), (c, d))`.
 - `field NOM [Couleur] diff D life L dirs 4|8` : couleur facultative, `diff` la vitesse de
   diffusion (0 à 1), `life` la demi-vie en pas, `dirs` le nombre de directions (4 ou 8).
 - `Agent produces CHAMP VALEUR` : production. `absorbs` pour l'influence, `lets` pour la
@@ -160,6 +166,51 @@ Exports : `file "nom.csv"` obligatoire, `separator tab|comma|semicolon|pipe|slas
 Le détail et les exemples complets sont dans `LANGAGE.md` §5bis et
 `scripts/capteurs.ni`.
 
+## 3ter. Variables globales et matrices
+
+La section `# variables`, juste après `# declare` et avant `# measures`, déclare des
+variables globales typées. Elles se lisent par `get(P, nom)` dans les conditions et les
+formules, et s'écrivent par `set(P, nom, valeur)` dans les actions et les méta-actions.
+
+```
+# declare
+model "Variables" description "Seuil global et matrice de rotation"
+grid 30 30
+property rotation matrix2 [[1, 0], [0, 1]]
+agent Proie [Lime] with rotation ((0, 1), (-1, 0))
+
+# variables
+variable seuil double 2.5
+variable actif bool true
+variable etiquette string "cellule"
+variable cible vector2 (4, 5)
+variable orientation matrix2 ((0, -1), (1, 0))
+variable repere matrix3 [[1, 0, 0], [0, 1, 0], [0, 0, 1]]
+
+# modifiers
+every 5 steps: set(P, seuil, get(P, seuil) + 0.5)
+when get(P, actif) is true everywhere: pause
+
+# model
+## croissance
+Proie spawns when finds Proie >= 2 and get(P, seuil) > 1
+Proie dies when get(P, actif) is true
+
+# start
+10 Proie random
+```
+
+- `variable NOM TYPE VALEUR` : types `uint`, `int`, `bool`, `double`, `positiveDouble`,
+  `string`, `vector2`, `vector3`, `matrix2`, `matrix3` ; une chaîne s'écrit entre
+  guillemets ; les vecteurs acceptent `[a, b]` et `(a, b)`, les matrices
+  `[[a, b], [c, d]]` et `((a, b), (c, d))`.
+- `get(P, seuil) > 1` ou `get(P, actif)` dans une condition ; `get(P, seuil)` seul dans une
+  formule ou une expression d'action.
+- `set(P, seuil, get(P, seuil) + 0.5)` dans un modificateur ou une action de comportement.
+- Les matrices et vecteurs sont aussi des types de propriété (`property`, `with`) ; les
+  opérations `+`, `-`, `*`, `transpose`, `det`, `inverse`, `abs` sont celles du moteur
+  NetBioDyn. Exemple complet : `scripts/variables.ni`.
+
 ## 4. Écrire ce qui se passe
 
 Cinq formes, pas une de plus.
@@ -209,6 +260,8 @@ cellule devient » et « son voisin devient ».
 | `finds only Cell, Virus` | aucun type de voisin hors de la liste |
 | `IL2 > 1` | valeur du champ sur la cellule courante |
 | `age > 10` | âge de l'agent |
+| `get(P, seuil) > 1` | variable globale déclarée dans `# variables` |
+| `get(P, actif)` | variable booléenne globale |
 | `at step 10` | numéro de pas |
 | `not` / `!`, `and` / `&&`, `or` / `||` | combinaison, les deux écritures au choix |
 | `( )` | groupement, imbriquable |
@@ -299,7 +352,8 @@ neighbour Virus -> Debris when finds Virus
 pas une probabilité de groupe. Une règle qui porte son propre `p` l'emporte.
 
 Les actions suivent `;` et s'exécutent quand la règle se déclenche : `pause`, `capture`,
-`set CHAMP VALEUR` (sur la cellule courante), `add N AGENT in square (x1,y1)-(x2,y2)`.
+`set CHAMP VALEUR` (sur la cellule courante), `set(P, NOM, VALEUR)` (variable globale),
+`add N AGENT in square (x1,y1)-(x2,y2)`.
 Le compilateur écrit ces actions dans le langage harmonisé de NetBioDyn Forever
 (`add … in square` devient `AddAgent(rect, 0, agent, N, x1, y1, x2, y2)`).
 
@@ -374,7 +428,7 @@ Le prototype couvre le cœur du langage, pas son pourtour. Ne sont pas implémen
 - `IL2 in near` (valeur d'un champ chez un voisin) — écrivez la formule au niveau
   mécanique ;
 - l'import de motif dans `# start` (`from "glider.rle"`) ;
-- les actions autres que `pause`, `capture`, `set`, `add … in square` ;
+- les actions autres que `pause`, `capture`, `set`, `set(P, nom, valeur)`, `add … in square` ;
 - les attributs de champ `wall` et `torus` ;
 - le niveau mécanique lui-même : il est spécifié, pas encore compilé ;
 - la conversion `.nbd2` → script.

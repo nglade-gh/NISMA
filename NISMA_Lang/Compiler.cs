@@ -15,6 +15,7 @@ public sealed class CompilationResult
     public int MeasureCount => Model.Model.Measures.Count;
     public int GeometryCount => Model.Model.Geometries.Count;
     public int ExportCount => Model.Model.Exports.Count;
+    public int VariableCount => Model.Model.Variables.Count;
 }
 
 /// <summary>
@@ -85,8 +86,11 @@ public sealed class Compiler
     private readonly List<string> _notes = new();
     private readonly HashSet<string> _tags = new(StringComparer.Ordinal);
 
-    /// <summary>Valeur par défaut des propriétés déclarées : `property masse 20`.</summary>
-    private readonly Dictionary<string, string> _propertyDefaults = new(StringComparer.Ordinal);
+    /// <summary>Type et valeur par défaut des propriétés déclarées : `property masse 20`.</summary>
+    private sealed record PropertyDefault(string Type, string Value);
+
+    private readonly Dictionary<string, PropertyDefault> _propertyDefaults = new(StringComparer.Ordinal);
+    private readonly HashSet<string> _variableNames = new(StringComparer.Ordinal);
 
     private int _gridWidth = 50;
     private int _gridHeight = 50;
@@ -183,7 +187,18 @@ public sealed class Compiler
                     if (_propertyDefaults.ContainsKey(property.Name))
                         throw new ScriptException(property.Line,
                             $"propriété « {property.Name} » déclarée deux fois");
-                    _propertyDefaults[property.Name] = property.Value;
+                    _propertyDefaults[property.Name] = new PropertyDefault(property.Type, property.Value);
+                    break;
+                case VariableDecl variable:
+                    if (!_variableNames.Add(variable.Name))
+                        throw new ScriptException(variable.Line,
+                            $"variable « {variable.Name} » déclarée deux fois");
+                    root.Variables.Add(new GlobalVariable
+                    {
+                        Name = variable.Name,
+                        Type = variable.Type == "double" ? null : variable.Type,
+                        Value = variable.Value == "0" && variable.Type != "string" ? null : variable.Value,
+                    });
                     break;
                 case AbstractDecl abs:
                     if (_types.ContainsKey(abs.Name))
@@ -203,10 +218,13 @@ public sealed class Compiler
 
                     foreach (var (property, value) in concrete.Properties)
                     {
-                        if (!_propertyDefaults.ContainsKey(property))
+                        if (!_propertyDefaults.TryGetValue(property, out var propertyDefault))
                             throw new ScriptException(concrete.Line,
                                 $"propriété « {property} » utilisée mais jamais déclarée (property {property} VALEUR)");
-                        info.Properties[property] = value;
+                        if (!PropertyLiteral.TryNormalize(propertyDefault.Type, value, out var normalized, out var error))
+                            throw new ScriptException(concrete.Line,
+                                $"agent « {concrete.Name} », propriété « {property} » : {error}");
+                        info.Properties[property] = normalized;
                     }
 
                     info.Without.AddRange(concrete.Without);
@@ -226,10 +244,13 @@ public sealed class Compiler
 
                     foreach (var (property, value) in agent.Properties)
                     {
-                        if (!_propertyDefaults.ContainsKey(property))
+                        if (!_propertyDefaults.TryGetValue(property, out var propertyDefault))
                             throw new ScriptException(agent.Line,
                                 $"propriété « {property} » utilisée mais jamais déclarée (property {property} VALEUR)");
-                        plain.Properties[property] = value;
+                        if (!PropertyLiteral.TryNormalize(propertyDefault.Type, value, out var normalized, out var error))
+                            throw new ScriptException(agent.Line,
+                                $"agent « {agent.Name} », propriété « {property} » : {error}");
+                        plain.Properties[property] = normalized;
                     }
 
                     plain.Without.AddRange(agent.Without);
@@ -355,7 +376,16 @@ public sealed class Compiler
             var properties = EffectiveProperties(info);
             if (properties.Count > 0)
                 grain.Properties = properties
-                    .Select(p => new GrainProperty { Name = p.Name, Default = p.Value })
+                    .Select(p =>
+                    {
+                        var type = _propertyDefaults[p.Name].Type;
+                        return new GrainProperty
+                        {
+                            Name = p.Name,
+                            Type = type == "double" ? null : type,
+                            Default = p.Value,
+                        };
+                    })
                     .ToList();
             root.Grains.Add(grain);
             _grains.Add(grain);
@@ -453,6 +483,7 @@ public sealed class Compiler
         ProcessDecl proc => $"processus sur « {proc.Agent} »",
         StateDecl state => $"agent « {ProcessNames.Qualified(state.Process, state.Name)} »",
         FieldDecl field => $"champ « {field.Name} »",
+        VariableDecl variable => $"variable « {variable.Name} »",
         _ => "traduit",
     };
 
@@ -944,8 +975,19 @@ public sealed class Compiler
         OnlyCond only => $"hasOnly({{{string.Join(",", only.Types.Select(t => ConcreteGrain(t, line).Id))}}})",
         PeriodCond period => $"step % {period.Period} == 0",
         MeasureCond measure => MeasureFormula(measure, line),
+        GlobalCond global => GlobalFormula(global, line),
         _ => throw new ScriptException(line, "condition non compilable"),
     };
+
+    /// <summary>Traduit get(P, nom) en la lecture de la variable globale correspondante.</summary>
+    private string GlobalFormula(GlobalCond global, int line)
+    {
+        if (!_variableNames.Contains(global.Name))
+            throw new ScriptException(line,
+                $"variable globale « {global.Name} » inconnue (déclarez-la dans # variables)");
+        var read = $"get(P, \"{global.Name}\")";
+        return global.Op is null ? read : $"{read}{global.Op}{global.Value}";
+    }
 
     /// <summary>count(id) pour un agent, count(-1) pour « any », somme pour un type.</summary>
     private string CountExpression(CountCond count, int line)
@@ -1208,6 +1250,24 @@ public sealed class Compiler
                 "capture" => "Capture()",
                 _ => throw new ScriptException(line, $"action inconnue « {tokens[0].Text} »"),
             };
+        }
+
+        // set(P, nom, valeur) : variable globale
+        if (tokens[0].Is("set") && tokens.Count >= 7 && tokens[1].Is("(") &&
+            tokens[2].Is("P") && tokens[3].Is(","))
+        {
+            if (tokens.Count <= 4 || tokens[4].Kind is not (Lexer.TokKind.Word or Lexer.TokKind.String))
+                throw new ScriptException(line, "nom de variable attendu dans set(P, nom, valeur)");
+            var name = tokens[4].Text;
+            if (!_variableNames.Contains(name))
+                throw new ScriptException(line,
+                    $"variable globale « {name} » inconnue (déclarez-la dans # variables)");
+            if (!tokens[5].Is(",") || !tokens[^1].Is(")"))
+                throw new ScriptException(line, "attendu : set(P, nom, valeur)");
+            if (tokens.Count <= 7)
+                throw new ScriptException(line, "valeur attendue dans set(P, nom, valeur)");
+            var valueText = PropertyLiteral.RenderTokens(tokens, 6, tokens.Count - 1);
+            return $"set(P, \"{name}\", {valueText})";
         }
 
         // set FIELD VALUE  (sur la cellule courante)
