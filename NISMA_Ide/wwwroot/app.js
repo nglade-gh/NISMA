@@ -188,7 +188,7 @@
 
   function showSummary(summary, notes) {
     var html = '<dl class="summary-grid">' +
-      '<dt>grains</dt><dd>' + summary.grains + '</dd>' +
+      '<dt>agents</dt><dd>' + summary.agents + '</dd>' +
       '<dt>champs</dt><dd>' + summary.fields + '</dd>' +
       '<dt>comportements</dt><dd>' + summary.behaviours + '</dd>' +
       '<dt>modificateurs</dt><dd>' + summary.modifiers + '</dd>' +
@@ -224,7 +224,7 @@
           showProblems([]);
           showSummary(data.summary, data.notes);
           jsonEl.textContent = data.nbd2;
-          setStatus(data.summary.grains + ' grains · ' + data.summary.behaviours +
+          setStatus(data.summary.agents + ' agents · ' + data.summary.behaviours +
             ' comportements · ' + data.summary.cells + ' cellules', 'ok');
           activateTab('summary');
         } else {

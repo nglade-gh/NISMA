@@ -53,7 +53,7 @@ zéro partout, et ce sont les agents qui l'alimentent.
 
 ## À toi
 
-1. Compile et regarde le résumé : deux grains, un champ.
+1. Compile et regarde le résumé : deux agents, un champ.
 2. Monte `life` à 30 : l'herbe persiste, les moutons pullulent. Descends-le à 2 : ils
    meurent de faim.
 3. Passe `dirs 4` à `dirs 8` et observe la forme des taches d'herbe.

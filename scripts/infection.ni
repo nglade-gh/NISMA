@@ -1,5 +1,5 @@
 // Un processus : la cellule traverse trois états, avec durées et effets.
-// « Cell » n'est plus un grain unique : chaque état est un grain, et la durée de
+// « Cell » n'est plus un agent unique : chaque état est un agent, et la durée de
 // séjour se compile en prédicat d'âge.
 # declare
 model "Infection" description "Cycle d'infection d'une cellule"

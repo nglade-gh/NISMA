@@ -91,19 +91,19 @@ classe Kotlin `ModelAndSimulation` (`centyllion-app/core/.../model.kt`) :
 | Propriété | Type | Note |
 |---|---|---|
 | `name` / `description` | `string` | |
-| `grains` | `Grain[]` | id ≥ 0, `color` CSS, `icon` FontAwesome, `invisible`, `size` ∈ [1,5], `halfLife` ≥ 0, `movementProbability` ∈ [0,1], `allowedDirection` (8 directions), `fieldProductions`/`fieldInfluences` ∈ [-1,1] par champ, `fieldPermeable` ∈ [0,1] par champ, `boundaryConditions` (parois `left/right/top/bottom`, défaut torique, cf. §2.4), `properties` (`[{name, default}]`, caractères numériques hérités du type parent, cf. LANGAGE.md §11bis) |
+| `agents` | `Agent[]` | id ≥ 0, `color` CSS, `icon` FontAwesome, `invisible`, `size` ∈ [1,5], `halfLife` ≥ 0, `movementProbability` ∈ [0,1], `allowedDirection` (8 directions), `fieldProductions`/`fieldInfluences` ∈ [-1,1] par champ, `fieldPermeable` ∈ [0,1] par champ, `boundaryConditions` (parois `left/right/top/bottom`, défaut torique, cf. §2.4), `properties` (`[{name, default}]`, caractères numériques hérités du type parent, cf. LANGAGE.md §11bis) |
 | `behaviours` | `Behaviour[]` | `id` (affiché `Nom (id)`, cible de `Set(B, id, ON|OFF)`, omis si 0), `enabled` (défaut `true`, écrit seulement si `false`), `mainReactiveId` **obligatoire** (≥ 0), `probability` ∈ [0,1], `agePredicate` {`op`,`constant`} et `agePredicates` (lignes supplémentaires « âge de la simulation », ET entre elles), `fieldPredicates`, `reaction[]` (chaque réaction : `reactiveId`, `productId`, `allowedDirection`, `sourceReactive` = héritage d'âge, cf. §2.5), `fieldInfluences`, `formula` (condition optionnelle), `actions` (listes d'actions impératives optionnelles, omises si vides), `agentCountPredicates` (prédicats de count sur les voisins, cf. §2.4) |
 | `fields` | `Field[]` | `description`, `speed` ∈ [0,1], `halfLife` ≥ 0, `formula` (évaluée dynamiquement), `opacity` ∈ [0,100] (défaut 100, omis à 100 ; n'affecte que l'affichage), `toric` (défaut `true` = torique, cf. §2.4) |
 | `modifiers` | `SimulationModifier[]` | `formula` (condition, évaluée **une fois par pas**, hors case courante), `actions` (méta-actions, cf. §2.6), `probability` ∈ [0,1] (défaut 1), `enabled` (défaut `true`, écrit seulement si `false`), `id` (cible de `Set(M, id, ON|OFF)`, omis si 0) |
 | `executionBlocks` | `ExecutionBlock[]` | blocs d'exécution (`behaviours`, probabilité, prédicats, `enabled`) ; omis si vide |
-| `measures` | `Measure[]` | capteurs : formes `point`/`line`/`rect`/`circle`/`stencil` (`mode` `add`/`sub`, `fill`), propriétés (`operation`, `grain`, `property`), `cadence`, `enabled` |
-| `geometries` | `Geometry[]` | masque de formes et table de `targets` `agent` (`grain`, `open`, `predicate`) ou `field` (`field`, `mode` `n`/`t`/`d`, `value`, `predicate`) ; ancienne clé `boundaries` lue pour migration |
-| `exports` | `Export[]` | colonnes typées CSV (`source`, `formula`, `measure`, `measureProperty`, `grain`, `property`, `aggregate`, `field`), `fileName`, séparateurs, `predicate` |
+| `measures` | `Measure[]` | capteurs : formes `point`/`line`/`rect`/`circle`/`stencil` (`mode` `add`/`sub`, `fill`), propriétés (`operation`, `agent`, `property`), `cadence`, `enabled` |
+| `geometries` | `Geometry[]` | masque de formes et table de `targets` `agent` (`agent`, `open`, `predicate`) ou `field` (`field`, `mode` `n`/`t`/`d`, `value`, `predicate`) ; ancienne clé `boundaries` lue pour migration |
+| `exports` | `Export[]` | colonnes typées CSV (`source`, `formula`, `measure`, `measureProperty`, `agent`, `property`, `aggregate`, `field`), `fileName`, séparateurs, `predicate` |
 
-Champs associés (alignés sur NF, décembre 2026) : `grains[].initialAge`,
-`grains[].properties[].type` (`double` par défaut, omis), `behaviours[].transfers` et
+Champs associés (alignés sur NF, décembre 2026) : `agents[].initialAge`,
+`agents[].properties[].type` (`double` par défaut, omis), `behaviours[].transfers` et
 `reactions[].transfers` (`PropertyTransfer`), `behaviours[].boundaryConditions`,
-`behaviours[].grainProxy` (`grainId`, `kind`), `fields[].walls` (`FieldWalls` :
+`behaviours[].grainProxy` (`agentId`, `kind`), `fields[].walls` (`FieldWalls` :
 `left`/`right`/`top`/`bottom` ∈ `TORIC`/`NEUMANN`/`DIRICHLET`, valeurs Dirichlet),
 `simulation.seed` et `settings.saturationMin`. Les classes correspondantes sont dans
 `NISMA_Core/ModelElements.cs` et `NISMA_Core/JsonUtils.cs` les nettoie sans perte.
@@ -127,7 +127,7 @@ par Centyllion lors de la (dé)sérialisation.
   s'ils diffèrent du défaut.
 - **`agents`** : vecteur plat de `Int` de longueur **`size * size`**
   (contrainte `agentsSize = size * size` de Centyllion). Chaque case vaut
-  `-1` (case vide) ou l'**id d'un grain**.
+  `-1` (case vide) ou l'**id d'un agent**.
 - **`width`/`height`/`depth`** : redondants avec `settings.size` / `depth`
   (marqués « TODO remove from serialization » côté Kotlin) mais toujours
   émis pour compatibilité.
@@ -144,7 +144,7 @@ construit `Agents` en conséquence, cf. commentaires de section).
 |---|---|---|
 | `fieldPredicates` | sérialisés `{first, second}` via `FieldPredicateConverter` | idem (identiques au cœur) |
 | `Simulation` | constructeur avec `Asset3d` (démo de `ToString`) | mêmes classes, usage direct |
-| `Grain`/`Behaviour` | `[JsonIgnore(WhenWritingDefault)]` sur les propriétés optionnelles | SimAutoPulse : `[JsonIgnore(Condition = WhenWritingDefault)]` sur les propriétés par défaut |
+| `Agent`/`Behaviour` | `[JsonIgnore(WhenWritingDefault)]` sur les propriétés optionnelles | SimAutoPulse : `[JsonIgnore(Condition = WhenWritingDefault)]` sur les propriétés par défaut |
 
 ### 2.4 Contrat de sérialisation des options de bordure et de count (2026-11-12)
 
@@ -154,9 +154,9 @@ Règles d'écriture :
 
 | JSON | Règle d'écriture | Règle de lecture (rétrocompatible) |
 |---|---|---|
-| `grains[].boundaryConditions` `{left,right,top,bottom}` | omis si le grain est torique partout ; sinon **les 4 parois sont toujours écrites** explicitement | parois absentes = `true` : un fichier legacy partiel (ex. `{"left":false}`) reste lisible |
+| `agents[].boundaryConditions` `{left,right,top,bottom}` | omis si l'agent est torique partout ; sinon **les 4 parois sont toujours écrites** explicitement | parois absentes = `true` : un fichier legacy partiel (ex. `{"left":false}`) reste lisible |
 | `fields[].toric` | omis si `true` ; écrit `false` seulement si imperméable | absent = torique |
-| `behaviours[].agentCountPredicates` `[ {grainId,op,count} ]` | omis si liste vide ; chaque prédicat présent **écrit toujours** `grainId`, `op` et `count` (même aux valeurs par défaut) | liste absente = vide |
+| `behaviours[].agentCountPredicates` `[ {agentId,op,count} ]` | omis si liste vide ; chaque prédicat présent **écrit toujours** `agentId`, `op` et `count` (même aux valeurs par défaut) | liste absente = vide |
 
 Sémantique :
 
@@ -167,13 +167,13 @@ Sémantique :
   en allant à droite).
 - `toric` (champ) : `false` = bordure imperméable, la diffusion ne traverse
   pas les bords de la grille (au mieux, sans solveur numérique dédié).
-- `agentCountPredicates` : prédicat sur le nombre de voisins ; `grainId < 0`
+- `agentCountPredicates` : prédicat sur le nombre de voisins ; `agentId < 0`
   compte tout agent voisin occupé (8 directions, valeur 0-8) ; `op` ∈
   `Equals`, `NotEquals`, `LessThan`, `LessThanOrEquals`, `GreaterThan`,
   `GreaterThanOrEquals`.
 
-Côté C# : classes `BoundaryConditions` (`Grain.cs`) et `AgentCountPredicate`
-(`Behaviour.cs`), propriétés nullable `Grain.BoundaryConditions`
+Côté C# : classes `BoundaryConditions` (`Agent.cs`) et `AgentCountPredicate`
+(`Behaviour.cs`), propriétés nullable `Agent.BoundaryConditions`
 (+ `EffectiveBoundaryConditions`), `Field.Toric` (+ `IsToric`),
 `Behaviour.AgentCountPredicates`. `JsonUtils.SaveNbd` applique le nettoyage
 correspondant (suppression si valeur par défaut/vide). Détails complets dans
@@ -193,15 +193,15 @@ Clés ajoutées au modèle C# pour ne plus les perdre :
 |---|---|---|
 | `reaction[].sourceReactive` | `int?` (`Reaction.SourceReactive`) | omis si `< 0` ; `0` conservé (héritage d'âge depuis le réactif principal) |
 | `behaviours[].agePredicates` | `List<Predicate>?` (`Behaviour.AgePredicates`) | omis si vide ; chaque ligne est un `{op, constant}` comme `agePredicate` (ET avec lui) |
-| `grains[].invisible` | `bool?` (`Grain.Invisible`) | omis si `false` |
+| `agents[].invisible` | `bool?` (`Agent.Invisible`) | omis si `false` |
 | `fields[].description` | `string?` (`Field.Description`) | omis si vide |
 | `simulation.settings.{showGrid,gridTextureUrl,backgroundColor}` | `bool?`/`string?` | `showGrid` omis si `true`, chaînes omises si vides |
 | `simulation.assets[].{opacity,x,y,z,xScale,yScale,zScale,xRotation,yRotation,zRotation}` | `double?` | omis si absents (`name` n'est pas écrit par Centyllion) |
 
 Corrections de nettoyage complémentaires : `BoundaryConditions.IsToric` porte
 `[JsonIgnore]` (il était écrit dans le fichier) ; les chaînes vides `color`/`name`
-des grains, comportements et champs et les collections vides
-`model.grains|behaviours|fields` ne sont plus écrites.
+des agents, comportements et champs et les collections vides
+`model.agents|behaviours|fields` ne sont plus écrites.
 
 **Vérification** : un fichier synthétique produit par le sérialiseur Kotlin
 (tous les prédicats, réactions avec `sourceReactive`, actions, formule,
@@ -231,13 +231,13 @@ par pas**, après les comportements, et sa condition est évaluée **hors de tou
 case courante** : on y dispose de `step`, `agent(x, y)`, `age(x, y)`,
 `count(id, x, y)`, `field(id, x, y)` et des fonctions de test
 `IsActive(id)`, `IsInactive(id)`, `IsInUse(id)`, `IsNotInUse(id)` — mais pas de
-`x`, `y`, `z`, ni de `age(n)`, `count(grainId)` ou `field(id)` sans coordonnées.
+`x`, `y`, `z`, ni de `age(n)`, `count(agentId)` ou `field(id)` sans coordonnées.
 
 Méta-actions admises dans `actions` (et **interdites** dans `actions` d'un
 comportement, où le validateur les refuse), dans le langage harmonisé de NF :
 
-- agents : `AddAgent(rect|circle|line|point|world, id, grain, N…[, fill])`,
-  `EraseAgent(rect|circle|line|point|world, id, [grain,] …[, fill])` ;
+- agents : `AddAgent(rect|circle|line|point|world, id, agent, N…[, fill])`,
+  `EraseAgent(rect|circle|line|point|world, id, [agent,] …[, fill])` ;
 - capteurs : `AddSensor(rect|circle|line|point|world, id, sensor, N…[, fill])`,
   `EraseSensor(rect|circle|line|point|world, id, [sensor,] …[, fill])` ;
 - divers : `Pause()`, `Capture()`, `RunOneStep()`, `Rewind()`, `Restart()`,
@@ -260,7 +260,7 @@ qu'**une fois par modificateur et par pas**. Exemple complet, au format `.nbd2` 
 
 Ce modificateur ajoute cinquante agents de type 1 dans le rectangle
 (10,10)-(20,20) au pas 10, puis s'éteint lui-même. Les méta-actions de comportement
-utilisent `AddProduct(grain, dx, dy)` (dans le voisinage) ou `AddProduct(grain, N)`,
+utilisent `AddProduct(agent, dx, dy)` (dans le voisinage) ou `AddProduct(agent, N)`,
 `Remove(id, dx, dy)`, `Move(…)`, `SetField(…)`, `AddField(…)`, `ClearField(…)`.
 
 **Extension de fichier.** Centyllion enregistre désormais en **`.nbd2`** ; le
@@ -285,7 +285,7 @@ Le compilateur `NISMA_Lang` accepte trois sections supplémentaires, dans l'ordr
   `formula`).
 
 Les formes, cibles et colonnes sont converties en `MeasureShape`, `BoundaryTarget` et
-`ExportColumn` (`NISMA_Core/ModelElements.cs`) ; les noms de grains, champs et mesures sont
+`ExportColumn` (`NISMA_Core/ModelElements.cs`) ; les noms d'agents, champs et mesures sont
 résolus à la compilation ; les identifiants sont attribués dans l'ordre de déclaration sauf
 `id N`. Spécification et exemples : `LANGAGE.md` §5bis, `GUIDE.md` §3bis,
 `scripts/capteurs.ni`.
@@ -298,14 +298,14 @@ scripts ; les scripts, tutoriels et exemples de la documentation sont désormais
 
 | Exemple | Fichier généré | Caractéristique |
 |---|---|---|
-|| **SimSimple** | `simulation_simple.netbiodyn` | Création directe : 4 grains « agriculteurs », 2 comportements, 1 champ. Pas d'héritage, API de base uniquement. |
-|| **SimMoyen** | `simulation_moyen.netbiodyn` | Méta-modélisation : hiérarchie `lymphocyte → {LA, LB}` et `CelluleCible → {A, B, C}`, 1 comportement générique `Lymphocyte-Cible`, modèle concret produit par `MetaModel.Generate()` (5 grains, 6 comportements). |
-|| **SimComplexe** | `simulation_complexe.netbiodyn` | Modèle volumineux : 12 grains, 8 comportements, 3 champs (formules `sin(step/…)`). Démonstration d'un réseau cellulaire complet. |
+|| **SimSimple** | `simulation_simple.netbiodyn` | Création directe : 4 agents « agriculteurs », 2 comportements, 1 champ. Pas d'héritage, API de base uniquement. |
+|| **SimMoyen** | `simulation_moyen.netbiodyn` | Méta-modélisation : hiérarchie `lymphocyte → {LA, LB}` et `CelluleCible → {A, B, C}`, 1 comportement générique `Lymphocyte-Cible`, modèle concret produit par `MetaModel.Generate()` (5 agents, 6 comportements). |
+|| **SimComplexe** | `simulation_complexe.netbiodyn` | Modèle volumineux : 12 agents, 8 comportements, 3 champs (formules `sin(step/…)`). Démonstration d'un réseau cellulaire complet. |
 || **SimAutoPulse** | `autopulse_gradient.netbiodyn` | Réimplémentation du modèle neuronal `autopulse_gradient` : 6 agents (axones A/I/0, pulses A/I, Cell), 8 comportements (activation, inhibition latérale, régénération, cycle pulse, agrégation), 2 champs (`influx`, `gradient` avec formule `1/(x+1)`). |
-|| **SimEco** | `eco.netbiodyn` | Modèle écologique simple : 5 grains, 9 comportements, 1 champ. |
-|| **SimFlux2** | `flux2.netbiodyn` | Modèle de flux sanguin simple : 2 grains, 1 champ. |
-|| **SimFlux25Influx** | `flux25_influx.netbiodyn` | Modèle de flux nerveux avec influx : 7 grains, 18 comportements, 5 champs, 10000 agents. |
-|| **SimOndesSpirales** | `ondes_spiralles.netbiodyn` | Modèle hormonal complexe : 5 grains (insuline/glucagon), 9 comportements (réactions entre glandes actives/inactives), prédicats d'âge, 1 champ. Biblique exemple pour la simulation cellulaire. |
+|| **SimEco** | `eco.netbiodyn` | Modèle écologique simple : 5 agents, 9 comportements, 1 champ. |
+|| **SimFlux2** | `flux2.netbiodyn` | Modèle de flux sanguin simple : 2 agents, 1 champ. |
+|| **SimFlux25Influx** | `flux25_influx.netbiodyn` | Modèle de flux nerveux avec influx : 7 agents, 18 comportements, 5 champs, 10000 agents. |
+|| **SimOndesSpirales** | `ondes_spiralles.netbiodyn` | Modèle hormonal complexe : 5 agents (insuline/glucagon), 9 comportements (réactions entre glandes actives/inactives), prédicats d'âge, 1 champ. Biblique exemple pour la simulation cellulaire. |
 
 Tous les `Program.cs` sont découpés en sections commentées :
 (1) création du modèle, (2) comportements, (3) champs, (4) simulation,
@@ -316,9 +316,9 @@ Tous les `Program.cs` sont découpés en sections commentées :
 ## 4. Règles de validation Centyllion
 
 Extraites de `centyllion-app/core/.../model/validation.kt`
-(`Grain.diagnose`, `Behaviour.diagnose`, `Reaction.diagnose`, `Field.diagnose`) :
+(`Agent.diagnose`, `Behaviour.diagnose`, `Reaction.diagnose`, `Field.diagnose`) :
 
-**Grain**
+**Agent**
 - `halfLife` ≥ 0 ;
 - `movementProbability` ∈ [0, 1] ;
 - `fieldProductions` : valeurs ∈ [-1, 1] (et production bloquée si perméabilité ≤ 0) ;
@@ -330,7 +330,7 @@ Extraites de `centyllion-app/core/.../model/validation.kt`
 - `probability` ∈ [0, 1] ;
 - `agePredicate.constant` ≥ 0 ;
 - constantes des `fieldPredicates` ∈ [0, 1] ;
-- `reaction` : `reactiveId`/`productId` (quand ≥ 0) doivent référencer un grain existant ; `allowedDirection` non vide.
+- `reaction` : `reactiveId`/`productId` (quand ≥ 0) doivent référencer un agent existant ; `allowedDirection` non vide.
 - `id` est un identifiant optionnel (cible de `Set(B, id, ON|OFF)`), omis s'il vaut 0 ; `enabled` vaut `true` par défaut et n'est écrit que s'il vaut `false`.
 
 **Field**
@@ -339,7 +339,7 @@ Extraites de `centyllion-app/core/.../model/validation.kt`
 
 **Simulation (à l'import)**
 - `agents` doit contenir `settings.size * settings.size` valeurs ;
-- les ids dans `agents` doivent référencer des grains existants du modèle.
+- les ids dans `agents` doivent référencer des agents existants du modèle.
 
 Les fichiers générés par les 4 exemples respectent ces règles (vérification :
 10000 agents pour `size = 100`, `mainReactiveId ≥ 0` partout, `fieldPredicates`
@@ -359,15 +359,15 @@ Implémentée dans `sub classes/GrainModel.cs` (documentée en XML) :
   `ProductId`/`SourceReactive`/`AllowedDirections`). Déclaré via
   `MetaModel.AddBehaviour`.
 - **`MetaModel.Generate()`** — produit un `GrainModel` concret :
-  1. un `Grain` par **type concret** (non abstrait), ids assignés
+  1. un `Agent` par **type concret** (non abstrait), ids assignés
      séquentiellement (mémoire : l'ordre de déclaration des types concrets
      détermine les ids) ;
   2. pour chaque `BehaviourDecl`, un `Behaviour` par **cartesienne** des
      types concrets de chaque catégorie (ex. 2 lymphocytes × 3 cellules cibles
      → 6 comportements), les `mainReactiveId`/`mainProductId`/`reactiveId`/
-     `productId` étant résolus vers les ids des grains générés.
+     `productId` étant résolus vers les ids des agents générés.
 
-C'est ce mécanisme qui alimente SimMoyen (5 grains, 6 comportements générés)
+C'est ce mécanisme qui alimente SimMoyen (5 agents, 6 comportements générés)
 et le Test 7 de `NISMA_Core/Program.cs`.
 
 ---
@@ -390,7 +390,7 @@ et le Test 7 de `NISMA_Core/Program.cs`.
    historique `nbd.sub_classes`), `Program.cs` (cahier de tests) et
    `sub classes\GrainModel.cs` (méta-modélisation) ne font pas partie des
    fichiers compilés par `NISMA_Core.csproj` (`EnableDefaultCompileItems=false`
-   + liste explicite : `Grain.cs`, `Behaviour.cs`, `Field.cs`, `Simulation.cs`,
+   + liste explicite : `Agent.cs`, `Behaviour.cs`, `Field.cs`, `Simulation.cs`,
    `JsonUtils.cs`, `sub classes\FieldTools.cs`). Le cœur et la solution
    `NISMA.sln` buildent sans erreur (vérifié le 2026-11-12).
 8. `NISMA_Core/Program.cs` sert de cahier de charges de l'API : certains

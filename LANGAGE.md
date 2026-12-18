@@ -61,7 +61,7 @@ modèle, mais sans perte. C'est ce qui impose les deux niveaux du §3.
 2. **Déclaratif, pas impératif.** On décrit ce qui existe et ce qui se passe ; on
    n'ordonne pas des étapes.
 3. **Rien n'est implicite.** Toute résolution incertaine (un produit qui pourrait être
-   deux grains) est une **erreur**, jamais un choix par défaut.
+   deux agents) est une **erreur**, jamais un choix par défaut.
 4. **Le fichier se lit comme un document.** Sections en titres, une instruction par
    ligne : la
    forme du texte dit sa structure.
@@ -203,9 +203,9 @@ field IFN diff 0.2 life 6 dirs 4 opacity 60
 | `grid L H` | taille de la grille |
 | `update parallel\|sequential` | plan de mise à jour |
 | `seed N` | graine aléatoire |
-| `agent NOM [COULEUR]` | grain concret, couleur facultative |
-| `agent NOM with T1, masse 20` | tags et propriétés d'un grain sans parent |
-| `property NOM VALEUR` | caractéristique numérique d'un grain, avec sa valeur par défaut |
+| `agent NOM [COULEUR]` | agent concret, couleur facultative |
+| `agent NOM with T1, masse 20` | tags et propriétés d'un agent sans parent |
+| `property NOM VALEUR` | caractéristique numérique d'un agent, avec sa valeur par défaut |
 | `abstract NOM is PARENT` | type abstrait, absent du fichier produit (`NOM` seul : famille racine) |
 | `agent NOM is PARENT with T1, T2 [COULEUR]` | sous-type concret, un seul parent |
 | `agent NOM is PARENT with T1 without T2` | héritage partiel : reçoit les caractères du parent sauf ceux listés |
@@ -217,7 +217,7 @@ antérieures du prototype, est refusé avec un message qui rappelle la forme att
 reste l'égalité dans les conditions (`finds Cell is 3`) : les deux emplois ne se rencontrent
 pas, l'héritage n'existant que dans `# declare`.
 
-**Attributs de présentation** — `mob` (mobilité), `life` (demi-vie du grain), `icon`,
+**Attributs de présentation** — `mob` (mobilité), `life` (demi-vie de l'agent), `icon`,
 `size`, `desc`. Ils n'ont aucun effet sur la simulation, et c'est pour cela qu'ils vivent
 dans `declare` : on peut changer une couleur sans relire le modèle. `opacity` et `wall`
 (paroi imperméable) sont les seuls attributs de champ qui changent quelque chose, et ils
@@ -227,7 +227,7 @@ restent ici parce qu'ils décrivent le support.
 
 Les trois familles d'objets ajoutées au format NF ont chacune leur **section** et des
 **blocs nommés** `## nom`, sur le même principe que `# process`. L'ordre des sections est
-celui du §4 : `declare` d'abord (les grains et les champs y sont déclarés), puis
+celui du §4 : `declare` d'abord (les agents et les champs y sont déclarés), puis
 `measures`, `geometries`, `exports`. Les mesures et les géométries partagent le même
 vocabulaire de **formes** ; un export peut citer une mesure par son nom.
 
@@ -393,9 +393,9 @@ neighbour Virus -> Debris when finds Virus; set IL2 0
 | `A -> B` | A devient B ; forme longue `A reacts into B` |
 | `neighbour A -> B` | un voisin A devient B (ligne de réaction) |
 
-- Un type abstrait en sujet s'étend de lui-même en un comportement par grain concret
+- Un type abstrait en sujet s'étend de lui-même en un comportement par agent concret
   (§11). `any` reste disponible pour insister.
-- Le produit d'une transformation doit être un grain **concret** : sinon erreur, avec la
+- Le produit d'une transformation doit être un agent **concret** : sinon erreur, avec la
   liste des candidats.
 - `p 0.3` vaut 1 par défaut.
 - Les actions suivent `;`, séparées par `;`.
@@ -487,8 +487,8 @@ agent ActiveCell is Cell with Active
 Immune -> ActiveCell when IL2 > 1
 ```
 
-**Un type abstrait en sujet désigne l'ensemble de ses grains concrets** et le
-comportement est **étendu** en un comportement par grain.
+**Un type abstrait en sujet désigne l'ensemble de ses agents concrets** et le
+comportement est **étendu** en un comportement par agent.
 
 **Le produit doit être unique.** Deux cas :
 
@@ -507,7 +507,7 @@ tag Active. Name the agent you mean, or give the tag to a single one.
 2. Un comportement polymorphe produit autant de comportements concrets que l'extension le
    demande, et le compilateur **annonce le compte** :
    `block immunity, line 3: expands to 3 concrete behaviours`.
-3. La probabilité est conservée telle quelle : une cellule ne portant qu'un grain, un
+3. La probabilité est conservée telle quelle : une cellule ne portant qu'un agent, un
    seul des comportements étendus peut s'appliquer à elle par pas.
 4. Les identifiants sont attribués **après expansion**, dans l'ordre de déclaration. Deux
    compilations du même fichier donnent le même `.nbd2`.
@@ -544,7 +544,7 @@ Les règles :
 1. **Un tag s'hérite.** `Dormant` porte `Mobile` sans l'avoir écrit ; sans héritage, un tag ne
    servirait qu'à l'agent qui le déclare.
 2. **Une propriété s'hérite, et se redéfinit.** `Sleek` remplace la valeur de `masse` sans la
-   retirer ; `energie` disparaît de son grain dans le fichier produit.
+   retirer ; `energie` disparaît de son agent dans le fichier produit.
 3. **Un comportement s'hérite**, parce qu'un comportement écrit sur un type s'étend à ses
    descendants (§11). `without croissance` désigne le **bloc** : le comportement n'est pas
    étendu à `Frozen`, les autres descendants le reçoivent.
@@ -554,7 +554,7 @@ Les règles :
 5. **L'ordre de déclaration ne change rien** pour un sous-type : les tags et les propriétés
    sont résolus sur la chaîne complète des ancêtres, du plus lointain au plus proche.
 
-Les propriétés sont écrites dans le grain du fichier produit :
+Les propriétés sont écrites dans l'agent du fichier produit :
 
 ```json
 "grains": [
@@ -628,8 +628,8 @@ Règles :
   rend la complétude possible. Ces textes sont **évalués par le simulateur**, pas par NISMA :
   le compilateur les recopie sans les interpréter, et ne refuse donc aucune fonction.
   Les noms d'actions sont ceux du langage harmonisé de NF : `AddAgent`/`EraseAgent` (formes
-  `rect`, `circle`, `line`, `point`, `world`), `AddSensor`/`EraseSensor`, `AddProduct(grain, dx, dy)`
-  ou `AddProduct(grain, N)`, `Set(B|M|F|S|G|X, id, ON|OFF)`, `SetBoundary`, `WriteExport`, etc.
+  `rect`, `circle`, `line`, `point`, `world`), `AddSensor`/`EraseSensor`, `AddProduct(agent, dx, dy)`
+  ou `AddProduct(agent, N)`, `Set(B|M|F|S|G|X, id, ON|OFF)`, `SetBoundary`, `WriteExport`, etc.
   Les anciens noms (`AddRect`, `Add`, `Unuse`, `Within`…) sont refusés par NF.
 - Les clés récentes `executionBlocks`, `measures`, `geometries` et `exports` sont connues de
   `NISMA_Core/ModelElements.cs` (voir README §2.10) ; elles ne sont pas encore émises par le
@@ -719,7 +719,7 @@ neighbour Virus -> Debris when finds Virus
 20 Virus random
 ```
 
-Vingt-cinq lignes utiles : deux grains plus un type abstrait et un tag, un champ, deux
+Vingt-cinq lignes utiles : deux agents plus un type abstrait et un tag, un champ, deux
 blocs nommés, une règle multiligne, un modificateur périodique, l'état initial.
 
 ## 16. État de l'implémentation
@@ -794,9 +794,9 @@ dies after 6 steps
 
 | Écriture | Sens | `.nbd2` |
 |---|---|---|
-| `## Healthy` | un état du processus | un grain `Cell.Healthy` |
-| `moves 0.1` | l'agent se déplace | `movementProbability` du grain |
-| `produces IL2 0.4` | l'état produit un champ | `fieldProductions` du grain |
+| `## Healthy` | un état du processus | un agent `Cell.Healthy` |
+| `moves 0.1` | l'agent se déplace | `movementProbability` de l'agent |
+| `produces IL2 0.4` | l'état produit un champ | `fieldProductions` de l'agent |
 | `becomes X when C` | sortie d'état gardée | comportement, âge remis à zéro |
 | `stays 4 steps` | durée de séjour | `age >= 4` sur les sorties de l'état |
 | `dies after 6 steps` | mort différée | comportement vers la case vide, `age >= 6` |
@@ -804,8 +804,8 @@ dies after 6 steps
 
 Trois décisions de compilation, toutes imposées par le moteur :
 
-1. **un état est un grain**. C'est déjà ce que font les modèles NetBioDyn réels
-   (`Axone_A`, `Axone_I`, `Pulse_I` dans Autopulse) : les états y sont des grains, sans le
+1. **un état est un agent**. C'est déjà ce que font les modèles NetBioDyn réels
+   (`Axone_A`, `Axone_I`, `Pulse_I` dans Autopulse) : les états y sont des agents, sans le
    dire. NISMA le dit, et nomme les états `Agent.État`.
 2. **une durée est un âge**. `stays 4 steps` ne demande rien au moteur : il pose
    `age >= 4` sur les transitions sortantes.
@@ -825,11 +825,11 @@ Elle ne règle pas :
 
 - **les phases parallèles** dans un même état (faire deux choses à des rythmes différents) ;
 - **la mémoire par agent** (valeur au pas précédent, compteur propre) : le moteur ne
-  connaît que le grain et l'âge ;
+  connaît que l'agent et l'âge ;
 - **la file d'échéances partagée** (deux agents dont les dates s'entrelacent et dont
   l'ordre de traitement change le résultat) : le moteur balaie la grille, il ne saute pas
   d'une date à l'autre ;
-- **les états qui ne sont pas des grains** : aujourd'hui un état change le grain, donc
+- **les états qui ne sont pas des agents** : aujourd'hui un état change l'agent, donc
   l'identité de l'agent — un état qui ne devrait rien changer d'autre coûte une
   transformation.
 
@@ -870,7 +870,7 @@ erreur : ligne 7: effet « produces » : un effet est permanent, il ne peut pas 
 rythme. Utilisez un modificateur (« every N steps: ... » dans # modifiers)
 ```
 
-Un effet d'état est une propriété du grain (production, mobilité, perméabilité) : il n'a
+Un effet d'état est une propriété de l'agent (production, mobilité, perméabilité) : il n'a
 pas d'occurrence, donc pas de rythme. Ce qui se répète, c'est une transition, une action de
 voisinage, ou une action globale de modificateur.
 

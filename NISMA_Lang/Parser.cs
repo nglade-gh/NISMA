@@ -1025,7 +1025,7 @@ public sealed class Parser
 
         if (head.Is("remembers") || head.Is("remembersValue"))
             throw new ScriptException(line,
-                "la mémoire par agent n'existe pas dans .nbd2 : une cellule ne connaît que son grain et son âge");
+                "la mémoire par agent n'existe pas dans .nbd2 : une cellule ne connaît que son agent et son âge");
         if (head.Is("waits") || head.Is("await"))
             throw new ScriptException(line,
                 "une attente d'événement n'existe pas dans .nbd2 : le moteur avance par pas, sans file d'échéances");

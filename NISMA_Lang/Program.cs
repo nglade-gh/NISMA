@@ -75,7 +75,7 @@ public static class Program
             if (dump || output is null) Console.WriteLine(json);
 
             Console.WriteLine(
-                $"{result.GrainCount} grain(s), {result.Model.Model.Fields.Count} champ(s), " +
+                $"{result.GrainCount} agent(s), {result.Model.Model.Fields.Count} champ(s), " +
                 $"{result.BehaviourCount} comportement(s), {result.Model.Model.Modifiers.Count} modificateur(s), " +
                 $"{result.MeasureCount} mesure(s), {result.GeometryCount} géométrie(s), " +
                 $"{result.ExportCount} export(s), {result.Model.Simulation.Agents?.Count ?? 0} cellule(s)");

@@ -31,7 +31,7 @@ Le compilateur affiche ce qu'il a compris :
 
 ```
 écrit /tmp/gol.nbd2
-1 grain(s), 0 champ(s), 2 comportement(s), 0 modificateur(s), 2500 cellule(s)
+1 agent(s), 0 champ(s), 2 comportement(s), 0 modificateur(s), 2500 cellule(s)
 ```
 
 Ouvrez `/tmp/gol.nbd2` dans Centyllion : le modèle se charge, les deux comportements sont
@@ -88,7 +88,7 @@ field IL2 diff 0.3 life 4 dirs 8
 Cell produces IL2 1.0
 ```
 
-- `agent NOM` crée un grain. La couleur est **facultative**, entre crochets :
+- `agent NOM` crée un agent. La couleur est **facultative**, entre crochets :
   `agent Cell [Lime]`. Sans couleur, NISMA en tire une dans la palette vive de
   Centyllion, en évitant celles déjà prises — la règle exacte de NetBioDyn quand on crée
   un agent. Le tirage suit `seed`, donc deux compilations donnent le même fichier.
@@ -301,7 +301,7 @@ pas une probabilité de groupe. Une règle qui porte son propre `p` l'emporte.
 Les actions suivent `;` et s'exécutent quand la règle se déclenche : `pause`, `capture`,
 `set CHAMP VALEUR` (sur la cellule courante), `add N AGENT in square (x1,y1)-(x2,y2)`.
 Le compilateur écrit ces actions dans le langage harmonisé de NetBioDyn Forever
-(`add … in square` devient `AddAgent(rect, 0, grain, N, x1, y1, x2, y2)`).
+(`add … in square` devient `AddAgent(rect, 0, agent, N, x1, y1, x2, y2)`).
 
 Les modificateurs sont des actions globales, hors de toute cellule :
 
@@ -338,7 +338,7 @@ dies after 6 steps
 
 Trois choses à savoir :
 
-- `Cell` n'est plus un grain : chaque état devient un grain `Cell.Healthy`,
+- `Cell` n'est plus un agent : chaque état devient un agent `Cell.Healthy`,
   `Cell.Infected`, `Cell.Sick`. Le premier état reprend la couleur de l'agent, les autres
   en reçoivent une pour rester visibles sur la grille.
 - `stays 4 steps` se compile en `age >= 4` sur les sorties de l'état, et l'entrée dans un
@@ -417,7 +417,7 @@ python3 NISMA_Lang/tests/verify_game_of_life.py /tmp/gol.nbd2 \
   référence de NetBioDyn ;
 - la grille produite est animée 60 générations par ces seuls prédicats, et comparée à une
   implémentation de Conway écrite dans le script de test ;
-- la structure (un grain, deux comportements) est vérifiée.
+- la structure (un agent, deux comportements) est vérifiée.
 
 Sortie obtenue :
 

@@ -362,7 +362,7 @@ public sealed class Compiler
         }
 
         if (root.Grains.Count == 0)
-            throw new ScriptException(0, "aucun agent déclaré : une simulation doit avoir au moins un grain");
+            throw new ScriptException(0, "aucun agent déclaré : une simulation doit avoir au moins un agent");
 
         if (modelName is not null) root.Name = modelName;
         if (modelDescription is not null) root.Description = modelDescription;
@@ -446,12 +446,12 @@ public sealed class Compiler
         SeedDecl seed => $"graine {seed.Seed} (tirages et couleurs)",
         TagDecl tag => $"tag « {tag.Name} » résolu à la compilation",
         AbstractDecl abs => $"type abstrait « {abs.Name} » résolu à la compilation",
-        ConcreteDecl concrete => $"grain « {concrete.Name} »",
+        ConcreteDecl concrete => $"agent « {concrete.Name} »",
         AgentDecl agent => _types[agent.Name].Emitted
-            ? $"grain « {agent.Name} »"
+            ? $"agent « {agent.Name} »"
             : $"agent « {agent.Name} » remplacé par ses états",
         ProcessDecl proc => $"processus sur « {proc.Agent} »",
-        StateDecl state => $"grain « {ProcessNames.Qualified(state.Process, state.Name)} »",
+        StateDecl state => $"agent « {ProcessNames.Qualified(state.Process, state.Name)} »",
         FieldDecl field => $"champ « {field.Name} »",
         _ => "traduit",
     };
@@ -1372,7 +1372,7 @@ public sealed class Compiler
                 "précisez le nom");
         var info = set[0];
         var grain = _grains.FirstOrDefault(g => g.Id == info.Id);
-        return grain ?? throw new ScriptException(line, $"grain « {name} » introuvable");
+        return grain ?? throw new ScriptException(line, $"agent « {name} » introuvable");
     }
 
     private readonly List<Grain> _grains = new();

@@ -55,7 +55,7 @@ NISMA/
 
 ## 2. Développement — ce qui a été fait
 
-### 2.1 `Grain.cs` — corrections et améliorations
+### 2.1 `Agent.cs` — corrections et améliorations
 
 - **Correction syntaxe** : `[XmlElement\"invisible\"]` → `[XmlElement(\"invisible\")]`
 - **Types corrigés** : `uint Id` → `int Id` (centyllion utilise `Int`)
@@ -72,7 +72,7 @@ NISMA/
 
 ### 2.2 `Behaviour.cs` — complétion majeure
 
-- **Correction** : `[XmlRoot("grains")]` → `[XmlRoot("behaviours")]`
+- **Correction** : `[XmlRoot("agents")]` → `[XmlRoot("behaviours")]`
 - **Ajout de propriétés manquantes** :
   - `AgePredicate` : `Predicate` (opérateur + constante)
   - `FieldPredicates` : `List<FieldPredicate>` (champId → prédicat)
@@ -95,7 +95,7 @@ NISMA/
 ### 2.4 `GrainModel.cs` — nouveau
 
 - Classe `GrainModel` dans `sub classes/` :
-  - `Name`, `Description`, `Grains`, `Behaviours`, `Fields`
+  - `Name`, `Description`, `Agents`, `Behaviours`, `Fields`
   - Méthodes utilitaires : `GrainForId`, `FieldForId`, `HasField`
   - `[JsonPropertyName]` pour le matching JSON
 
@@ -106,7 +106,7 @@ NISMA/
 
 ### 2.6 `Program.cs` — tests fonctionnels
 
-- Test 1 : création d'un grain complet
+- Test 1 : création d'un agent complet
 - Test 2 : création d'un comportement avec `agePredicate`, `fieldPredicates`, `reaction`
 - Test 3 : création d'un champ avec `formula`
 - Test 4 : sérialisation/désérialisation JSON
@@ -126,14 +126,14 @@ NISMA/
 ### 2.9 Sauvegarde : conditions aux limites et prédicats de count (2026-11-12)
 
 Alignement de NISMA sur les changements de sauvegarde de CentyllionExtend
-(conditions aux limites par grain, champ torique/imperméable, prédicats de
+(conditions aux limites par agent, champ torique/imperméable, prédicats de
 count sur les voisins) :
 
-- `Grain.cs` : nouvelle classe `BoundaryConditions` (`left/right/top/bottom`,
-  défaut `true`, `IsToric`) + propriété nullable `Grain.BoundaryConditions`
-  + aide `Grain.EffectiveBoundaryConditions`.
+- `Agent.cs` : nouvelle classe `BoundaryConditions` (`left/right/top/bottom`,
+  défaut `true`, `IsToric`) + propriété nullable `Agent.BoundaryConditions`
+  + aide `Agent.EffectiveBoundaryConditions`.
 - `Field.cs` : propriété `Toric` (nullable, défaut torique) + aide `IsToric`.
-- `Behaviour.cs` : nouvelle classe `AgentCountPredicate` (`grainId` défaut -1,
+- `Behaviour.cs` : nouvelle classe `AgentCountPredicate` (`agentId` défaut -1,
   `op`, `count`) + propriété nullable `Behaviour.AgentCountPredicates`.
 - `JsonUtils.cs` (`SaveNbd`) : nettoyage — `boundaryConditions` supprimé si
   toutes les parois sont `true`, `toric` supprimé si `true`,
@@ -142,7 +142,7 @@ count sur les voisins) :
 Contrat d'écriture (identique à CentyllionExtend) : `boundaryConditions`
 omis si torique partout, sinon les 4 parois explicites ; `toric` écrit
 seulement si `false` ; `agentCountPredicates` omis si vide, chaque prédicat
-écrit toujours `grainId`/`op`/`count`. Les fichiers legacy à
+écrit toujours `agentId`/`op`/`count`. Les fichiers legacy à
 `boundaryConditions` partiel restent lisibles (parois absentes = `true`).
 
 Vérification : build de la solution NISMA (0 erreur, 0 avertissement) + test
@@ -152,7 +152,7 @@ legacy). Documentation : README §4.1ter et PROJECT_DOCUMENTATION §2.4.
 ### 2.10 Alignement sur le modèle NF — mesures, géométries, exports, blocs (2026-12-18)
 
 Le format `.nbd2` de NetBioDyn Forever a gagné quatre familles d'objets et quelques champs
-de grain/comportement/champ. `NISMA_Core` les connaît désormais dans `ModelElements.cs` et les
+d'agent/comportement/champ. `NISMA_Core` les connaît désormais dans `ModelElements.cs` et les
 nettoie dans `JsonUtils.SaveNbd` sans perte au round-trip :
 
 - `model.executionBlocks` — blocs d'exécution (`name`, `description`, `enabled`, `probability`,
@@ -160,23 +160,23 @@ nettoie dans `JsonUtils.SaveNbd` sans perte au round-trip :
 - `model.measures` — capteurs (`Measure` : `id`, `name`, `shapes`, `properties`, `cadence`,
   `enabled`, `description`) ; formes `point`, `line`, `rect`, `circle`, `stencil` (discriminant
   `type`, `mode` `add`/`sub`, `fill` booléen) ; propriétés de mesure `name`, `operation`
-  (`count`, `sum`, `mean`, `min`, `max`, `density`, `area`), `grain`, `property` ;
+  (`count`, `sum`, `mean`, `min`, `max`, `density`, `area`), `agent`, `property` ;
 - `model.geometries` — géométries (`Geometry` : `id`, `name`, `shapes`, `targets`, ancienne
-  forme `boundaries`) ; cibles `agent` (`grain`, `open`, `predicate`) ou `field` (`field`,
+  forme `boundaries`) ; cibles `agent` (`agent`, `open`, `predicate`) ou `field` (`field`,
   `mode` `n`/`t`/`d`, `value`, `predicate`) ;
 - `model.exports` — exports CSV (`Export` : `id`, `name`, `fileName`, `separator`,
   `decimalSeparator`, `predicate`, `columns`) ; colonnes `ExportColumn` (`name`, `type`,
-  `source`, `formula`, `measure`, `measureProperty`, `grain`, `property`, `aggregate`, `field`).
+  `source`, `formula`, `measure`, `measureProperty`, `agent`, `property`, `aggregate`, `field`).
 
-Champs de modèle alignés en même temps : `Grain.InitialAge`, type des propriétés de grain
-(`GrainProperty.Type`, défaut `double`), `Grain.Size`/`MovementProbability` en `double`,
+Champs de modèle alignés en même temps : `Agent.InitialAge`, type des propriétés d'agent
+(`GrainProperty.Type`, défaut `double`), `Agent.Size`/`MovementProbability` en `double`,
 `Behaviour.BoundaryConditions`, `Behaviour.GrainProxy`, `Behaviour.Transfers` (et sur chaque
 `Reaction`), `Field.Walls` (`FieldWalls` Neumann/torique/Dirichlet + valeurs), `Simulation.Seed`,
 `SimulationSettings.SaturationMin`.
 
 Côté langage, le compilateur émet les noms d'actions harmonisés de NF : un modificateur
 `add N Agent in square (x1,y1)-(x2,y2)` produit désormais
-`AddAgent(rect, 0, grain, N, x1, y1, x2, y2)` (l'identifiant du monde est `0`), et non plus
+`AddAgent(rect, 0, agent, N, x1, y1, x2, y2)` (l'identifiant du monde est `0`), et non plus
 `AddRect(...)`, supprimé côté NF. `SetField(...)`, `Pause()` et `Capture()` restent valides ;
 les méta-actions de comportement utilisent la forme `AddProduct(...)` / `Remove(...)` / `Move(...)`.
 
@@ -210,7 +210,7 @@ tiret.
 
 ## 3. Modèle objet
 
-### 3.1 `Grain` — entité active
+### 3.1 `Agent` — entité active
 
 | Propriété | Type | Obligatoire | Plage |
 |---|---|---|---|
@@ -250,10 +250,10 @@ tiret.
 | `sourceReactive` | `int` | non | >= -1 |
 | `fieldInfluences` | `Dictionary<int,float>` | non | champ→valeur |
 | `reaction` | `List<Reaction>` | non | liste de réactions ; chaque réaction peut porter `transfers` (`property`, `operation`, `sourceReactive`, `targetProduct`) |
-| `agentCountPredicates` | `List<AgentCountPredicate>` | non | omis si vide ; chaque prédicat `{grainId, op, count}` est toujours écrit en entier (cf. §4.1ter) |
+| `agentCountPredicates` | `List<AgentCountPredicate>` | non | omis si vide ; chaque prédicat `{agentId, op, count}` est toujours écrit en entier (cf. §4.1ter) |
 | `transfers` | `List<PropertyTransfer>?` | non | lignes « Propriétés » du produit principal ; remplace `sourceReactive` |
 | `boundaryConditions` | `BoundaryConditions?` | non | parois du voisinage visible ; omis si torique partout |
-| `grainProxy` | `GrainProxyBehaviour?` | non | lien d'un comportement engendré vers le proxy d'agent (`grainId`, `kind` `movement`/`half_life`) ; omis si absent |
+| `grainProxy` | `GrainProxyBehaviour?` | non | lien d'un comportement engendré vers le proxy d'agent (`agentId`, `kind` `movement`/`half_life`) ; omis si absent |
 
 ### 3.3 `Field` — structure d'espace
 
@@ -310,7 +310,7 @@ Utilise `System.Text.Json` avec `[JsonPropertyName]` pour le mapping.
 ### 4.1bis Champ `updatePlan`
 
 Le modèle porte un plan de mise à jour optionnel, stocké dans `model` après `description`
-et avant `grains` :
+et avant `agents` :
 
 | Valeur | Signification | Sérialisation |
 |---|---|---|
@@ -329,11 +329,11 @@ membres :
 
 | JSON | Classe C# | Règle d'écriture | Règle de lecture |
 |---|---|---|---|
-| `grains[].boundaryConditions` | `Grain.BoundaryConditions` (nullable) + classe `BoundaryConditions` (`Left/Right/Top/Bottom`, défaut `true`, `IsToric`) | omis si toutes les parois sont ouvertes ; sinon **les 4 parois sont toujours écrites** | parois absentes = `true` (les fichiers legacy partiels ex. `{"left":false}` restent lisibles) ; `Grain.EffectiveBoundaryConditions` renvoie le défaut torique si nul |
+| `agents[].boundaryConditions` | `Agent.BoundaryConditions` (nullable) + classe `BoundaryConditions` (`Left/Right/Top/Bottom`, défaut `true`, `IsToric`) | omis si toutes les parois sont ouvertes ; sinon **les 4 parois sont toujours écrites** | parois absentes = `true` (les fichiers legacy partiels ex. `{"left":false}` restent lisibles) ; `Agent.EffectiveBoundaryConditions` renvoie le défaut torique si nul |
 | `fields[].toric` | `Field.Toric` (nullable) + `Field.IsToric` | omis si `true` ; écrit `false` seulement si imperméable | absent = torique |
-| `behaviours[].agentCountPredicates` | `Behaviour.AgentCountPredicates` (nullable) + classe `AgentCountPredicate` (`GrainId` défaut -1, `Op` défaut `"GreaterThanOrEquals"`, `Count`) | omis si liste vide ; chaque prédicat présent **écrit toujours** `grainId`, `op` et `count` | liste absente = null |
+| `behaviours[].agentCountPredicates` | `Behaviour.AgentCountPredicates` (nullable) + classe `AgentCountPredicate` (`GrainId` défaut -1, `Op` défaut `"GreaterThanOrEquals"`, `Count`) | omis si liste vide ; chaque prédicat présent **écrit toujours** `agentId`, `op` et `count` | liste absente = null |
 
-`grainId < 0` sur un prédicat de count = « tout agent voisin occupé »
+`agentId < 0` sur un prédicat de count = « tout agent voisin occupé »
 (8 directions, bornes 0-8).
 
 `JsonUtils.SaveNbd` applique le nettoyage correspondant : suppression de
@@ -428,8 +428,8 @@ La solution complète se construit par `dotnet build NISMA.sln`.
 ### 6.3 Résultats des tests (historique, ancien programme de test supprimé)
 
 ```text
-=== Test 1 : Grain complet ===
-Grain créé : { "id": 0, "name": "Agent", "color": "DarkGoldenRod", ... }
+=== Test 1 : Agent complet ===
+Agent créé : { "id": 0, "name": "Agent", "color": "DarkGoldenRod", ... }
 
 === Test 2 : Comportement complet ===
 Comportement créé : { "name": "Cristallisation", "agePredicate": { "op": "GreaterThanOrEquals", "constant": 50 }, ... }
@@ -438,11 +438,11 @@ Comportement créé : { "name": "Cristallisation", "agePredicate": { "op": "Grea
 Champ créé : { "id": 0, "name": "Champ", "speed": 0.8, "halfLife": 10, "formula": "(1+sin(step/25))/2" }
 
 === Test 4 : Sérialisation JSON ===
-Grain en JSON : { "id": 0, "name": "Agent", ... }
+Agent en JSON : { "id": 0, "name": "Agent", ... }
 
 === Test 5 : Chargement d'un modèle ===
-Chargement réussi : 2 grains, 1 comportements, 1 champs
-  Grain : Agent (id=0), Grain : Agent 1 (id=1)
+Chargement réussi : 2 agents, 1 comportements, 1 champs
+  Agent : Agent (id=0), Agent : Agent 1 (id=1)
   Comportement : Cristallisation (mainReactiveId=0)
   Champ : Champ (id=0, speed=0.8)
 
@@ -464,13 +464,13 @@ automatiquement toutes les combinaisons de comportements concrets.
 - Comportement générique : `Lymphocyte-Cible` s'applique à la catégorie `["lymphocyte", "CelluleCible"]`
 
 **Résultat** :
-- **5 grains concrets générés** : LA (id=0), LB (id=1), A (id=2), B (id=3), C (id=4)
+- **5 agents concrets générés** : LA (id=0), LB (id=1), A (id=2), B (id=3), C (id=4)
 - **6 comportements générés** :
   - LA-A, LA-B, LA-C
   - LB-A, LB-B, LB-C
 
-Chaque comportement généré est une réaction entre le grain actif (LA/LB) et le
-grain cible (A/B/C), avec les IDs de réactions et de produits automatiquement assignés.
+Chaque comportement généré est une réaction entre l'agent actif (LA/LB) et le
+agent cible (A/B/C), avec les IDs de réactions et de produits automatiquement assignés.
 
 ---
 
@@ -499,7 +499,7 @@ descripteurs de simulation. Il est encore en brouillon et doit être complété.
 
 ### 7.2 Types
 
-- `Grains` : `id`, `name`, `color`, `icon`, `invisible`, `size`, `description`,
+- `Agents` : `id`, `name`, `color`, `icon`, `invisible`, `size`, `description`,
   `halfLife`, `movementProbability`, `allowedDirections`, `fieldProductions`,
   `fieldInfluence`, `fieldPermeable`.
 - `Behaviours` : `name`, `probability`, `agePredicate`, `mainReactiveId`,
@@ -535,7 +535,7 @@ descripteurs de simulation. Il est encore en brouillon et doit être complété.
 
 | Tâche | Statut |
 |---|---|
-| Modèle objet Grain/Behaviour/Field | ✅ Terminé |
+| Modèle objet Agent/Behaviour/Field | ✅ Terminé |
 | Sérialisation JSON (JsonUtils<T>) | ✅ Terminée et testée |
 | Sérialisation XML | ⚠️ Partielle (XSD en brouillon) |
 | Méta-modèle avec héritage + comportements génériques | ✅ Terminé (Test 7) |

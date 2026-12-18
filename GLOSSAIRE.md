@@ -40,7 +40,7 @@ Les comportements : naissances, morts, transformations, productions.
 Exemple : `Cell dies when finds Cell > 3`.
 
 ### `# process`
-Machine à états d'un type. Chaque `##` nomme un état, et chaque état devient un grain
+Machine à états d'un type. Chaque `##` nomme un état, et chaque état devient un agent
 distinct dans le fichier produit (`Cell.Infected`).
 Exemple : `# process Cell` puis `## Infected`.
 
@@ -81,8 +81,8 @@ Trois sortes : un tag, une propriété, un comportement (désigné par son bloc)
 descend normalement ; l'héritage complet reste la règle quand aucune clause `without` n'est
 écrite.
 
-**propriété** — caractéristique numérique d'un grain, déclarée par `property masse 20`, attachée
-par `with masse 20` et écrite dans le grain du fichier produit. Elle s'hérite comme un tag.
+**propriété** — caractéristique numérique d'un agent, déclarée par `property masse 20`, attachée
+par `with masse 20` et écrite dans l'agent du fichier produit. Elle s'hérite comme un tag.
 
 **Any** — « n'importe quel agent » dans une formule, sentinelle `-3`. Comme réactif d'une ligne
 de réaction, il désigne une case voisine occupée quel que soit son agent ; comme réactif
@@ -111,7 +111,7 @@ descendants concrets.
 Action d'un modificateur : dépose des agents dans un rectangle.
 Syntaxe : `add N AGENT in square (x1,y1)-(x2,y2)`.
 Exemple : `- every 5 steps: add 3 Food in square (5,5)-(15,15)`.
-Dans le `.nbd2`, elle est compilée en `AddAgent(rect, 0, grain, N, x1, y1, x2, y2)`.
+Dans le `.nbd2`, elle est compilée en `AddAgent(rect, 0, agent, N, x1, y1, x2, y2)`.
 
 ### `after`
 Sortie d'état après une durée : `dies after 6 steps`. Se combine avec `stays` pour exprimer
@@ -291,7 +291,7 @@ cases libres. Le tirage suit `seed`, donc il est reproductible.
 Forme longue de la transformation : `A reacts into B`.
 
 ### `remembers`
-Mémoire par agent. **Refusé** : une cellule de `.nbd2` ne connaît que son grain et son âge.
+Mémoire par agent. **Refusé** : une cellule de `.nbd2` ne connaît que son agent et son âge.
 
 ### `seed`
 Graine du hasard : `seed 42`. Deux compilations de la même graine produisent le même

@@ -132,7 +132,7 @@ public static class Program
                     notes = result.Notes,
                     summary = new
                     {
-                        grains = model.Model.Grains.Count,
+                        agents = model.Model.Grains.Count,
                         fields = model.Model.Fields.Count,
                         behaviours = model.Model.Behaviours.Count,
                         modifiers = model.Model.Modifiers.Count,

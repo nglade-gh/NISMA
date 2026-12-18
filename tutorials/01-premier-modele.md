@@ -58,7 +58,7 @@ ou trop entourée.
 ## À toi
 
 1. Colle le script dans l'éditeur, compile avec `Ctrl+Entrée`.
-2. Regarde l'onglet **Résumé** : un grain, deux comportements, 2500 cellules.
+2. Regarde l'onglet **Résumé** : un agent, deux comportements, 2500 cellules.
 3. Change `grid 50 50` en `grid 120 80`, recompile, et regarde le nombre de cellules dans le
    résumé.
 4. Remplace `178` par `900` : la densité de départ change tout le comportement.
