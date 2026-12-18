@@ -29,8 +29,14 @@ compilation côté navigateur.
   résumé chiffré, `.nbd2` complet, problèmes.
 - **Erreurs situées** : la ligne fautive est surlignée dans la marge et dans le texte, le
   message est cliquable et place le curseur sur la ligne.
-- **Téléchargement** du `.nbd2` par `Ctrl+S` (Blob + lien `download`, donc sans
-  restriction à Chrome ni Edge).
+- **Enregistrer sous** du `.nbd2` par `Ctrl+S` ou le bouton : le sélecteur natif
+  (`showSaveFilePicker`, File System Access API) laisse choisir le nom proposé
+  (`model "…"`, sinon `modele.nbd2`) et l'emplacement. Le handle du fichier enregistré est
+  gardé dans IndexedDB et repassé en `startIn` au sélecteur suivant, qui rouvre donc dans
+  le dernier dossier utilisé ; l'option `id: 'nisma-nbd2'` sert la même mémoire quand le
+  handle n'est pas disponible. Sans l'API (Firefox, contexte non sécurisé) ou si elle
+  échoue, repli sur le téléchargement Blob + lien `download`, donc sans restriction à
+  Chrome ni Edge ; un clic annulé laisse la simulation inchangée.
 - **Exemples** lus dans `NISMA/scripts/*.ni` — une seule source de vérité, le serveur ne
   recopie rien.
 - **Persistance** du script courant dans `localStorage` ; un rechargement ne perd rien.

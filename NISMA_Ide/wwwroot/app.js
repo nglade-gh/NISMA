@@ -255,17 +255,115 @@
     return match[1].replace(/[^\w\-À-ÿ ]+/g, '').trim().replace(/\s+/g, '_') + '.nbd2';
   }
 
-  function download() {
-    if (!lastNbd2) return;
-    var blob = new Blob([lastNbd2], { type: 'application/json' });
+  /* ------------------------------------------------------------------ enregistrement
+     « Enregistrer sous » : le sélecteur natif (File System Access API) permet de
+     choisir le nom et l'emplacement ; le handle du dernier fichier enregistré est
+     gardé en IndexedDB et repasse en startIn au sélecteur suivant, qui rouvre donc
+     dans le dernier dossier utilisé. Sans l'API (ou si elle échoue), repli sur le
+     téléchargement par Blob, disponible dans tous les navigateurs. */
+
+  var SAVE_DB = 'nisma-ide-files';
+  var SAVE_STORE = 'handles';
+  var SAVE_KEY = 'save';
+  var saveHandle = null;
+
+  function withSaveDb(open, failure) {
+    try {
+      var request = indexedDB.open(SAVE_DB, 1);
+      request.onupgradeneeded = function () {
+        var db = request.result;
+        if (!db.objectStoreNames.contains(SAVE_STORE)) db.createObjectStore(SAVE_STORE);
+      };
+      request.onsuccess = function () {
+        var db = request.result;
+        try { open(db); } catch (error) { db.close(); failure(); }
+      };
+      request.onerror = function () { failure(); };
+    } catch (error) { failure(); }
+  }
+
+  function restoreSaveHandle() {
+    withSaveDb(function (db) {
+      var get = db.transaction(SAVE_STORE).objectStore(SAVE_STORE).get(SAVE_KEY);
+      get.onsuccess = function () {
+        db.close();
+        saveHandle = get.result || null;
+      };
+      get.onerror = function () { db.close(); };
+    }, function () { saveHandle = null; });
+  }
+
+  function rememberSaveHandle(handle) {
+    saveHandle = handle;
+    withSaveDb(function (db) {
+      try {
+        db.transaction(SAVE_STORE, 'readwrite').objectStore(SAVE_STORE).put(handle, SAVE_KEY);
+      } catch (error) { /* handle non clonable : on continue sans mémoire */ }
+      db.close();
+    }, function () {});
+  }
+
+  function writeThroughHandle(handle, content) {
+    return handle.createWritable().then(function (writable) {
+      return writable.write(content).then(function () { return writable.close(); });
+    });
+  }
+
+  function pickSaveHandle(suggestedName) {
+    var options = {
+      suggestedName: suggestedName,
+      id: 'nisma-nbd2',
+      types: [{ description: 'Modèle NetBioDyn', accept: { 'application/json': ['.nbd2'] } }]
+    };
+    if (!saveHandle) return window.showSaveFilePicker(options);
+    var withStart = Object.assign({}, options, { startIn: saveHandle });
+    var attempt;
+    try { attempt = window.showSaveFilePicker(withStart); } catch (error) { attempt = null; }
+    if (!attempt) return window.showSaveFilePicker(options);
+    return attempt.catch(function (error) {
+      // handle périmé ou startIn refusé par ce navigateur : on rouvre sans
+      if (error && (error.name === 'TypeError' || error.name === 'SecurityError')) {
+        return window.showSaveFilePicker(options);
+      }
+      throw error;
+    });
+  }
+
+  function downloadFile(name, content) {
+    var blob = new Blob([content], { type: 'application/json' });
     var url = URL.createObjectURL(blob);
     var link = document.createElement('a');
     link.href = url;
-    link.download = lastName;
+    link.download = name;
     document.body.appendChild(link);
     link.click();
     document.body.removeChild(link);
     setTimeout(function () { URL.revokeObjectURL(url); }, 1000);
+  }
+
+  function saveAs() {
+    if (!lastNbd2) return;
+    var suggested = lastName || guessFileName();
+    var content = lastNbd2;
+    if (typeof window.showSaveFilePicker !== 'function') {
+      downloadFile(suggested, content);
+      setStatus('enregistré par téléchargement : ' + suggested, 'ok');
+      return;
+    }
+    pickSaveHandle(suggested).then(function (handle) {
+      return writeThroughHandle(handle, content).then(function () {
+        lastName = handle.name || suggested;
+        rememberSaveHandle(handle);
+        setStatus('enregistré : ' + lastName, 'ok');
+      });
+    }).catch(function (error) {
+      if (error && error.name === 'AbortError') {
+        setStatus('enregistrement annulé');
+        return;
+      }
+      downloadFile(suggested, content);
+      setStatus('enregistré par téléchargement : ' + suggested, 'ok');
+    });
   }
 
   // ---------------------------------------------------------------- exemples
@@ -321,7 +419,7 @@
     }
     if ((event.ctrlKey || event.metaKey) && (event.key === 's' || event.key === 'S')) {
       event.preventDefault();
-      download();
+      saveAs();
     }
   });
 
@@ -335,7 +433,7 @@
   }
 
   compileBtn.addEventListener('click', compile);
-  downloadBtn.addEventListener('click', download);
+  downloadBtn.addEventListener('click', saveAs);
 
   var tabButtons = document.querySelectorAll('.tabs button');
   for (var i = 0; i < tabButtons.length; i++) {
@@ -648,6 +746,7 @@
   if (aboutButton) aboutButton.addEventListener('click', openAbout);
 
   restore();
+  restoreSaveHandle();
   render();
   loadExamples();
   setStatus('prêt');
