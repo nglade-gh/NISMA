@@ -114,6 +114,11 @@ Déclare un type qui n'apparaît jamais sur la grille et sert seulement à group
 `abstract Immune is Cell`. Une règle écrite sur un type abstrait est distribuée à tous ses
 descendants concrets.
 
+### `activate`
+Action d'un modificateur qui rallume tous les comportements d'un bloc `##` : `activate infection`.
+Exemple : `- at step 100: activate croissance`. Dans le `.nbd2`, elle devient un `Set(B, id, ON)` par
+comportement du bloc. Symétrique : `deactivate`.
+
 ### `add`
 Action d'un modificateur : dépose des agents dans un rectangle.
 Syntaxe : `add N AGENT in square (x1,y1)-(x2,y2)`.
@@ -144,6 +149,12 @@ Exemple : `Cell dies when finds any`.
 ### `at step`
 Dans un modificateur : événement à un pas précis. `at step 30` devient `step == 30`.
 
+### `at (dx, dy)`
+Lecture ou écriture d'une propriété sur une case voisine, dans une condition ou une action :
+`valeur at (0, 1) is true`, `set valeur at (-1, 1) true`. Offsets bornés à −1..1. NetBioDyn
+enroule le décalage sur la grille : sur un modèle non torique (`walls`), borner `x`/`y` dans la
+condition avant de lire un voisin. Utilisable aussi dans une formule : `get("valeur", 0, 1)`.
+
 ### `becomes`
 Dans un processus : passage d'un état à un autre. `becomes Active` depuis l'état courant.
 Une périodicité peut s'y ajouter : `becomes Active every 3 steps`.
@@ -162,6 +173,11 @@ Dans un export : `column NOM SOURCE …` ajoute une colonne. Sources : `step`,
 
 ### `decimal`
 Marque décimale d'un export : `decimal dot` (défaut) ou `decimal comma`.
+
+### `deactivate`
+Action d'un modificateur qui éteint tous les comportements d'un bloc `##` : `deactivate machine`.
+Exemple : `- when get(P, fini) is true everywhere: deactivate machine`. Dans le `.nbd2`, elle devient
+un `Set(B, id, OFF)` par comportement du bloc. Symétrique : `activate`.
 
 ### `desc`
 Description courte d'un agent, en attribut : `agent Cell [Lime] desc "cellule cible"`.
@@ -235,7 +251,9 @@ Deux emplois, séparés par la section où ils vivent.
 Héritage, dans `# declare` : `agent ActImmune is Immune` déclare `ActImmune` comme sous-type
 de `Immune` ; `abstract Immune is Cell` fait de même pour un type abstrait. C'est le seul
 opérateur d'héritage : le symbole `<` est refusé.
-Égalité, dans une condition : `finds Cell is 3` vaut `finds Cell == 3`.
+Égalité, dans une condition : `finds Cell is 3` vaut `finds Cell == 3` ; sur une propriété :
+`valeur at (0, 1) is true`, `etat is "a"`. La négation s'écrit `is not` (`etat is not "a"` vaut
+`etat != "a"`). Synonymes : `==` et `!=`.
 
 ### `lets`
 Perméabilité d'un agent à un champ : `Agent lets CHAMP VALEUR`.
@@ -254,6 +272,11 @@ Probabilité de mouvement d'un agent, attribut de `# declare` : `agent Virus mob
 ### `model`
 Ouvre la déclaration du modèle et lui donne son nom :
 `- model "Jeu de la vie" description "Automate cellulaire de Conway"`.
+
+### `move`
+Déplace l'agent du comportement d'une case : `move right`, `move left`, `move up`, `move down`
+(`Move(id, dx, dy)`). Refusé dans une règle `neighbour` (pas d'agent principal à déplacer) et dans
+un modificateur.
 
 ### `moves`
 Effet de déplacement dans un état de processus : `moves 0.1`. Permanent tant que l'agent est
@@ -300,6 +323,13 @@ Section de processus : `# process Cell`. Un seul processus par type.
 ### `produces`
 Production d'un champ par un agent : `Cell produces IL2 1.0`. Permanent : aucun rythme.
 
+### `rand`
+Tirage aléatoire dans une action de propriété : `set valeur rand("bool", "bernoulli", 0.4)`. Lois :
+`rand("int", "uniform", a, b)`, `rand("double", "gauss", m, s)`, `rand("double", "exponential", taux)`,
+`rand("int", "poisson", m)`, `rand("bool", "bernoulli", p)` (ou `"binomial"`),
+`rand("int", "binomial", n, p)`, `rand("string", n, "ACGT")`. Le flux est propre à chaque case :
+reproductible à graine égale. Le type produit doit correspondre à la propriété.
+
 ### `random`
 Placement au hasard dans `# start` : `800 Cell random` pose huit cents cellules sur des
 cases libres. Le tirage suit `seed`, donc il est reproductible.
@@ -319,9 +349,12 @@ Séparateur de colonnes d'un export : `separator tab` (défaut), `comma`, `semic
 ou `slash`.
 
 ### `set`
-Action sur un champ de la cellule courante : `set CHAMP VALEUR` (`; set IL2 0`), ou
-écriture d'une variable globale : `set(P, NOM, VALEUR)` (`set(P, seuil, get(P, seuil) + 0.5)`).
-La variable doit être déclarée dans `# variables`.
+Action sur un champ de la cellule courante : `set CHAMP VALEUR` (`; set IL2 0`), sur une propriété de
+l'agent ou d'un voisin : `set etat "c"`, `set valeur at (0, 1) false`, `set masse masse / 2`
+(expression numérique sur la même propriété), ou écriture d'une variable globale :
+`set(P, NOM, VALEUR)` (`set(P, seuil, get(P, seuil) + 0.5)`), variable déclarée dans `# variables`.
+Une propriété texte s'écrit entre guillemets, un booléen `true`/`false` ; la valeur d'un `set`
+de propriété peut aussi être un tirage `rand(...)` du bon type.
 
 ### `shape`
 Forme d'une mesure ou d'une géométrie : `shape point X Y`, `line X Y W H`,
@@ -362,6 +395,11 @@ Elle est lue par `get(P, NOM)` et modifiée par `set(P, NOM, VALEUR)`.
 Types de propriété ou de variable globale pour un vecteur à deux ou trois nombres. Valeur :
 `[a, b]` ou `(a, b)` (et `[a, b, c]` / `(a, b, c)`).
 
+### `x`
+Coordonnée horizontale de la case de l'agent, en condition de comportement : `x == 0`, `x > 0`,
+`x < 23`. Avec `y` et `z`, elle borne un déplacement ou protège une lecture par offset sur une
+grille non torique. Refusé dans la condition d'un modificateur.
+
 ### `walls`
 Bords imperméables pour un agent, au lieu du tore par défaut : `agent Debris [Grey] walls`.
 
@@ -378,3 +416,8 @@ Introduit les tags d'un sous-type : `agent ActImmune is Immune with Active`.
 
 ### `without`
 Retire un caractère hérité du parent : `agent Sleek is Base without Mobile, energie`.
+
+### `y`
+Coordonnée verticale de la case de l'agent, en condition de comportement : `y == 1`, `y > 0`.
+Voir `x`. `z` existe pour la troisième dimension.
+

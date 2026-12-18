@@ -368,7 +368,18 @@ public sealed class Parser
     {
         var noSpaceBefore = token.Is(",") || token.Is(")") || token.Is("]");
         if (sb.Length > 0 && !noSpaceBefore) sb.Append(' ');
-        sb.Append(token.Text);
+        if (token.Kind == TokKind.String)
+        {
+            // le texte d'une chaîne se recopie entre guillemets : sans cela « set etat "c" »
+            // perdrait ses guillemets et le compilateur lirait « c » comme un nom
+            sb.Append('"');
+            sb.Append(token.Text.Replace("\\", "\\\\").Replace("\"", "\\\""));
+            sb.Append('"');
+        }
+        else
+        {
+            sb.Append(token.Text);
+        }
     }
 
     // -----------------------------------------------------------------------
@@ -1235,6 +1246,10 @@ public sealed class Parser
     // Conditions
     // -----------------------------------------------------------------------
 
+    /// <summary>Attributs de présentation acceptés après « with » : ils terminent la clause.</summary>
+    private static readonly HashSet<string> AgentAttributeNames = new(StringComparer.Ordinal)
+        { "mob", "life", "icon", "size", "desc", "walls" };
+
     /// <summary>
     /// Lit la liste de `with` : un mot seul est un tag, un mot suivi d'un nombre est une
     /// propriété (`with Active, masse 20`). Les virgules sont facultatives.
@@ -1251,6 +1266,11 @@ public sealed class Parser
                 cursor++;
                 continue;
             }
+
+            // « agent X [Lime] with masse 10 mob 0.8 » : mob, life, icon, size, desc, walls
+            // sont des attributs de l'agent, pas des propriétés
+            if (token.Kind == TokKind.Word && AgentAttributeNames.Contains(token.Text))
+                break;
 
             if (token.Kind != TokKind.Word)
                 throw new ScriptException(line, $"caractéristique inattendue « {token.Text} »");
@@ -1438,11 +1458,61 @@ public sealed class Parser
                 near = true;
             }
 
+            // valeur at (dx, dy) : propriété lue à un décalage de la case courante
+            int? dx = null;
+            int? dy = null;
+            if (!AtEnd && Peek.Is("at"))
+            {
+                if (near) throw new ScriptException(_line, "« in near » et « at (dx, dy) » ne vont pas ensemble");
+                _pos++;
+                if (AtEnd || !Peek.Is("(")) throw new ScriptException(_line, "attendu « ( » après « at »");
+                _pos++;
+                dx = ReadOffset("at (dx, dy)");
+                if (AtEnd || !Peek.Is(",")) throw new ScriptException(_line, "attendu « , » dans « at (dx, dy) »");
+                _pos++;
+                dy = ReadOffset("at (dx, dy)");
+                if (AtEnd || !Peek.Is(")")) throw new ScriptException(_line, "attendu « ) » dans « at (dx, dy) »");
+                _pos++;
+            }
+
             var comparison = ReadOp();
+            if (AtEnd) throw new ScriptException(_line, "valeur attendue après la comparaison");
+
+            // texte ou booléen : comparaison de propriété, le littéral est déjà en forme
+            if (Peek.Kind == TokKind.String)
+            {
+                var literal = "\"" + Peek.Text.Replace("\\", "\\\\").Replace("\"", "\\\"") + "\"";
+                _pos++;
+                return new PropertyCond(name, comparison, literal, dx, dy);
+            }
+
+            if (Peek.Kind == TokKind.Word && (Peek.Is("true") || Peek.Is("false")))
+            {
+                var literal = Peek.Text.ToLowerInvariant();
+                _pos++;
+                return new PropertyCond(name, comparison, literal, dx, dy);
+            }
+
             var constant = ExpectNumber(_tokens, _pos, _line);
             _pos++;
+            if (dx is not null)
+                return new PropertyCond(name, comparison, NumberText(constant), dx, dy);
             return new MeasureCond(name, comparison, constant, near);
         }
+
+        /// <summary>Un décalage -1, 0 ou 1 dans « at (dx, dy) ».</summary>
+        private int ReadOffset(string where)
+        {
+            var value = ExpectInt(_tokens, _pos, _line);
+            if (value < -1 || value > 1)
+                throw new ScriptException(_line,
+                    $"« {where} » : un décalage vaut -1, 0 ou 1, pas {value}");
+            _pos++;
+            return value;
+        }
+
+        private static string NumberText(double value) =>
+            value.ToString("0.###", System.Globalization.CultureInfo.InvariantCulture);
 
         private Cond ReadGlobal()
         {
@@ -1556,6 +1626,12 @@ public sealed class Parser
             if (Peek.Is("is"))
             {
                 _pos++;
+                if (!AtEnd && Peek.Is("not"))
+                {
+                    _pos++;
+                    return "!=";
+                }
+
                 return "==";
             }
 

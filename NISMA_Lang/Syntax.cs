@@ -96,8 +96,17 @@ public sealed record OnlyCond(IReadOnlyList<string> Types) : Cond;
 /// <summary>Rythme régulier : <c>every 3 steps</c> → <c>step % 3 == 0</c>.</summary>
 public sealed record PeriodCond(int Period) : Cond;
 
-/// <summary>Grandeur comparée : champ, âge ou pas. <paramref name="Near"/> = chez un voisin.</summary>
+/// <summary>Grandeur comparée : champ, âge, pas, coordonnée. <paramref name="Near"/> = chez un voisin.</summary>
 public sealed record MeasureCond(string Name, string Op, double Value, bool Near) : Cond;
+
+/// <summary>
+/// Propriété d'agent comparée : <c>masse &gt;= 30</c>, <c>etat is "a"</c>,
+/// <c>valeur at (0, 1) is true</c>. <paramref name="Dx"/> et <paramref name="Dy"/> sont nuls
+/// pour la propriété de l'agent de la case courante, sinon le décalage lu par
+/// <c>get("nom", dx, dy)</c> (-1 à 1). <paramref name="Value"/> est le littéral déjà rendu
+/// pour la formule : nombre, <c>true</c>/<c>false</c> ou texte entre guillemets.
+/// </summary>
+public sealed record PropertyCond(string Name, string Op, string Value, int? Dx, int? Dy) : Cond;
 
 /// <summary>
 /// Lecture d'une variable globale : <c>get(P, nom)</c> seul (booléen) ou comparé à une

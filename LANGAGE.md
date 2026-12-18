@@ -420,9 +420,13 @@ at step 300: deactivate growth
 | `at step N` | au pas N exactement |
 | `when CONDITION everywhere` | dès que la condition tient sur toute la grille |
 
-Actions : celles des comportements, plus `pause`, `capture`, `stop`, `activate BLOC`,
-`deactivate BLOC`, et `set(P, NOM, VALEUR)` pour modifier une variable globale. Une action
-par ligne ; deux lignes pour deux actions.
+Actions : celles des comportements (`set PROP VALEUR`, `move right|left|up|down`, cf. §8bis),
+plus `pause`, `capture`, `stop`, `activate BLOC`, `deactivate BLOC`, et `set(P, NOM, VALEUR)`
+pour modifier une variable globale. Une action par ligne ; deux lignes pour deux actions.
+Un modificateur n'a pas de case à lui : une condition de modificateur ne lit pas de
+propriété d'agent (erreur explicite), et les actions `move` et `set PROP` y sont refusées ;
+depuis un modificateur on pilote avec `set(P, …)`, `activate`/`deactivate` et les actions
+globales.
 
 ```
 # modifiers
@@ -479,12 +483,24 @@ neighbour Virus -> Debris when finds Virus; set IL2 0
 | `at step 10` | numéro de pas |
 | `get(P, seuil) > 1` | variable globale déclarée dans `# variables` |
 | `get(P, actif)` | variable booléenne globale (condition vraie si elle vaut `true`) |
+| `masse >= 30` | propriété numérique de l'agent sur la case courante |
+| `valeur at (0, 1) is true` | propriété d'un agent voisin, lue à l'offset `(dx, dy)` |
+| `etat is "a"` / `etat is not "a"` | propriété texte (`is` vaut `==`, `is not` vaut `!=`) |
+| `x > 0`, `x < 23`, `y`, `z` | coordonnées de la case de l'agent, en conditions de comportement |
 | `Cell ∈ around` | forme symbolique de `finds Cell` |
 | `not` / `!`, `and` / `&&`, `or` / `||` | combinaison, les deux écritures admises |
 | parenthèses | groupement, imbriquable |
 
 Les comptages portent sur les huit voisins, la case centrale n'est jamais comptée.
 `finds only` s'appuie sur `hasOnly` de NetBioDyn.
+
+Une propriété d'agent se lit dans une condition de comportement, sur la case de l'agent
+(`masse >= 30`) ou sur une case voisine avec `at (dx, dy)` : `valeur at (0, 1) is true`.
+Les offsets sont bornés à −1..1 ; `in near` et `at (dx, dy)` ne se combinent pas. Le
+décalage suit l'indexation de NetBioDyn, qui enroule sur la grille : sur un modèle non
+torique (parois fermées, attribut `walls`), la condition doit borner `x`/`y` avant de
+lire un voisin (`x > 0 and valeur at (-1, 1) is false`). `x`, `y` et `z` ne sont admis
+que dans une condition de comportement, pas dans celle d'un modificateur.
 
 Les connecteurs s'écrivent en mots ou en symboles, et se mêlent sans difficulté :
 
@@ -495,6 +511,39 @@ Cell -> Virus when finds Virus >= 3 or (finds Cell < 2 && IL2 > 0.5)
 La formule produite parenthèse chaque sous-expression —
 `(count(1)>=3) || ((count(0)<2) && (field(0)>0.5))` — pour que la précédence soit celle
 du script et non celle de l'analyseur qui la relira.
+
+## 8bis. Actions sur les propriétés et déplacements
+
+Dans un comportement, une action peut écrire une propriété de l'agent ou d'un voisin, ou
+déplacer l'agent du comportement.
+
+| Forme | Sens |
+|---|---|
+| `set masse 30` | écrit la propriété `masse` de l'agent (nombre, booléen, texte entre guillemets) |
+| `set valeur at (0, 1) true` | écrit la propriété `valeur` d'un voisin, à l'offset `(dx, dy)` |
+| `set etat "c"` | chaîne entre guillemets ; `"` et `\` échappés par `\` |
+| `set masse masse / 2` | expression numérique sur la propriété : `get("masse")/2` |
+| `set valeur rand("bool", "bernoulli", 0.4)` | tirage aléatoire (cf. ci-dessous) |
+| `move right`, `move left`, `move up`, `move down` | déplace l'agent d'une case |
+| `set(P, nom, valeur)` | écrit une variable globale (cf. §6) |
+
+- `set PROP VALEUR` n'accepte qu'un littéral du type de la propriété, une expression
+  numérique sur la même propriété (`+ - * /`, nombres, `get("prop")`), ou un appel `rand`
+  compatible avec le type. Un texte s'écrit entre guillemets ; un booléen `true` ou
+  `false`.
+- `rand` : `rand("int", "uniform", a, b)`, `rand("double", "gauss", m, s)`,
+  `rand("double", "exponential", taux)`, `rand("int", "poisson", m)`,
+  `rand("bool", "bernoulli", p)` (ou `"binomial"`), `rand("int", "binomial", n, p)`,
+  `rand("string", n, "ACGT")`. Le tirage vient du flux de la case : il est reproductible
+  à graine égale (la graine du modèle). Types acceptés pour une propriété : `bool` pour
+  une propriété booléenne, `int` pour uint/int, `double` pour double/positiveDouble,
+  `string` pour texte.
+- `move` déplace l'agent du comportement d'une case dans la direction donnée. Refusé dans
+  une règle `neighbour` (pas d'agent principal à déplacer) et dans un modificateur.
+- Un comportement est exclusif : sa formule décide seule s'il s'applique. Deux règles dont
+  les conditions se recouvrent se partagent la probabilité (`p`), ce qui rend un programme
+  non déterministe : écrire des conditions disjointes (par exemple un état dans une
+  propriété texte) quand on veut un automate déterministe.
 
 ## 9. start — état initial
 

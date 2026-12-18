@@ -246,6 +246,27 @@ Une règle `neighbour` n'a **pas** de réactif principal : elle décrit une lign
 réaction, ce qui se passe chez un voisin. C'est exactement la différence entre « cette
 cellule devient » et « son voisin devient ».
 
+Après `;`, une action peut aussi écrire une propriété ou déplacer l'agent :
+
+```
+# model
+Tete -> Tete when (etat is "a" or etat is "b") and x < 23 and valeur at (0, 1) is true ; set etat "b" ; set valeur at (0, 1) false ; move right
+```
+
+| Action | Effet |
+|---|---|
+| `set masse 30` | écrit la propriété `masse` de l'agent |
+| `set valeur at (0, 1) false` | écrit la propriété d'un voisin, à l'offset `(dx, dy)` |
+| `set masse masse / 2` | expression numérique sur la propriété courante |
+| `set valeur rand("bool", "bernoulli", 0.4)` | tirage aléatoire (lois de NetBioDyn) |
+| `move right` / `left` / `up` / `down` | déplace l'agent d'une case |
+
+Un texte s'écrit entre guillemets. `move` et `set PROP` sont refusés dans une règle
+`neighbour` (pas d'agent principal) et dans un modificateur ; une condition de
+modificateur ne lit pas de propriété d'agent. Sur une grille non torique (attribut
+`walls`), borner `x`/`y` dans la condition avant de lire un offset : NetBioDyn enroule
+les décalages.
+
 ## 5. Décrire les conditions
 
 `finds` compte les voisins ; le reste compare une grandeur.
@@ -262,6 +283,10 @@ cellule devient » et « son voisin devient ».
 | `age > 10` | âge de l'agent |
 | `get(P, seuil) > 1` | variable globale déclarée dans `# variables` |
 | `get(P, actif)` | variable booléenne globale |
+| `masse >= 30` | propriété numérique de l'agent (case courante) |
+| `valeur at (0, 1) is true` | propriété lue à l'offset `(dx, dy)` (−1..1) |
+| `etat is "a"` / `etat is not "a"` | propriété texte : égalité / différence |
+| `x > 0`, `x < 23`, `y`, `z` | coordonnées de l'agent (conditions de comportement seulement) |
 | `at step 10` | numéro de pas |
 | `not` / `!`, `and` / `&&`, `or` / `||` | combinaison, les deux écritures au choix |
 | `( )` | groupement, imbriquable |

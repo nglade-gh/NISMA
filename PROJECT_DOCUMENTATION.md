@@ -312,6 +312,34 @@ scripts ; les scripts, tutoriels et exemples de la documentation sont désormais
 - **Exemple** : `scripts/variables.ni` ; documentation : `LANGAGE.md` §5ter, `GUIDE.md`
   §3ter, `GLOSSAIRE.md`, tutoriel `06-variables-et-matrices.md`.
 
+### 2.9 Propriétés en condition, actions de propriété, déplacement, aléatoire (2026-12-18)
+
+- **Conditions** : `PROP op VALEUR` (nombre, booléen, texte entre guillemets) lit une
+  propriété de l'agent sur sa case ; `PROP at (dx, dy) op VALEUR` lit celle d'une case
+  voisine (offset borné à −1..1) ; `is` / `is not` valent `==` / `!=` ; `x`, `y`, `z`
+  sont comparables dans une condition de comportement. Prix à payer : NetBioDyn enroule
+  les offsets ; sur un modèle non torique (`walls`), la condition borne `x`/`y` avant la
+  lecture. Une propriété lue dans la condition d'un modificateur est refusée avec un
+  message explicite.
+- **Actions** : `set PROP VALEUR` et `set PROP at (dx, dy) VALEUR` écrivent une propriété
+  de l'agent ou d'un voisin ; `VALEUR` est un littéral du type, une expression numérique
+  sur la même propriété (`set masse masse / 2` → `get("masse")/2`) ou un tirage `rand`
+  compatible (`rand("bool", "bernoulli", 0.4)`). Les chaînes sont ré-émises entre
+  guillemets par le lecteur de jetons.
+- **Déplacement** : `move right|left|up|down` émet `Move(id, 0, 0, dx, dy)` pour l'agent
+  du comportement ; refusé dans une règle `neighbour` et dans un modificateur.
+- **Formules** : `get("prop", dx, dy)` ; `x`/`y`/`z` et `step` dans les formules de
+  comportement. La grille non carrée est écrite explicitement dans `simulation.width` /
+  `simulation.height` (sans quoi Centyllion la ramène à 100×100).
+- **Démos** : `scripts/turing.ni` (bande non torique d'un seul type `Bande` à propriété
+  booléenne `valeur`, tête `Tete` à quatre états textuels, huit règles `move right`/`left`,
+  initialisation par `rand`, modificateur `deactivate machine` sur la variable `fini`) et
+  `scripts/mass_geom2.ni` (fondé sur la galerie `MASS_geom2`). Contrôles :
+  `NISMA_Lang/tests/verify_turing.py` et `verify_mass_geom2.py`.
+- **Atelier** : le bouton « Télécharger » devient « Enregistrer sous » (sélecteur natif,
+  nom et emplacement choisis, dernier dossier retenu par handle IndexedDB + `startIn`,
+  repli Blob + `download`), voir `NISMA_Ide/README.md`.
+
 ## 3. Les exemples
 
 | Exemple | Fichier généré | Caractéristique |

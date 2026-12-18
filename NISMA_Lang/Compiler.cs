@@ -92,6 +92,9 @@ public sealed class Compiler
     private readonly Dictionary<string, PropertyDefault> _propertyDefaults = new(StringComparer.Ordinal);
     private readonly HashSet<string> _variableNames = new(StringComparer.Ordinal);
 
+    /// <summary>Identifiants des comportements produits pour chaque bloc nommé `## bloc`.</summary>
+    private readonly Dictionary<string, List<int>> _blockBehaviours = new(StringComparer.Ordinal);
+
     private int _gridWidth = 50;
     private int _gridHeight = 50;
     private int _seed;
@@ -405,6 +408,10 @@ public sealed class Compiler
             model.Simulation.Settings.CustomWidth = _gridWidth;
             model.Simulation.Settings.CustomHeight = _gridHeight;
         }
+        // dimensions explicites : Centyllion lit simulation.width/height (défaut size) et
+        // ne déduit pas la taille d'une grille non carrée des seuls customWidth/customHeight
+        model.Simulation.Width = _gridWidth;
+        model.Simulation.Height = _gridHeight;
     }
 
     /// <summary>
@@ -860,9 +867,16 @@ public sealed class Compiler
                 if (rule.Actions.Count > 0)
                     // NetBioDyn ne sépare plus les commandes par une virgule : « ; » entre deux
                     // commandes d'une même ligne (le « , » y reste le séparateur d'arguments)
-                    behaviour.Actions = string.Join("; ", rule.Actions.Select(a => CompileAction(a, rule.Line)));
+                    behaviour.Actions = string.Join("; ", rule.Actions.Select(a =>
+                        CompileAction(a, rule.Line, subject.Id, rule.Neighbour)));
 
                 root.Behaviours.Add(behaviour);
+                if (rule.Group is not null)
+                {
+                    if (!_blockBehaviours.TryGetValue(rule.Group, out var blockIds))
+                        _blockBehaviours[rule.Group] = blockIds = new List<int>();
+                    blockIds.Add(index);
+                }
                 index++;
             }
         }
@@ -965,16 +979,17 @@ public sealed class Compiler
         return false;
     }
 
-    private string ToFormula(Cond condition, int line) => condition switch
+    private string ToFormula(Cond condition, int line, bool cellContext = true) => condition switch
     {
-        AndCond and => string.Join(" && ", and.Items.Select(c => "(" + ToFormula(c, line) + ")")),
-        OrCond or => string.Join(" || ", or.Items.Select(c => "(" + ToFormula(c, line) + ")")),
-        NotCond not => "!(" + ToFormula(not.Inner, line) + ")",
+        AndCond and => string.Join(" && ", and.Items.Select(c => "(" + ToFormula(c, line, cellContext) + ")")),
+        OrCond or => string.Join(" || ", or.Items.Select(c => "(" + ToFormula(c, line, cellContext) + ")")),
+        NotCond not => "!(" + ToFormula(not.Inner, line, cellContext) + ")",
         CountCond count => $"{CountExpression(count, line)}{count.Op}{count.Value}",
         NothingCond => "count(-1)==0",
         OnlyCond only => $"hasOnly({{{string.Join(",", only.Types.Select(t => ConcreteGrain(t, line).Id))}}})",
         PeriodCond period => $"step % {period.Period} == 0",
-        MeasureCond measure => MeasureFormula(measure, line),
+        MeasureCond measure => MeasureFormula(measure, line, cellContext),
+        PropertyCond property => PropertyFormula(property, line, cellContext),
         GlobalCond global => GlobalFormula(global, line),
         _ => throw new ScriptException(line, "condition non compilable"),
     };
@@ -998,7 +1013,7 @@ public sealed class Compiler
         return "(" + string.Join("+", set.Select(t => $"count({t.Id})")) + ")";
     }
 
-    private string MeasureFormula(MeasureCond measure, int line)
+    private string MeasureFormula(MeasureCond measure, int line, bool cellContext = true)
     {
         if (_fieldIds.TryGetValue(measure.Name, out var fieldId))
         {
@@ -1006,12 +1021,40 @@ public sealed class Compiler
             return $"field({fieldId}){measure.Op}{Number(measure.Value)}";
         }
 
+        if (_propertyDefaults.ContainsKey(measure.Name))
+        {
+            if (!cellContext) throw new ScriptException(line,
+                $"propriété d'agent « {measure.Name} » : lue dans la condition d'un comportement, pas dans celle d'un modificateur");
+            return $"get(\"{measure.Name}\"){measure.Op}{Number(measure.Value)}";
+        }
+
         return measure.Name switch
         {
             "age" => $"age{measure.Op}{Number(measure.Value)}",
             "step" => $"step{measure.Op}{Number(measure.Value)}",
-            _ => throw new ScriptException(line, $"« {measure.Name} » n'est ni un champ, ni age, ni step"),
+            "x" or "y" or "z" => cellContext
+                ? $"{measure.Name}{measure.Op}{Number(measure.Value)}"
+                : throw new ScriptException(line,
+                    $"« {measure.Name} » est la position de la case du comportement : pas dans la condition d'un modificateur"),
+            _ => throw new ScriptException(line, $"« {measure.Name} » n'est ni un champ, ni une propriété, ni age, ni step"),
         };
+    }
+
+    /// <summary>
+    /// Propriété d'agent comparée : `get("masse")>=30`, `get("etat")=="a"` ou, avec un
+    /// décalage, `get("valeur", 0, 1)==true`. Réservée aux conditions de comportement :
+    /// la condition d'un modificateur n'a pas de case.
+    /// </summary>
+    private string PropertyFormula(PropertyCond property, int line, bool cellContext)
+    {
+        if (!cellContext) throw new ScriptException(line,
+            $"propriété d'agent « {property.Name} » : lue dans la condition d'un comportement, pas dans celle d'un modificateur");
+        if (!_propertyDefaults.ContainsKey(property.Name))
+            throw new ScriptException(line,
+                $"« {property.Name} » n'est ni un champ, ni une propriété d'agent, ni age, ni step");
+        if (property.Dx is int dx && property.Dy is int dy)
+            return $"get(\"{property.Name}\", {dx}, {dy}){property.Op}{property.Value}";
+        return $"get(\"{property.Name}\"){property.Op}{property.Value}";
     }
 
 
@@ -1229,7 +1272,7 @@ public sealed class Compiler
             {
                 "every" => $"step % {modifier.Period} == 0",
                 "at" => $"step == {modifier.Period}",
-                "when" => ToFormula(modifier.Condition!, modifier.Line),
+                "when" => ToFormula(modifier.Condition!, modifier.Line, cellContext: false),
                 _ => throw new ScriptException(modifier.Line, "déclencheur inconnu"),
             };
 
@@ -1239,7 +1282,7 @@ public sealed class Compiler
         }
     }
 
-    private string CompileAction(string text, int line)
+    private string CompileAction(string text, int line, int? subjectGrainId = null, bool neighbourRule = false)
     {
         var tokens = Lexer.Tokenize(line, text);
         if (tokens.Count == 1)
@@ -1250,6 +1293,41 @@ public sealed class Compiler
                 "capture" => "Capture()",
                 _ => throw new ScriptException(line, $"action inconnue « {tokens[0].Text} »"),
             };
+        }
+
+        // move right|left|up|down : déplace l'agent du comportement d'une case (parois toriques)
+        if (tokens[0].Is("move"))
+        {
+            if (tokens.Count != 2 || tokens[1].Kind != Lexer.TokKind.Word)
+                throw new ScriptException(line, "attendu : move right|left|up|down");
+            if (neighbourRule)
+                throw new ScriptException(line,
+                    "move déplace l'agent du comportement : une règle « neighbour » n'a pas d'agent principal à déplacer");
+            if (subjectGrainId is not int movedId)
+                throw new ScriptException(line, "move n'a de sens que dans l'action d'un comportement");
+            var (dx, dy) = tokens[1].Text switch
+            {
+                "right" => (1, 0),
+                "left" => (-1, 0),
+                "up" => (0, -1),
+                "down" => (0, 1),
+                _ => throw new ScriptException(line,
+                    $"direction inconnue « {tokens[1].Text} » (right, left, up, down)"),
+            };
+            return $"Move({movedId}, 0, 0, {dx}, {dy})";
+        }
+
+        // deactivate BLOC / activate BLOC : bascule tous les comportements du bloc nommé
+        if (tokens[0].Is("deactivate") || tokens[0].Is("activate"))
+        {
+            if (tokens.Count != 2 || tokens[1].Kind != Lexer.TokKind.Word)
+                throw new ScriptException(line, "attendu : deactivate NOM ou activate NOM (un bloc ## de # model)");
+            var blockName = tokens[1].Text;
+            if (!_blockBehaviours.TryGetValue(blockName, out var blockIds) || blockIds.Count == 0)
+                throw new ScriptException(line,
+                    $"bloc « {blockName} » inconnu : aucun comportement de ce nom dans # model");
+            var toggle = tokens[0].Is("activate") ? "ON" : "OFF";
+            return string.Join("; ", blockIds.Select(id => $"Set(B, {id}, {toggle})"));
         }
 
         // set(P, nom, valeur) : variable globale
@@ -1270,11 +1348,45 @@ public sealed class Compiler
             return $"set(P, \"{name}\", {valueText})";
         }
 
+        // set PROPRIETE [at (dx, dy)] VALEUR : propriété d'agent (sa propre case par défaut)
+        if (tokens[0].Is("set") && tokens.Count >= 2 && tokens[1].Kind == Lexer.TokKind.Word &&
+            _propertyDefaults.ContainsKey(tokens[1].Text))
+        {
+            var property = tokens[1].Text;
+            if (_fieldIds.ContainsKey(property))
+                throw new ScriptException(line,
+                    $"« {property} » est à la fois un champ et une propriété d'agent : renommez l'un des deux");
+            var valueStart = 2;
+            var dx = 0;
+            var dy = 0;
+            if (tokens.Count > 2 && tokens[2].Is("at"))
+            {
+                if (tokens.Count < 4 || !tokens[3].Is("("))
+                    throw new ScriptException(line, "attendu « at (dx, dy) » après la propriété : set masse at (0, 1) 5");
+                var index = 4;
+                dx = OffsetToken(tokens, index, line, out index);
+                if (index >= tokens.Count || !tokens[index].Is(","))
+                    throw new ScriptException(line, "attendu « , » dans « at (dx, dy) »");
+                index++;
+                dy = OffsetToken(tokens, index, line, out index);
+                if (index >= tokens.Count || !tokens[index].Is(")"))
+                    throw new ScriptException(line, "attendu « ) » dans « at (dx, dy) »");
+                index++;
+                valueStart = index;
+            }
+
+            if (valueStart >= tokens.Count)
+                throw new ScriptException(line, $"valeur attendue après « set {property} »");
+            var value = PropertySetValue(property, tokens, valueStart, tokens.Count, line);
+            return $"set(\"{property}\", {dx}, {dy}, {value})";
+        }
+
         // set FIELD VALUE  (sur la cellule courante)
         if (tokens[0].Is("set") && tokens.Count == 3)
         {
             if (!_fieldIds.TryGetValue(tokens[1].Text, out var fieldId))
-                throw new ScriptException(line, $"champ « {tokens[1].Text} » inconnu");
+                throw new ScriptException(line,
+                    $"« {tokens[1].Text} » n'est ni un champ, ni une propriété d'agent");
             return $"SetField({fieldId}, 0, 0, {Number(Parse(tokens[2].Text, line))})";
         }
 
@@ -1292,6 +1404,120 @@ public sealed class Compiler
         }
 
         throw new ScriptException(line, $"action non implémentée dans le prototype : « {text} »");
+    }
+
+    /// <summary>Un décalage -1, 0 ou 1 dans « at (dx, dy) » d'une action.</summary>
+    private static int OffsetToken(List<Lexer.Tok> tokens, int index, int line, out int next)
+    {
+        if (index >= tokens.Count || tokens[index].Kind != Lexer.TokKind.Number ||
+            tokens[index].Number != Math.Floor(tokens[index].Number))
+            throw new ScriptException(line, "attendu un décalage entier (-1, 0 ou 1) dans « at (dx, dy) »");
+        var value = (int)tokens[index].Number;
+        if (value < -1 || value > 1)
+            throw new ScriptException(line, "un décalage vaut -1, 0 ou 1 : reçu " + value);
+        next = index + 1;
+        return value;
+    }
+
+    /// <summary>
+    /// Valeur écrite par <c>set PROPRIETE …</c> : un littéral du type déclaré (nombre, booléen,
+    /// texte, vecteur, matrice) ou, pour une propriété numérique, une expression de nombres et
+    /// de propriétés d'agent : <c>set masse masse / 2</c> devient <c>get("masse") / 2</c>.
+    /// </summary>
+    private string PropertySetValue(string property, List<Lexer.Tok> tokens, int start, int end, int line)
+    {
+        var type = _propertyDefaults[property].Type;
+        // tirage aléatoire : rand("bool", "bernoulli", 0.4), rand("int", "uniform", 1, 6)…
+        if (tokens[start].Is("rand") && start + 1 < end && tokens[start + 1].Is("("))
+        {
+            if (start + 3 >= end || tokens[start + 2].Kind != Lexer.TokKind.String)
+                throw new ScriptException(line,
+                    "rand attend son type en premier argument : rand(\"bool\", \"bernoulli\", 0.4)");
+            var produced = tokens[start + 2].Text;
+            var compatible = (type, produced) switch
+            {
+                ("bool", "bool") => true,
+                ("string", "string") => true,
+                ("uint" or "int", "int") => true,
+                ("double" or "positiveDouble", "double") => true,
+                _ => false,
+            };
+            if (!compatible)
+                throw new ScriptException(line,
+                    $"rand produit « {produced} » : incompatible avec la propriété « {property} » ({type})");
+            return PropertyLiteral.RenderTokens(tokens, start, end);
+        }
+
+        if (end - start == 1)
+        {
+            var token = tokens[start];
+            if (type == "string")
+            {
+                if (token.Kind != Lexer.TokKind.String)
+                    throw new ScriptException(line,
+                        $"la propriété « {property} » est un texte : écrivez la valeur entre guillemets");
+                return "\"" + PropertyLiteral.RenderTokens(tokens, start, end).Trim('"') + "\"";
+            }
+
+            if (token.Kind == Lexer.TokKind.String)
+                throw new ScriptException(line,
+                    $"la propriété « {property} » est de type {type} : la valeur ne s'écrit pas entre guillemets");
+            var raw = token.Text;
+            if (type is "vector2" or "vector3" or "matrix2" or "matrix3")
+                raw = PropertyLiteral.RenderTokens(tokens, start, end);
+            if (!PropertyLiteral.TryNormalize(type, raw, out var normalized, out var error))
+                throw new ScriptException(line, error ?? $"valeur invalide pour la propriété « {property} »");
+            return normalized;
+        }
+
+        if (type is "string" or "bool" or "vector2" or "vector3" or "matrix2" or "matrix3")
+            throw new ScriptException(line,
+                $"la propriété « {property} » ({type}) attend un littéral unique");
+        return NumericPropertyExpression(property, tokens, start, end, line);
+    }
+
+    /// <summary>
+    /// Expression arithmétique sur une propriété numérique : nombres, + - * / %, parenthèses et
+    /// noms de propriétés d'agent, chaque nom devenant <c>get("nom")</c> (la case de l'agent).
+    /// </summary>
+    private string NumericPropertyExpression(string property, List<Lexer.Tok> tokens, int start, int end, int line)
+    {
+        var parts = new List<string>();
+        for (var i = start; i < end; i++)
+        {
+            var token = tokens[i];
+            if (token.Kind == Lexer.TokKind.Number)
+            {
+                parts.Add(token.Text);
+                continue;
+            }
+
+            if (token.Is("(") || token.Is(")"))
+            {
+                parts.Add(token.Text);
+                continue;
+            }
+
+            if (token.Text is "+" or "-" or "*" or "/" or "%")
+            {
+                parts.Add(token.Text);
+                continue;
+            }
+
+            if (token.Kind == Lexer.TokKind.Word && _propertyDefaults.ContainsKey(token.Text))
+            {
+                parts.Add($"get(\"{token.Text}\")");
+                continue;
+            }
+
+            throw new ScriptException(line,
+                $"terme inattendu « {token.Text} » dans la valeur de la propriété « {property} » " +
+                "(nombres, opérateurs + - * / % et noms de propriétés seulement)");
+        }
+
+        if (parts.Count == 0)
+            throw new ScriptException(line, $"valeur attendue pour la propriété « {property} »");
+        return string.Join("", parts);
     }
 
     // -----------------------------------------------------------------------

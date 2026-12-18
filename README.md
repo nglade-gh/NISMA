@@ -235,6 +235,24 @@ Vérification : `dotnet build NISMA.sln` (0 erreur, 0 avertissement), compilatio
 `scripts/variables.ni` et contrôle des clés `model.variables`, `properties[].type`, formules
 `get(P, "nom")` et actions `set(P, "nom", valeur)`.
 
+### 2.13 Propriétés en condition et en action, déplacement, aléatoire (2026-12-18)
+
+- Conditions de comportement : `PROP op VALEUR` (`masse >= 30`, `etat is "a"`,
+  `valeur at (0, 1) is true`), `is not` pour la différence, `x`/`y`/`z` comparables ;
+  refusées dans un modificateur.
+- Actions : `set PROP VALEUR`, `set PROP at (dx, dy) VALEUR` (littéral, expression
+  numérique sur la propriété, ou `rand("bool", "bernoulli", p)` etc.), `move right|left|up|down`.
+- `deactivate BLOC` / `activate BLOC` basculent tous les comportements d'un bloc `##`.
+- Démos : `scripts/turing.ni` (bande non torique, un seul type `Bande` à propriété booléenne,
+  tête textuelle à quatre états, mouvements gauche/droite, initialisation par `rand`,
+  modificateur sur la variable globale `fini`) et `scripts/mass_geom2.ni`.
+- Atelier (`NISMA_Ide`) : « Télécharger » devient « Enregistrer sous » — sélecteur natif,
+  nom et emplacement choisis, dernier dossier retenu, repli Blob + `download`.
+
+Vérification : `dotnet build NISMA.sln` (0 erreur, 0 avertissement) ; `verify_turing.py`,
+`verify_mass_geom2.py`, `verify_variables.py` et les autres `verify_*.py` passent ;
+`scripts/turing.ni` simulé dans le moteur Centyllion (NF) ramène tous les TRUE à gauche.
+
 ---
 
 ## 3. Modèle objet
