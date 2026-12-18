@@ -232,6 +232,9 @@ public sealed record StartRandom(int Line, int Count, string Agent) : StartItem(
 
 public sealed record StartAt(int Line, string Agent, int X, int Y) : StartItem(Line);
 
+/// <summary>« Agent in rect (x1,y1)-(x2,y2) » : remplit toutes les cases du rectangle, coins inclus.</summary>
+public sealed record StartRect(int Line, string Agent, int X1, int Y1, int X2, int Y2) : StartItem(Line);
+
 /// <summary>Un script analysé, prêt à être compilé.</summary>
 public sealed class Script
 {

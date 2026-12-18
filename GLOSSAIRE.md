@@ -240,8 +240,9 @@ attribué dans l'ordre de déclaration.
 ### `in`
 Placement d'un agent sur une case : `RestImmune in (5,5)` en pose **un**. La forme avec
 compteur (`10 RestImmune in (5,5)`) est refusée par le prototype ; pour un lot, c'est
-`N Agent random`. Dans une action, `add N AGENT in square (x1,y1)-(x2,y2)` désigne un
-rectangle.
+`N Agent random`. `Agent in rect (x1,y1)-(x2,y2)` remplit le rectangle, coins inclus
+(une bande d'une ligne s'écrit `Bande in rect (0, 1)-(23, 1)`). Dans une action,
+`add N AGENT in square (x1,y1)-(x2,y2)` désigne un rectangle.
 
 ### `into`
 Seconde moitié de la forme longue de transformation : `A reacts into B`.
@@ -333,6 +334,12 @@ reproductible à graine égale. Le type produit doit correspondre à la proprié
 ### `random`
 Placement au hasard dans `# start` : `800 Cell random` pose huit cents cellules sur des
 cases libres. Le tirage suit `seed`, donc il est reproductible.
+
+### `rect`
+Rectangle de `# start` : `Agent in rect (x1,y1)-(x2,y2)` pose un agent sur **chaque** case
+du rectangle, coins inclus, dans l'ordre des y puis des x. Une bande horizontale tient en
+une instruction : `Bande in rect (0, 1)-(23, 1)`. Les coordonnées sont vérifiées contre la
+grille ; un coin à l'envers est accepté, le rectangle est le même.
 
 ### `reacts`
 Forme longue de la transformation : `A reacts into B`.

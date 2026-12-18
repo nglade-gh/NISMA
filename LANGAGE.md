@@ -551,11 +551,20 @@ déplacer l'agent du comportement.
 # start
 200 Cell random
 Cell in (5,5)
-Virus from "glider.rle" in (10,10)
+Bande in rect (0, 1)-(23, 1)
 ```
 
-Trois formes seulement. Un motif plus complexe s'écrit dans un fichier de stencil, pas
-dans le script.
+Trois formes seulement :
+
+| Forme | Effet |
+|---|---|
+| `N Agent random` | N agents sur des cellules libres, tirés avec `seed` |
+| `Agent in (x,y)` | un agent sur la case (x,y) |
+| `Agent in rect (x1,y1)-(x2,y2)` | toutes les cases du rectangle, coins inclus (une ligne de bande = un rectangle à une ligne) |
+
+Les coordonnées hors grille sont une erreur. Un motif plus complexe se pose par cette forme
+de rectangle, ou par la grille complète du niveau mécanique (§14), pas par un fichier dans
+le niveau naturel.
 
 ## 10. Blocs et portées
 

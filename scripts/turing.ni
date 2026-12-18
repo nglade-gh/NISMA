@@ -15,9 +15,11 @@
 // modificateur éteint alors le bloc machine. La tête revient jusqu'à x = 0 en état "c"
 // pour commencer le tour suivant. Tous les TRUE finissent réunis à gauche (x = 0..k).
 //
-// État initial : tous les Bande ont valeur = FALSE (défaut du type) ; la règle du bloc
-// depart, limitée à step == 1, tire valeur au hasard pour chaque case (rand, loi de
-// Bernoulli p = 0,4, flux de la case : la graine du modèle rend le tirage reproductible).
+// État initial : la ligne y = 1 est remplie en une instruction (« Bande in rect
+// (0, 1)-(23, 1) », coins inclus) ; tous les Bande ont valeur = FALSE (défaut du type) et
+// la règle du bloc depart, limitée à step == 1, tire valeur au hasard pour chaque case
+// (rand, loi de Bernoulli p = 0,4, flux de la case : la graine du modèle rend le tirage
+// reproductible).
 // Un seul type d'agent porte donc l'alphabet à deux symboles par sa propriété valeur :
 // pour la voir dans l'application, choisir valeur dans la liste « Propriété » de la
 // barre d'affichage (la couleur ne distingue qu'un type).
@@ -53,27 +55,4 @@ Tete -> Tete when etat is "c" and x == 0 ; set etat "a" ; move right
 
 # start
 Tete in (0, 0)
-Bande in (0, 1)
-Bande in (1, 1)
-Bande in (2, 1)
-Bande in (3, 1)
-Bande in (4, 1)
-Bande in (5, 1)
-Bande in (6, 1)
-Bande in (7, 1)
-Bande in (8, 1)
-Bande in (9, 1)
-Bande in (10, 1)
-Bande in (11, 1)
-Bande in (12, 1)
-Bande in (13, 1)
-Bande in (14, 1)
-Bande in (15, 1)
-Bande in (16, 1)
-Bande in (17, 1)
-Bande in (18, 1)
-Bande in (19, 1)
-Bande in (20, 1)
-Bande in (21, 1)
-Bande in (22, 1)
-Bande in (23, 1)
+Bande in rect (0, 1)-(23, 1)

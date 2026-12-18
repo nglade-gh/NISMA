@@ -1164,6 +1164,19 @@ public sealed class Parser
 
         var name = tokens[0].Text;
         if (tokens.Count >= 2 && tokens[1].Is("random")) return new StartRandom(line, 1, name);
+        if (tokens.Count >= 3 && tokens[1].Is("in") && tokens[2].Is("rect"))
+        {
+            if (tokens.Count < 14 || !tokens[3].Is("(") || !tokens[5].Is(",") || !tokens[7].Is(")") ||
+                !tokens[8].Is("-") || !tokens[9].Is("(") || !tokens[11].Is(",") || !tokens[13].Is(")"))
+                throw new ScriptException(line, "attendu « Agent in rect (x1, y1)-(x2, y2) »");
+            var x1 = ExpectInt(tokens, 4, line);
+            var y1 = ExpectInt(tokens, 6, line);
+            var x2 = ExpectInt(tokens, 10, line);
+            var y2 = ExpectInt(tokens, 12, line);
+            EnsureEnd(tokens, 14, line, "état initial");
+            return new StartRect(line, name, x1, y1, x2, y2);
+        }
+
         if (tokens.Count >= 6 && tokens[1].Is("in") && tokens[2].Is("("))
         {
             var x = ExpectInt(tokens, 3, line);
@@ -1171,7 +1184,8 @@ public sealed class Parser
             return new StartAt(line, name, x, y);
         }
 
-        throw new ScriptException(line, "forme d'état initial inconnue (attendu : « 200 Cell random » ou « Cell in (x,y) »)");
+        throw new ScriptException(line,
+            "forme d'état initial inconnue (attendu : « 200 Cell random », « Cell in (x,y) » ou « Cell in rect (x1,y1)-(x2,y2) »)");
     }
 
     // -----------------------------------------------------------------------

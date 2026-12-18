@@ -332,10 +332,15 @@ scripts ; les scripts, tutoriels et exemples de la documentation sont désormais
   comportement. La grille non carrée est écrite explicitement dans `simulation.width` /
   `simulation.height` (sans quoi Centyllion la ramène à 100×100).
 - **Démos** : `scripts/turing.ni` (bande non torique d'un seul type `Bande` à propriété
-  booléenne `valeur`, tête `Tete` à quatre états textuels, huit règles `move right`/`left`,
-  initialisation par `rand`, modificateur `deactivate machine` sur la variable `fini`) et
-  `scripts/mass_geom2.ni` (fondé sur la galerie `MASS_geom2`). Contrôles :
-  `NISMA_Lang/tests/verify_turing.py` et `verify_mass_geom2.py`.
+  booléenne `valeur`, remplie par `Bande in rect (0, 1)-(23, 1)`, tête `Tete` à quatre états
+  textuels, huit règles `move right`/`left`, initialisation aléatoire par `rand`, modificateur
+  `deactivate machine` sur la variable `fini`) et `scripts/mass_geom2.ni` (fondé sur la galerie
+  `MASS_geom2`). Contrôles : `NISMA_Lang/tests/verify_turing.py` et `verify_mass_geom2.py`.
+- **`# start`** : `Agent in rect (x1, y1)-(x2, y2)` remplit le rectangle, coins inclus.
+- **Audit** : `docs/actions-predicats-nf.md` recense les actions, méta-actions et prédicats de
+  NF et leur équivalent NISMA (naturel ou mécanique §14). Côté NF, l'affichage d'une propriété
+  booléenne lit désormais 0/1 sur une échelle fixe (`fde3d791`), sans quoi la barre d'affichage
+  faisait disparaître les agents et peignait une bande FALSE à saturation 1.0.
 - **Atelier** : le bouton « Télécharger » devient « Enregistrer sous » (sélecteur natif,
   nom et emplacement choisis, dernier dossier retenu par handle IndexedDB + `startIn`,
   repli Blob + `download`), voir `NISMA_Ide/README.md`.

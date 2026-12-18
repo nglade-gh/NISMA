@@ -439,12 +439,17 @@ datés. Ce sont les limites du moteur, pas celles de la syntaxe.
 800 Cell random
 40 Virus random
 RestImmune in (5,5)
+Bande in rect (0, 1)-(23, 1)
 ```
 
 `N Agent random` place N agents sur des cellules libres, en tirant dans l'ordre des
 déclarations ; `seed` rend le tirage reproductible. `Agent in (x,y)` pose **un** agent sur
 une case précise : le prototype n'accepte pas encore de compteur devant cette forme
-(`10 RestImmune in (5,5)` est refusé).
+(`10 RestImmune in (5,5)` est refusé). `Agent in rect (x1,y1)-(x2,y2)` remplit toutes les
+cases du rectangle, coins inclus — une bande d'une ligne s'écrit donc
+`Bande in rect (0, 1)-(23, 1)`, en une instruction. Les valeurs initiales des propriétés
+viennent du défaut du type ; pour un mélange aléatoire, une règle de comportement au
+premier pas fait `set PROP rand(...)` (voir `scripts/turing.ni`).
 
 ## 9. Ce que le prototype ne fait pas encore
 

@@ -1257,6 +1257,21 @@ public sealed class Compiler
                     cells[start.Y * _gridWidth + start.X] = grain.Id;
                     break;
                 }
+                case StartRect start:
+                {
+                    var grain = ConcreteGrain(start.Agent, start.Line);
+                    var left = Math.Min(start.X1, start.X2);
+                    var right = Math.Max(start.X1, start.X2);
+                    var top = Math.Min(start.Y1, start.Y2);
+                    var bottom = Math.Max(start.Y1, start.Y2);
+                    if (left < 0 || top < 0 || right >= _gridWidth || bottom >= _gridHeight)
+                        throw new ScriptException(start.Line,
+                            $"rectangle ({start.X1},{start.Y1})-({start.X2},{start.Y2}) hors de la grille {_gridWidth}x{_gridHeight}");
+                    for (var y = top; y <= bottom; y++)
+                        for (var x = left; x <= right; x++)
+                            cells[y * _gridWidth + x] = grain.Id;
+                    break;
+                }
             }
         }
 
