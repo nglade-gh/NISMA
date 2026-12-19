@@ -11,6 +11,12 @@ set -eu
 
 here=$(CDPATH= cd -- "$(dirname -- "$0")" && pwd)
 target=${1:-"$here/dist/static"}
+# dotnet run prend pour répertoire courant celui du projet (NISMA_Ide) : résoudre un chemin
+# relatif ici, par rapport au répertoire de l'appelant, avant de le passer à l'export.
+case "$target" in
+  /*) ;;
+  *) target="$(pwd)/$target" ;;
+esac
 origins=${2:-${NISMA_ALLOWED_RETURN_ORIGINS:-}}
 
 if [ -z "${DOTNET:-}" ]; then
