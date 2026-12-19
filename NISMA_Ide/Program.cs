@@ -2,6 +2,7 @@ using System.Collections.Concurrent;
 using System.Security.Cryptography;
 using System.Text.Json;
 using System.Text.Json.Serialization;
+using Microsoft.Extensions.Configuration;
 using NISMA_Core;
 using NISMA_Lang;
 
@@ -15,6 +16,26 @@ public static class Program
 {
     public static int Main(string[] args)
     {
+        // Export statique : même wwwroot + données JSON + compilateur WASM, sans serveur.
+        if (args.Length >= 2 && args[0] == "--export-static")
+        {
+            var target = args[1];
+            string? wasm = null;
+            var wasmFlag = Array.IndexOf(args, "--wasm");
+            if (wasmFlag >= 0 && wasmFlag + 1 < args.Length) wasm = args[wasmFlag + 1];
+            var contentRoot = FindContentRoot()
+                ?? throw new DirectoryNotFoundException("wwwroot NISMA introuvable (lancer depuis le dépôt NISMA)");
+            var exportConfig = new ConfigurationBuilder()
+                .SetBasePath(Directory.GetCurrentDirectory())
+                .AddJsonFile("appsettings.json", optional: true)
+                .AddEnvironmentVariables()
+                .Build();
+            var origins = ResolveAllowedOrigins(exportConfig);
+            StaticExport.Export(target, origins, contentRoot, wasm);
+            Console.WriteLine($"Export statique NISMA : {Path.GetFullPath(target)} ({origins.Count} origine(s) de retour)");
+            return 0;
+        }
+
         var builder = WebApplication.CreateBuilder(args);
         builder.Services.ConfigureHttpJsonOptions(options =>
         {
@@ -263,6 +284,29 @@ public static class Program
 
     private static string NormalizeOrigin(string? value) =>
         (value ?? "").Trim().TrimEnd('/');
+
+    /// <summary>Dossier NISMA_Ide (celui qui contient wwwroot), quel que soit le répertoire courant.</summary>
+    private static string? FindContentRoot()
+    {
+        var candidates = new List<string>
+        {
+            Directory.GetCurrentDirectory(),
+            Path.Combine(Directory.GetCurrentDirectory(), "NISMA_Ide"),
+        };
+        var directory = new DirectoryInfo(AppContext.BaseDirectory);
+        while (directory is not null)
+        {
+            candidates.Add(directory.FullName);
+            directory = directory.Parent;
+        }
+        foreach (var candidate in candidates)
+        {
+            if (File.Exists(Path.Combine(candidate, "wwwroot", "app.js")) &&
+                File.Exists(Path.Combine(candidate, "wwwroot", "index.html")))
+                return candidate;
+        }
+        return null;
+    }
 
     /// <summary>Origines NetBioDyn autorisées : section Nisma:AllowedReturnOrigins (tableau
     /// appsettings/env), ou variable NISMA_ALLOWED_RETURN_ORIGINS (liste séparée par des virgules).</summary>

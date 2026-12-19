@@ -69,6 +69,8 @@
   var compiledSource = null;  // source exacte de la derniere compilation acceptee
   var lastSummary = null;
   var lastNotes = null;
+  var staticMode = false;          // export statique : compileur WASM + données JSON locales
+  var staticCompilerReady = null;  // promesse de chargement de nisma-wasm.js
 
   // ---------------------------------------------------------------- surlignage
 
@@ -213,17 +215,28 @@
     summaryEl.innerHTML = html;
   }
 
+  function compileRequest(script) {
+    if (!staticMode) {
+      return fetch('/api/compile', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ script: script })
+      }).then(function (response) { return response.json(); });
+    }
+    if (!staticCompilerReady) return Promise.reject(new Error('compilateur statique non chargé'));
+    return staticCompilerReady
+      .then(function () { return window.nismaStaticCompile(script); })
+      .then(function (text) {
+        return typeof text === 'string' ? JSON.parse(text) : text;
+      });
+  }
+
   function compile() {
     if (busy) return;
     setBusy(true);
     setStatus('compilation…');
 
-    fetch('/api/compile', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ script: source.value })
-    })
-      .then(function (response) { return response.json(); })
+    compileRequest(source.value)
       .then(function (data) {
         if (data.ok) {
           lastNbd2 = data.nbd2;
@@ -257,7 +270,7 @@
         }
       })
       .catch(function (error) {
-        setStatus('serveur injoignable', 'bad');
+        setStatus(staticMode ? 'compilateur statique indisponible' : 'serveur injoignable', 'bad');
         showProblems([{ line: 0, message: String(error) }]);
         activateTab('problems');
       })
@@ -467,6 +480,11 @@
         return;
       } catch (error) { /* on essaie le jeton de transfert */ }
     }
+    if (staticMode) {
+      // pas de serveur en statique : seul postMessage peut renvoyer le modèle
+      setStatus('envoi impossible en mode statique : rouvrez NISMA depuis NetBioDyn', 'bad');
+      return;
+    }
     setStatus('envoi à NetBioDyn…');
     fetch('/api/handoff', {
       method: 'POST',
@@ -499,7 +517,7 @@
   // ---------------------------------------------------------------- exemples
 
   function loadExamples() {
-    fetch('/api/examples')
+    fetch(staticMode ? 'data/examples.json' : '/api/examples')
       .then(function (response) { return response.json(); })
       .then(function (examples) {
         if (!examples.length) {
@@ -740,7 +758,7 @@
   function loadHelp() {
     if (helpTopics) return;
     helpTopics = [];
-    fetch('/api/help')
+    fetch(staticMode ? 'data/help.json' : '/api/help')
       .then(function (response) { return response.json(); })
       .then(function (data) {
         helpTopics = data.topics || [];
@@ -807,7 +825,8 @@
     var items = tutorialList.querySelectorAll('button');
     for (var i = 0; i < items.length; i++) items[i].classList.toggle('active', items[i] === item);
     tutorialContent.innerHTML = '<p class="empty">Chargement…</p>';
-    fetch('/api/tutorials/' + encodeURIComponent(id))
+    fetch((staticMode ? 'data/tutorials/' : '/api/tutorials/') + encodeURIComponent(id) +
+      (staticMode ? '.json' : ''))
       .then(function (response) { return response.json(); })
       .then(function (data) {
         tutorialContent.innerHTML = data.html;
@@ -822,7 +841,7 @@
   function loadTutorials() {
     if (tutorialsAsked) return;
     tutorialsAsked = true;
-    fetch('/api/tutorials')
+    fetch(staticMode ? 'data/tutorials.json' : '/api/tutorials')
       .then(function (response) { return response.json(); })
       .then(function (data) {
         var list = data.tutorials || [];
@@ -866,7 +885,7 @@
     }
     if (aboutAsked) return;
     aboutAsked = true;
-    fetch('/api/about')
+    fetch(staticMode ? 'data/about.json' : '/api/about')
       .then(function (response) { return response.json(); })
       .then(function (data) {
         document.getElementById('about-version').textContent = data.version || 'inconnue';
@@ -882,9 +901,30 @@
 
   if (aboutButton) aboutButton.addEventListener('click', openAbout);
 
+  function loadSessionConfig() {
+    // Export statique : nisma-config.json est posé à côté de index.html. Service : /api/session-config.
+    return fetch('nisma-config.json', { cache: 'no-store' })
+      .then(function (response) {
+        if (!response.ok) throw new Error('configuration statique absente');
+        return response.json();
+      })
+      .then(function (config) {
+        if (!config || config.mode !== 'static') throw new Error('configuration inconnue');
+        staticMode = true;
+        staticCompilerReady = import('./nisma-wasm.js').then(function () {
+          if (!window.nismaStaticCompile) throw new Error('compilateur statique indisponible');
+        });
+        staticCompilerReady.catch(function () { /* revu au moment de compiler */ });
+        return config;
+      })
+      .catch(function () {
+        return fetch('/api/session-config', { cache: 'no-store' })
+          .then(function (response) { return response.json(); });
+      });
+  }
+
   restoreSaveHandle();
-  fetch('/api/session-config', { cache: 'no-store' })
-    .then(function (response) { return response.json(); })
+  loadSessionConfig()
     .then(function (config) { sessionConfig = config; })
     .catch(function () { sessionConfig = { mode: 'service', allowedReturnOrigins: [] }; })
     .then(function () { startSession(); });

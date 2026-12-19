@@ -279,6 +279,23 @@ modèle ≤ 5 Mo, source ≤ 1 Mo). Aucune authentification, aucun cookie. L'int
 brouillon par session (`nisma.ide.session.<nonce>`) et un bouton **Envoyer vers NetBioDyn**
 désactivé tant que la compilation courante n'est pas à jour. Voir `NISMA_Ide/README.md`.
 
+### 2.15 Export statique de l'atelier : compilateur WASM (2026-12-19)
+
+`NISMA_Wasm` (projet net8.0 `browser-wasm`, hors solution) expose un seul `[JSExport]`
+`NISMA_Wasm.Program.Compile(script)` qui rend le même contrat JSON que `POST /api/compile`
+(`ok`, `nbd2`, `notes`, `summary`, `error {line, message}`) en appelant les mêmes `NISMA_Lang` et
+`NISMA_Core` ; il reprend leurs sources (`Compiler.cs`, `Parser.cs`, `Lexer.cs`, `Literals.cs`,
+`Syntax.cs`, `ProcessSyntax.cs`) car `NISMA_Lang` est un exécutable non self-contained, et
+conserve `NISMA_Core`/`NISMA_Wasm` entiers au trimming (`TrimmerRootAssembly`).
+`NISMA_Ide --export-static <dossier>` (classe `StaticExport`) copie `wwwroot`, le bundle
+`_framework/`, écrit `data/examples.json`, `data/help.json`, `data/tutorials.json`,
+`data/tutorials/<id>.json`, `data/about.json` et `nisma-config.json` (`mode: "static"`,
+`allowedReturnOrigins` depuis `NISMA_ALLOWED_RETURN_ORIGINS`) ; `publish_static.sh` enchaîne
+publish WASM + export. `app.js` lit `nisma-config.json` puis bascule sur les JSON locaux et
+`nisma-wasm.js` (compilation WASM) ; en session liée, statique = `postMessage` seulement (pas de
+jeton). Mesures et vérifications : `NISMA_Ide/README.md` (4,9 Mo décompressés, 1,78 Mo gzip,
+démarrage ≈ 0,37 s, 10 scripts identiques au CLI au SHA-256 près).
+
 ## 3. Modèle objet
 
 ### 3.1 `Agent` — entité active

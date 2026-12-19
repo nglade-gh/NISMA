@@ -94,6 +94,45 @@ le service sur un port libre avec une liste d'origines de test et exerce `/api/s
 `/api/handoff` et `/api/handoff/{id}` : refus d'origine, plafonds de taille, en-têtes CORS,
 usage unique, plafond de 200 jetons (228 contrôles). L'aide et les exemples sont inchangés.
 
+## Export statique (option)
+
+En plus du service, NISMA peut être publié comme dossier statique, sans serveur pour la
+compilation : c'est le troisième usage de l'étude (`INTEGRATION_NISMA.md` §3bis/§3ter côté NF).
+
+```bash
+cd NISMA
+./publish_static.sh dist/static "https://netbiodyn.example"      # origines NF autorisées
+# ou : NISMA_ALLOWED_RETURN_ORIGINS="https://netbiodyn.example" ./publish_static.sh dist/static
+python3 -m http.server 8080 -d dist/static
+```
+
+Prérequis : SDK .NET 8 et workload `wasm-tools` (`dotnet workload install wasm-tools`) sur la
+machine qui construit l'export. Le script publie `NISMA_Wasm` (`[JSExport]` autour de
+`NISMA_Lang` + `NISMA_Core`, `-c Release -r browser-wasm`), puis `NISMA_Ide --export-static`
+assemble le dossier :
+
+- `index.html`, `app.css`, `app.js`, `nisma-wasm.js` (copie de `wwwroot`) ;
+- `_framework/` : runtime .NET + compilateur WASM (≈ 4,6 Mo décompressés, `dotnet.js` compris) ;
+- `data/` : `examples.json` (les 10 `scripts/*.ni`), `help.json` (`GUIDE`, `LANGAGE`,
+  `GLOSSAIRE` rendus par `Documentation.cs`), `tutorials.json` et `tutorials/<id>.json`,
+  `about.json` ;
+- `nisma-config.json` : `{mode: "static", allowedReturnOrigins, about}` ; `app.js` le lit au
+  démarrage et bascule sur `data/*.json` + le compilateur WASM ; sans lui, il interroge
+  `/api/session-config` (service).
+
+En statique, la compilation est faite dans la page par `NISMA_Wasm.Program.Compile(script)`, qui
+rend le même JSON que `POST /api/compile` (mêmes `NISMA_Lang`/`NISMA_Core`, une seule source) ;
+l'onglet Résumé, les onglets `.nbd2`/Problèmes et « Enregistrer sous » sont inchangés. La session
+liée reste identique (source en fragment, nonce, bandeau, bouton d'envoi) mais **`postMessage`
+seulement** : `/api/handoff` n'existe pas sans serveur ; sans ouvrant, le bouton d'envoi affiche
+« envoi impossible en mode statique : rouvrez NISMA depuis NetBioDyn ».
+
+Mesures du 19 décembre 2026 sur chouette : dossier complet 4,9 Mo (dont `_framework` 4,6 Mo),
+archive gzip 1,78 Mo ; démarrage du runtime ≈ 0,37 s ; première compilation d'un script ≈ 0,9 s,
+erreurs de syntaxe en ≈ 25 ms ; sortie **identique octet pour octet** au CLI sur les 10
+`scripts/*.ni` (SHA-256 comparés). Limite connue : pas de cache-busting sur `app.js`/`data/*.json`
+— servir avec `Cache-Control: no-cache` comme pour tout site statique.
+
 ## Aide et tutoriels
 
 L'onglet **Aide** affiche, dans l'interface, les trois textes de référence du dépôt :

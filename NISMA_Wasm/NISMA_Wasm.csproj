@@ -1,0 +1,34 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <TargetFramework>net8.0</TargetFramework>
+    <RuntimeIdentifier>browser-wasm</RuntimeIdentifier>
+    <OutputType>Exe</OutputType>
+    <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <InvariantGlobalization>true</InvariantGlobalization>
+    <RootNamespace>NISMA_Wasm</RootNamespace>
+    <AssemblyName>NISMA_Wasm</AssemblyName>
+    <JsonSerializerIsReflectionEnabledByDefault>true</JsonSerializerIsReflectionEnabledByDefault>
+  </PropertyGroup>
+  <ItemGroup>
+    <!-- NISMA_Lang est un exécutable (CLI) non self-contained : on en reprend les sources du
+         compilateur (sans son Program.cs) plutôt que de le référencer depuis browser-wasm. -->
+    <Compile Include="..\NISMA_Lang\Compiler.cs" Link="Lang\Compiler.cs" />
+    <Compile Include="..\NISMA_Lang\Lexer.cs" Link="Lang\Lexer.cs" />
+    <Compile Include="..\NISMA_Lang\Literals.cs" Link="Lang\Literals.cs" />
+    <Compile Include="..\NISMA_Lang\Parser.cs" Link="Lang\Parser.cs" />
+    <Compile Include="..\NISMA_Lang\ProcessSyntax.cs" Link="Lang\ProcessSyntax.cs" />
+    <Compile Include="..\NISMA_Lang\Syntax.cs" Link="Lang\Syntax.cs" />
+    <ProjectReference Include="..\NISMA_Core\NISMA_Core.csproj" />
+    <!-- le nettoyage JSON passe par la réflexion System.Text.Json : garder NISMA_Core entier -->
+    <TrimmerRootAssembly Include="NISMA_Core" />
+    <TrimmerRootAssembly Include="NISMA_Wasm" />
+  </ItemGroup>
+  <PropertyGroup>
+    <!-- la sérialisation de la réponse et du modèle passe par la réflexion System.Text.Json ;
+         les deux assemblys sont conservés entiers par le trimmer, les avertissements d'analyse
+         ne correspondent donc pas à une perte réelle. -->
+    <NoWarn>$(NoWarn);IL2026</NoWarn>
+  </PropertyGroup>
+</Project>
