@@ -422,14 +422,14 @@ at step 300: deactivate growth
 
 Actions : celles des comportements (`set PROP VALEUR`, `move right|left|up|down`, cf. §8bis),
 plus `pause`, `capture`, `stop`, `activate BLOC`, `deactivate BLOC`, `activate self` /
-`deactivate self`, et `set(P, NOM, VALEUR)` pour modifier une variable globale. Une action par
+`deactivate self`, `activate @label` / `deactivate @label [without @sous_label, …]` (cf. §10bis),
+et `set(P, NOM, VALEUR)` pour modifier une variable globale. Une action par
 ligne ; deux actions sur la même ligne se séparent par `;` (comme dans un comportement).
 Un modificateur n'a pas de case à lui : une condition de modificateur ne lit pas de
 propriété d'agent (erreur explicite), et les actions `move` et `set PROP` y sont refusées ;
 depuis un modificateur on pilote avec `set(P, …)`, `activate`/`deactivate` et les actions
 globales.
 
-```
 `deactivate self` éteint le modificateur qui porte l'action : dans le `.nbd2`, elle devient
 `Set(M, id, OFF)` pour l'`id` de ce modificateur (le premier modificateur a l'id 0, omis dans le
 JSON comme valeur par défaut). `activate self` est son symétrique. `self` n'a de sens que dans
@@ -604,6 +604,78 @@ Cell spawns when finds 3 Cell
    `.nbd2` reste lisible et un groupe reste identifiable à la relecture.
 5. `activate infection` / `deactivate infection` depuis `modifiers` bascule tous les
    comportements du bloc — c'est la raison d'être principale des blocs.
+
+## 10bis. Labels @nom — nommer des parties et des ensembles
+
+Un label `@nom` ouvre une partie de script nommée ; `@end_nom` la ferme. Un label peut
+traverser plusieurs sections et contenir plusieurs blocs `##` : il ne change ni l'ordre des
+sections ni le sens des blocs `##`. Les noms (lettres, chiffres et `_`, sans préfixe `end_`)
+sont uniques dans le script.
+
+**Portée.** Si le premier contenu du label (section, bloc, instruction ou sous-label) est
+indenté plus que la ligne `@nom`, le label a une portée d'indentation : il se ferme seul au
+retour à la même indentation ou moins ; `@end_nom`, placé à la fermeture, reste accepté et
+recommandé. Sinon (corps à la même indentation), il se ferme uniquement sur `@end_nom`, qui
+est alors obligatoire. L'atelier NISMA indente automatiquement d'un cran la ligne suivant
+`@nom` (Entrée) ; Maj+Tab retire deux espaces. Un script sans label n'est pas concerné :
+l'indentation reste sans valeur ailleurs.
+
+**Contenu.** Un label contient les objets **activables** déclarés entre son ouverture et sa
+fermeture :
+
+- comportements `B` : règles de `# model` et sorties générées par `# process` ;
+- modificateurs `M` ;
+- champs `F` ;
+- mesures `S` (le bloc `##` est membre du label actif à sa ligne d'en-tête) ;
+- géométries `G` ;
+- exports `X`.
+
+Agents, types, grille, variables et `# start` ne sont pas des cibles d'activation : ils sont
+ignorés sans erreur. Un sous-label appartient aussi à son parent (`@simu` contient `@special`).
+
+**Actions.** Dans un modificateur ou une action de comportement :
+
+```
+activate @init
+deactivate @simu
+deactivate @simu without @special
+activate @a without @b, @c
+```
+
+`without` retire les membres du ou des sous-labels cités (uniquement des sous-labels de la
+cible, séparés par des virgules ; erreur si le label est inconnu ou n'est pas un sous-label,
+ou si l'action ne cible plus rien). Un label sans élément activable est refusé à l'usage.
+L'action se développe en `Set(B, id, ON|OFF); Set(M, id, …); Set(F, id, …); Set(S, id, …);
+Set(G, id, …); Set(X, id, …)`, dans cet ordre de types puis par id croissant. Les labels sont
+donc des ensembles de compilation : le `.nbd2` n'en porte aucune trace et ne contient que
+les `Set(…)` ordinaires ; ce ne sont pas des blocs d'exécution de NetBioDyn. Les blocs `##`
+et `deactivate bloc` restent inchangés.
+
+```
+@init
+  # declare
+  field Signal [Orange]
+  # measures
+  ## Proies
+    shape rect 0 0 59 59
+    property proies count Proie
+@end_init
+
+@simu
+  # modifiers
+  at step 30: deactivate @simu without @special
+  # model
+  ## croissance
+  Proie -> Proie when masse < 12 ; set masse masse + 1
+  @special
+    ## predation
+    Predateur -> Predateur when finds Proie >= 1
+  @end_special
+@end_simu
+```
+
+`scripts/labels.ni` est la démo complète ; `NISMA_Lang/tests/verify_labels.py` contrôle les
+six types d'objets, le sous-label et l'exclusion.
 
 ## 11. Polymorphisme par les tags
 

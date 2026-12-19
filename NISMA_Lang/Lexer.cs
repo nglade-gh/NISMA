@@ -16,8 +16,13 @@ public enum Section
     Start = 9,
 }
 
-/// <summary>Un objet logique : une ligne d'instruction, ses continuations recollées, et son contexte.</summary>
-public sealed record LogicalItem(int Line, string Text, Section Section, string? Group, string? Subject = null);
+/// <summary>
+/// Un objet logique : une ligne d'instruction, ses continuations recollées, et son contexte.
+/// <paramref name="Labels"/> contient la pile des labels @actifs (du plus externe au plus interne) ;
+/// pour un marqueur d'ouverture @nom, il contient les labels parents avant ouverture.
+/// </summary>
+public sealed record LogicalItem(int Line, string Text, Section Section, string? Group, string? Subject = null,
+    IReadOnlyList<string>? Labels = null);
 
 /// <summary>
 /// Découpe le texte en objets logiques. L'indentation n'a aucune valeur : il n'y a pas de
@@ -30,6 +35,15 @@ public static class Lexer
 {
     private static readonly string[] SectionNames = { "declare", "variables", "measures", "geometries", "exports", "modifiers", "model", "process", "start" };
 
+    private sealed class OpenLabel
+    {
+        public required string Name { get; init; }
+        public required int Line { get; init; }
+        public required int Indent { get; init; }
+        public bool Decided { get; set; }
+        public bool IndentationScoped { get; set; }
+    }
+
     public static List<LogicalItem> Read(string text)
     {
         var lines = SignificantLines(text);
@@ -39,24 +53,115 @@ public static class Lexer
         var order = 0;
         string? group = null;
         string? process = null;
+        var labels = new List<OpenLabel>();
+        var labelNames = new HashSet<string>(StringComparer.Ordinal);
+
+        IReadOnlyList<string>? ActiveLabels() =>
+            labels.Count == 0 ? null : labels.Select(entry => entry.Name).ToArray();
+
+        // Décide le mode d'un label (portée par indentation si son premier contenu est
+        // indenté plus que lui, sinon portée explicite jusqu'à @end_nom), puis ferme les
+        // labels à portée d'indentation dont l'indentation n'est plus dépassée.
+        void Settle(int indent)
+        {
+            if (labels.Count == 0) return;
+            var top = labels[^1];
+            if (!top.Decided)
+            {
+                top.IndentationScoped = indent > top.Indent;
+                top.Decided = true;
+            }
+
+            while (labels.Count > 0)
+            {
+                var current = labels[^1];
+                if (current.Decided && current.IndentationScoped && indent <= current.Indent)
+                    labels.RemoveAt(labels.Count - 1);
+                else
+                    break;
+            }
+        }
 
         for (var i = 0; i < lines.Count; i++)
         {
-            var (lineNo, line) = lines[i];
+            var (lineNo, line, indent) = lines[i];
+
+            // @nom ouvre un label, @end_nom ferme le label (même nom obligatoire).
+            if (line.StartsWith("@", StringComparison.Ordinal))
+            {
+                if (line.StartsWith("@end_", StringComparison.Ordinal))
+                {
+                    var closing = line[5..];
+                    if (!IsLabelName(closing))
+                        throw new ScriptException(lineNo,
+                            $"fermeture de label invalide « {line} » (attendu @end_nom)");
+
+                    var match = -1;
+                    for (var k = labels.Count - 1; k >= 0; k--)
+                        if (labels[k].Name == closing)
+                        {
+                            match = k;
+                            break;
+                        }
+
+                    if (match < 0)
+                    {
+                        if (labels.Count == 0)
+                            throw new ScriptException(lineNo, $"fermeture @end_{closing} sans label ouvert");
+                        throw new ScriptException(lineNo,
+                            $"fermeture @end_{closing} ne correspond à aucun label ouvert (pile : " +
+                            string.Join(", ", labels.Select(entry => "@" + entry.Name)) + ")");
+                    }
+
+                    for (var k = labels.Count - 1; k > match; k--)
+                    {
+                        var inner = labels[k];
+                        if (inner.Decided && inner.IndentationScoped && indent <= inner.Indent) continue;
+                        var top = labels[^1];
+                        throw new ScriptException(lineNo,
+                            $"fermeture @end_{closing} ne correspond pas au label ouvert @{top.Name} " +
+                            $"(attendu @end_{top.Name})");
+                    }
+
+                    labels.RemoveRange(match, labels.Count - match);
+                    continue;
+                }
+
+                var opened = line[1..];
+                if (!IsLabelName(opened))
+                    throw new ScriptException(lineNo,
+                        $"label invalide « {line} » (attendu @nom, sans espace ni texte après)");
+                if (opened.StartsWith("end_", StringComparison.Ordinal))
+                    throw new ScriptException(lineNo,
+                        $"nom de label réservé « @{opened} » (préfixe end_ utilisé pour les fermetures)");
+                if (!labelNames.Add(opened))
+                    throw new ScriptException(lineNo, $"label « @{opened} » déclaré deux fois");
+
+                Settle(indent);
+                var parentLabels = ActiveLabels();
+                // marqueur d'ouverture : Labels = parents avant ouverture
+                items.Add(new LogicalItem(lineNo, "@" + opened, section, group, process, parentLabels));
+                labels.Add(new OpenLabel { Name = opened, Line = lineNo, Indent = indent });
+                continue;
+            }
+
+            Settle(indent);
+            var activeLabels = ActiveLabels();
 
             if (line.StartsWith("##", StringComparison.Ordinal))
             {
                 var name = line[2..].Trim();
                 if (name.Length == 0) throw new ScriptException(lineNo, "bloc sans nom après ##");
                 if (section != Section.Model && section != Section.Process &&
-                    section != Section.Measures && section != Section.Geometries && section != Section.Exports)
+                    section != Section.Measures && section != Section.Geometries &&
+                    section != Section.Exports)
                     throw new ScriptException(lineNo,
                         "un bloc ## n'a de sens que dans # model, # process, # measures, # geometries ou # exports");
                 group = name;
                 if (section == Section.Process)
-                    items.Add(new LogicalItem(lineNo, "state", section, name, process));
+                    items.Add(new LogicalItem(lineNo, "state", section, name, process, activeLabels));
                 else if (section is Section.Measures or Section.Geometries or Section.Exports)
-                    items.Add(new LogicalItem(lineNo, "block", section, name));
+                    items.Add(new LogicalItem(lineNo, "block", section, name, null, activeLabels));
                 continue;
             }
 
@@ -78,7 +183,7 @@ public static class Lexer
                     if (words.Length < 2)
                         throw new ScriptException(lineNo, "attendu : # process NomDeLAagent");
                     process = words[1];
-                    items.Add(new LogicalItem(lineNo, "process", section, null, process));
+                    items.Add(new LogicalItem(lineNo, "process", section, null, process, activeLabels));
                 }
 
                 continue;
@@ -128,21 +233,43 @@ public static class Lexer
                 break;
             }
 
-            items.Add(new LogicalItem(lineNo, sb.ToString().Trim(), section, group, process));
+            items.Add(new LogicalItem(lineNo, sb.ToString().Trim(), section, group, process, activeLabels));
+        }
+
+        Settle(-1);
+        if (labels.Count > 0)
+        {
+            var open = labels[^1];
+            throw new ScriptException(open.Line,
+                $"label « @{open.Name} » non fermé (attendu @end_{open.Name})");
         }
 
         return items;
     }
 
-    /// <summary>Lignes significatives : commentaires retirés, lignes vides écartées.</summary>
-    private static List<(int No, string Text)> SignificantLines(string text)
+    private static bool IsLabelName(string name)
     {
-        var result = new List<(int, string)>();
+        if (name.Length == 0 || !(char.IsLetter(name[0]) || name[0] == '_')) return false;
+        return name.All(c => char.IsLetterOrDigit(c) || c == '_');
+    }
+
+    /// <summary>
+    /// Lignes significatives : commentaires retirés, lignes vides écartées ; l'indentation
+    /// (espaces, tabulation = 2) est conservée pour la portée des labels @nom.
+    /// </summary>
+    private static List<(int No, string Text, int Indent)> SignificantLines(string text)
+    {
+        var result = new List<(int No, string Text, int Indent)>();
         var raw = text.Replace("\r\n", "\n").Replace('\r', '\n').Split('\n');
         for (var i = 0; i < raw.Length; i++)
         {
-            var line = StripComment(raw[i]).Trim();
-            if (line.Length > 0) result.Add((i + 1, line));
+            var uncommented = StripComment(raw[i]);
+            var leading = uncommented.Length - uncommented.TrimStart().Length;
+            var line = uncommented.Trim();
+            if (line.Length == 0) continue;
+            var indent = 0;
+            foreach (var c in uncommented[..leading]) indent += c == '\t' ? 2 : 1;
+            result.Add((i + 1, line, indent));
         }
 
         return result;
@@ -215,6 +342,7 @@ public static class Lexer
         String,
         Op,
         Punct,
+        Label,
     }
 
     public readonly record struct Tok(TokKind Kind, string Text, double Number = 0)
@@ -272,6 +400,17 @@ public static class Lexer
                 while (i < text.Length && (char.IsDigit(text[i]) || text[i] == '.')) i++;
                 var raw = text[start..i];
                 tokens.Add(new Tok(TokKind.Number, raw, double.Parse(raw, System.Globalization.CultureInfo.InvariantCulture)));
+                continue;
+            }
+
+            if (c == '@')
+            {
+                var start = i;
+                i++;
+                if (i >= text.Length || !(char.IsLetter(text[i]) || text[i] == '_'))
+                    throw new ScriptException(line, "nom de label attendu après « @ »");
+                while (i < text.Length && (char.IsLetterOrDigit(text[i]) || text[i] == '_')) i++;
+                tokens.Add(new Tok(TokKind.Label, text[start..i]));
                 continue;
             }
 

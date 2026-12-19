@@ -30,7 +30,8 @@ public sealed record TransitionDecl(
     Cond? Condition,
     int? AfterSteps,
     TransitionKind Kind,
-    int? Period = null) : Declaration(Line);
+    int? Period = null,
+    IReadOnlyList<string>? Labels = null) : Declaration(Line);
 
 /// <summary>Effet permanent d'un état : production, influence, perméabilité, mobilité.</summary>
 public sealed record StateEffectDecl(int Line, string Process, string State, string Kind, string Target, double Value)
@@ -44,7 +45,8 @@ public sealed record StateReactionDecl(
     string Neighbour,
     string To,
     Cond? Condition,
-    int? Period = null) : Declaration(Line);
+    int? Period = null,
+    IReadOnlyList<string>? Labels = null) : Declaration(Line);
 
 /// <summary>Une règle écrite dans un état, pour l'affichage des erreurs.</summary>
 public static class ProcessNames

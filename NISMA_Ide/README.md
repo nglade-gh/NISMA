@@ -25,6 +25,9 @@ compilation côté navigateur.
 
 - **Coloration syntaxique** lexicale : sections (`#`), blocs (`##`), lignes d'instruction, mots-clés,
   types (mots capitalisés), nombres, chaînes, opérateurs, commentaires `//`.
+- **Indentation des labels** : `Entrée` après une ligne d'ouverture `@nom` (hors `@end_`)
+  ajoute deux espaces ; les lignes suivantes gardent l'indentation courante ; `Maj+Tab`
+  retire jusqu'à deux espaces en tête de ligne. Les scripts sans label ne sont pas concernés.
 - **Compilation** par `Ctrl+Entrée` ou le bouton ; le résultat s'affiche en trois onglets :
   résumé chiffré, `.nbd2` complet, problèmes.
 - **Erreurs situées** : la ligne fautive est surlignée dans la marge et dans le texte, le

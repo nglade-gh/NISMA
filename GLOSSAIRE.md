@@ -56,6 +56,13 @@ Ouvre un bloc nommé dans `# model`, `# process`, `# measures`, `# geometries` o
 `# exports`. Le nom devient un préfixe dans le fichier produit (`infection/3`) ou le nom de
 l'objet déclaré. Un bloc ne crée aucune variable.
 
+### `@nom` / `@end_nom`
+Ouvre / ferme un label : ensemble nommé de comportements, modificateurs, champs, mesures,
+géométries et exports. Exemple : `@simu`, puis `@end_simu` ; imbrication possible
+(`@special` dans `@simu`). Si le contenu est indenté, l'indentation définit la portée et
+`@end_nom` reste recommandé ; sinon `@end_nom` est obligatoire. Noms uniques, sans préfixe
+`end_`. Voir `activate` / `deactivate` et `without`.
+
 ### `-`
 Ancienne marque d'objet, **facultative** : chaque ligne non vide est désormais une
 instruction. Un tiret (ou une étoile) en tête reste accepté et ignoré pour les anciens
@@ -117,8 +124,9 @@ descendants concrets.
 ### `activate`
 Action d'un modificateur qui rallume tous les comportements d'un bloc `##` : `activate infection`.
 Exemple : `- at step 100: activate croissance`. Dans le `.nbd2`, elle devient un `Set(B, id, ON)` par
-comportement du bloc. `activate self` rallume le modificateur courant (`Set(M, id, ON)`).
-Symétrique : `deactivate`.
+comportement du bloc. `activate self` rallume le modificateur courant (`Set(M, id, ON)`). `activate @label` rallume
+l'ensemble nommé par un label (`Set(B|M|F|S|G|X, id, ON)` pour chaque membre ; voir `@nom`).
+Exemple : `- at step 100: activate @init`. Symétrique : `deactivate`.
 
 ### `add`
 Action d'un modificateur : dépose des agents dans un rectangle.
@@ -180,6 +188,8 @@ Action d'un modificateur qui éteint tous les comportements d'un bloc `##` : `de
 Exemple : `- when get(P, fini) is true everywhere: deactivate machine`. Dans le `.nbd2`, elle devient
 un `Set(B, id, OFF)` par comportement du bloc. `deactivate self` éteint le modificateur qui porte
 l'action (`Set(M, id, OFF)`) : `- when get(P, fini) is true everywhere: deactivate machine ; deactivate self`.
+`deactivate @label` éteint tous les membres activables du label ; `deactivate @init without
+@special` exclut un ou plusieurs sous-labels (`without @a, @b`).
 Symétrique : `activate`. `self` n'est valide que dans l'action d'un modificateur.
 
 ### `desc`
@@ -426,6 +436,8 @@ Introduit les tags d'un sous-type : `agent ActImmune is Immune with Active`.
 
 ### `without`
 Retire un caractère hérité du parent : `agent Sleek is Base without Mobile, energie`.
+Dans une action de label, exclut des sous-labels de la cible : `deactivate @simu without
+@special` (plusieurs : `without @a, @b`). Voir `@nom` et `deactivate`.
 
 ### `y`
 Coordonnée verticale de la case de l'agent, en condition de comportement : `y == 1`, `y > 0`.

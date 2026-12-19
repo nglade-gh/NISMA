@@ -357,6 +357,25 @@ scripts ; les scripts, tutoriels et exemples de la documentation sont désormais
   `verify_turing.py` attend `Set(B, 1..8, OFF); Set(M, 0, OFF)` ; vérifié dans le moteur NF
   (modificateur éteint au pas suivant la pose de `fini`, comportements 1..8 éteints, bande triée).
 
+### 2.11 Labels `@nom` et portée par indentation (2026-12-19)
+
+- `@nom` ouvre un label, `@end_nom` le ferme ; portée explicite ou par indentation (si le
+  premier contenu est indenté plus que le label, le déindent ferme ; `@end_nom` accepté).
+  Noms uniques ; préfixe `end_` réservé ; code sans label inchangé.
+- Le label rassemble les objets activables de toutes les sections (`B`, `M`, `F`, `S`, `G`,
+  `X`) ; un sous-label est inclus dans son parent. `activate` / `deactivate @label [without
+  @sous_label, …]` s'étendent en `Set(code, id, ON|OFF)` (ordre B, M, F, S, G, X puis id).
+  Les labels ne figurent pas dans le `.nbd2` ; ce ne sont pas des blocs d'exécution EB.
+- Implémentation : `Lexer.SignificantLines` garde l'indentation, `Lexer.Read` tient la pile
+  d'`OpenLabel` et émet un marqueur `@nom` (`LogicalItem.Labels` = parents), `Parser` remplit
+  `Script.Labels` et attache les labels aux règles, modificateurs, déclarations mesurées/
+  géométries/exports/champs et sorties de processus ; `Compiler` construit `_labelInfos` /
+  `_labelMembers`, diffère toutes les actions (`CompilePendingActions`) pour les références
+  avant, valide `without` par descendance. `TokKind.Label` dans `Tokenize`.
+- Atelier : `app.js` ajoute l'indentation de deux espaces après Entrée sur `@nom` (hors
+  `@end_`) et Maj+Tab retire deux espaces. Tests : `scripts/labels.ni`,
+  `NISMA_Lang/tests/verify_labels.py` ; vérification JVM NF temporaire sur les six types.
+
 ## 3. Les exemples
 
 | Exemple | Fichier généré | Caractéristique |
@@ -527,5 +546,5 @@ vérification du build de la solution ; corrections d'annotations périmées
   NISMA_Core ; assemblé par `publish_static.sh` avec `NISMA_Ide --export-static <dossier>`.
 - Dossier exporté : `wwwroot` (`index.html`, `app.css`, `app.js`, `nisma-wasm.js`),
   `_framework/` (WASM), `data/{examples,help,tutorials,about}.json` + `data/tutorials/*.json`,
-  `nisma-config.json`. Mesures : 4,9 Mo / 1,78 Mo gzip ; 10 scripts identiques au CLI ;
+  `nisma-config.json`. Mesures : 4,9 Mo / 1,78 Mo gzip ; scripts identiques au CLI ;
   `postMessage` seulement (pas de handoff sans serveur).

@@ -95,6 +95,21 @@ public sealed class Compiler
     /// <summary>Identifiants des comportements produits pour chaque bloc nommé `## bloc`.</summary>
     private readonly Dictionary<string, List<int>> _blockBehaviours = new(StringComparer.Ordinal);
 
+    private sealed record LabelMember(string Code, int Id);
+    private sealed record PendingBehaviourActions(Behaviour Behaviour, int Line, IReadOnlyList<string> Actions,
+        int? SubjectGrainId, bool Neighbour);
+    private sealed record PendingModifierActions(SimulationModifier Modifier, int Index, int Line,
+        IReadOnlyList<string> Actions);
+
+    /// <summary>Arbre des labels @nom : parent = label englobant.</summary>
+    private readonly Dictionary<string, LabelInfo> _labelInfos = new(StringComparer.Ordinal);
+
+    /// <summary>Membres activables de chaque label, dans l'ordre de déclaration.</summary>
+    private readonly Dictionary<string, List<LabelMember>> _labelMembers = new(StringComparer.Ordinal);
+
+    private readonly List<PendingBehaviourActions> _pendingBehaviourActions = new();
+    private readonly List<PendingModifierActions> _pendingModifierActions = new();
+
     private int _gridWidth = 50;
     private int _gridHeight = 50;
     private int _seed;
@@ -125,6 +140,13 @@ public sealed class Compiler
         var model = new NbdModel();
         var root = model.Model;
 
+        foreach (var label in _script.Labels)
+        {
+            if (!_labelInfos.TryAdd(label.Name, label))
+                throw new ScriptException(label.Line, $"label « @{label.Name} » déclaré deux fois");
+            _labelMembers[label.Name] = new List<LabelMember>();
+        }
+
         RegisterDeclarations(model, root);
         AddMeasures(root);
         AddGeometries(root);
@@ -135,6 +157,7 @@ public sealed class Compiler
         AddProcessBehaviours(root);
         AddStart(model);
         AddModifiers(root);
+        CompilePendingActions();
 
         foreach (var declaration in _script.Declarations)
         {
@@ -284,8 +307,10 @@ public sealed class Compiler
                 case FieldDecl field:
                     if (_fieldIds.ContainsKey(field.Name))
                         throw new ScriptException(field.Line, $"champ « {field.Name} » déclaré deux fois");
-                    _fieldIds[field.Name] = _fieldIds.Count;
+                    var fieldId = _fieldIds.Count;
+                    _fieldIds[field.Name] = fieldId;
                     _fieldDecls.Add(field);
+                    RegisterLabelMember(field.Labels, "F", fieldId);
                     break;
 
                 case MeasureDecl measure:
@@ -682,6 +707,7 @@ public sealed class Compiler
             if (!decl.Enabled) measure.Enabled = false;
             if (!string.IsNullOrWhiteSpace(decl.Description)) measure.Description = decl.Description;
             root.Measures.Add(measure);
+            RegisterLabelMember(decl.Labels, "S", measure.Id!.Value);
             Consume(decl, $"mesure « {decl.Name} »");
         }
     }
@@ -737,6 +763,7 @@ public sealed class Compiler
             if (!decl.Enabled) geometry.Enabled = false;
             if (!string.IsNullOrWhiteSpace(decl.Description)) geometry.Description = decl.Description;
             root.Geometries.Add(geometry);
+            RegisterLabelMember(decl.Labels, "G", geometry.Id!.Value);
             Consume(decl, $"géométrie « {decl.Name} »");
         }
     }
@@ -806,6 +833,7 @@ public sealed class Compiler
             }
 
             root.Exports.Add(export);
+            RegisterLabelMember(decl.Labels, "X", export.Id!.Value);
             Consume(decl, $"export « {decl.Name} »");
         }
     }
@@ -864,13 +892,14 @@ public sealed class Compiler
                     behaviour.Reaction.Add(new Reaction(subject.Id, productId) { SourceReactive = 0 });
                 }
 
+                // Les actions sont compilées après que tous les objets et labels existent :
+                // un label peut contenir des comportements ou modificateurs déclarés plus bas.
                 if (rule.Actions.Count > 0)
-                    // NetBioDyn ne sépare plus les commandes par une virgule : « ; » entre deux
-                    // commandes d'une même ligne (le « , » y reste le séparateur d'arguments)
-                    behaviour.Actions = string.Join("; ", rule.Actions.Select(a =>
-                        CompileAction(a, rule.Line, subject.Id, rule.Neighbour)));
+                    _pendingBehaviourActions.Add(new PendingBehaviourActions(behaviour, rule.Line,
+                        rule.Actions, subject.Id, rule.Neighbour));
 
                 root.Behaviours.Add(behaviour);
+                RegisterLabelMember(rule.Labels, "B", index);
                 if (rule.Group is not null)
                 {
                     if (!_blockBehaviours.TryGetValue(rule.Group, out var blockIds))
@@ -1153,6 +1182,7 @@ public sealed class Compiler
             };
             if (condition is not null) ApplyCondition(behaviour, condition, transition.Line);
             root.Behaviours.Add(behaviour);
+            RegisterLabelMember(transition.Labels, "B", index);
             Consume(transition, $"comportement « {name} »");
             index++;
         }
@@ -1184,6 +1214,7 @@ public sealed class Compiler
                 .ToList();
             if (condition is not null) ApplyCondition(behaviour, condition, reaction.Line);
             root.Behaviours.Add(behaviour);
+            RegisterLabelMember(reaction.Labels, "B", index);
             Consume(reaction, $"comportement de voisinage vers « {product} »");
             index++;
         }
@@ -1280,6 +1311,11 @@ public sealed class Compiler
 
     private void AddModifiers(NISMA_Core.Model root)
     {
+        // les modificateurs appartiennent à leurs labels avant toute compilation d'action,
+        // car une action de modificateur peut viser un label qui contient des modificateurs
+        for (var i = 0; i < _script.Modifiers.Count; i++)
+            RegisterLabelMember(_script.Modifiers[i].Labels, "M", i);
+
         var index = 0;
         foreach (var modifier in _script.Modifiers)
         {
@@ -1291,12 +1327,123 @@ public sealed class Compiler
                 _ => throw new ScriptException(modifier.Line, "déclencheur inconnu"),
             };
 
-            var actions = string.Join("; ", modifier.Actions.Select(action =>
-                CompileAction(action, modifier.Line, modifierId: index)));
-            root.Modifiers.Add(new SimulationModifier($"modifier/{index + 1}", formula, actions)
-                { Id = index });
+            var compiled = new SimulationModifier($"modifier/{index + 1}", formula) { Id = index };
+            root.Modifiers.Add(compiled);
+            if (modifier.Actions.Count > 0)
+                _pendingModifierActions.Add(new PendingModifierActions(compiled, index, modifier.Line,
+                    modifier.Actions));
             index++;
         }
+    }
+
+    private void RegisterLabelMember(IReadOnlyList<string>? labels, string code, int id)
+    {
+        if (labels is null) return;
+        foreach (var label in labels)
+        {
+            if (!_labelMembers.TryGetValue(label, out var members))
+            {
+                members = new List<LabelMember>();
+                _labelMembers[label] = members;
+            }
+
+            var member = new LabelMember(code, id);
+            if (!members.Contains(member)) members.Add(member);
+        }
+    }
+
+    private void CompilePendingActions()
+    {
+        foreach (var pending in _pendingBehaviourActions)
+            // NetBioDyn ne sépare plus les commandes par une virgule : « ; » entre deux
+            // commandes d'une même ligne (le « , » y reste le séparateur d'arguments)
+            pending.Behaviour.Actions = string.Join("; ", pending.Actions.Select(action =>
+                CompileAction(action, pending.Line, pending.SubjectGrainId, pending.Neighbour)));
+
+        foreach (var pending in _pendingModifierActions)
+            pending.Modifier.Actions = string.Join("; ", pending.Actions.Select(action =>
+                CompileAction(action, pending.Line, modifierId: pending.Index)));
+    }
+
+    private static int LabelTargetOrder(string code) => code switch
+    {
+        "B" => 0,
+        "M" => 1,
+        "F" => 2,
+        "S" => 3,
+        "G" => 4,
+        "X" => 5,
+        _ => 6,
+    };
+
+    private static string LabelName(Lexer.Tok token) => token.Text[1..];
+
+    private bool IsDescendantLabel(string child, string ancestor)
+    {
+        var current = child;
+        while (_labelInfos.TryGetValue(current, out var info) && info.Parent is not null)
+        {
+            if (info.Parent == ancestor) return true;
+            current = info.Parent;
+        }
+
+        return false;
+    }
+
+    private string CompileLabelAction(List<Lexer.Tok> tokens, int line, string toggle)
+    {
+        var target = LabelName(tokens[1]);
+        if (!_labelInfos.ContainsKey(target))
+            throw new ScriptException(line, $"label « @{target} » inconnu");
+
+        var excluded = new HashSet<string>(StringComparer.Ordinal);
+        var index = 2;
+        while (index < tokens.Count)
+        {
+            if (!tokens[index].Is("without"))
+                throw new ScriptException(line,
+                    $"texte inattendu « {tokens[index].Text} » (attendu : without @sous_label)");
+            index++;
+            if (index >= tokens.Count || tokens[index].Kind != Lexer.TokKind.Label)
+                throw new ScriptException(line, "attendu @sous_label après without");
+            while (true)
+            {
+                if (tokens[index].Kind != Lexer.TokKind.Label)
+                    throw new ScriptException(line, "attendu @sous_label après without");
+                var excludedName = LabelName(tokens[index]);
+                if (!_labelInfos.ContainsKey(excludedName))
+                    throw new ScriptException(line, $"label « @{excludedName} » inconnu");
+                if (!IsDescendantLabel(excludedName, target))
+                    throw new ScriptException(line,
+                        $"« @{excludedName} » n'est pas un sous-label de « @{target} »");
+                excluded.Add(excludedName);
+                index++;
+                if (index < tokens.Count && tokens[index].Is(","))
+                {
+                    index++;
+                    continue;
+                }
+
+                break;
+            }
+        }
+
+        var excludedMembers = new HashSet<LabelMember>();
+        foreach (var name in excluded)
+            foreach (var member in _labelMembers[name])
+                excludedMembers.Add(member);
+
+        var members = _labelMembers[target].Where(member => !excludedMembers.Contains(member))
+            .OrderBy(member => LabelTargetOrder(member.Code))
+            .ThenBy(member => member.Id)
+            .ToList();
+        if (members.Count == 0)
+            throw new ScriptException(line,
+                excluded.Count == 0
+                    ? $"le label « @{target} » ne contient aucun élément activable"
+                    : $"le label « @{target} » ne contient plus d'élément activable après les exclusions");
+
+        return string.Join("; ", members.Select(member => $"Set({member.Code}, {member.Id}, {toggle})"));
     }
 
     private string CompileAction(string text, int line, int? subjectGrainId = null, bool neighbourRule = false,
@@ -1340,10 +1487,13 @@ public sealed class Compiler
         // qui porte l'action, via son id (Set(M, id, OFF|ON)).
         if (tokens[0].Is("deactivate") || tokens[0].Is("activate"))
         {
+            var toggle = tokens[0].Is("activate") ? "ON" : "OFF";
+            if (tokens.Count >= 2 && tokens[1].Kind == Lexer.TokKind.Label)
+                return CompileLabelAction(tokens, line, toggle);
             if (tokens.Count != 2 || tokens[1].Kind != Lexer.TokKind.Word)
                 throw new ScriptException(line,
-                    "attendu : deactivate NOM (bloc ## de # model), deactivate self (modificateur), ou activate");
-            var toggle = tokens[0].Is("activate") ? "ON" : "OFF";
+                    "attendu : deactivate NOM (bloc ## de # model), deactivate self (modificateur), " +
+                    "deactivate @label [without @sous_label], ou activate");
             if (tokens[1].Text == "self")
             {
                 if (modifierId is not int selfId)

@@ -398,6 +398,39 @@ modificateur se séparent par `;`. `deactivate BLOC` éteint un bloc `##` de `# 
 `deactivate self` éteint le modificateur lui-même (`Set(M, id, OFF)`) — utile quand il a fini
 son travail, comme dans la machine de Turing (`scripts/turing.ni`).
 
+### Labels `@nom`
+
+Un label nomme une partie du script, pas forcément un bloc `##` : il peut contenir des
+comportements, des modificateurs, des mesures, des géométries, des exports et des champs,
+sur plusieurs sections. Il s'ouvre par `@nom` et se ferme par `@end_nom` ; s'il est indenté,
+l'indentation définit aussi sa portée (et `@end_nom` reste accepté). L'atelier indente
+automatiquement la ligne suivant `@nom`.
+
+```
+@init
+  # measures
+  ## Proies
+    shape rect 0 0 59 59
+    property proies count Proie
+@end_init
+
+@simu
+  # modifiers
+  at step 30: deactivate @simu without @special
+  # model
+  ## croissance
+  Proie -> Proie when masse < 12
+  @special
+    ## predation
+    Predateur -> Predateur when finds Proie >= 1
+  @end_special
+@end_simu
+```
+
+Un sous-label (`@special` dans `@simu`) appartient aussi à son parent : `deactivate @simu`
+l'éteint, `deactivate @simu without @special` l'exclut. Plusieurs exclusions :
+`without @a, @b`. Un code sans label n'est pas modifié par cette syntaxe.
+
 ## 7bis. Décrire un processus
 
 Quand un agent traverse des états, la section `# process` remplace avantageusement une

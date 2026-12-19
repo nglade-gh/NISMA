@@ -294,7 +294,7 @@ conserve `NISMA_Core`/`NISMA_Wasm` entiers au trimming (`TrimmerRootAssembly`).
 publish WASM + export. `app.js` lit `nisma-config.json` puis bascule sur les JSON locaux et
 `nisma-wasm.js` (compilation WASM) ; en session liée, statique = `postMessage` seulement (pas de
 jeton). Mesures et vérifications : `NISMA_Ide/README.md` (4,9 Mo décompressés, 1,78 Mo gzip,
-démarrage ≈ 0,37 s, 10 scripts identiques au CLI au SHA-256 près).
+démarrage ≈ 0,37 s, scripts identiques au CLI au SHA-256 près).
 
 ### 2.16 Modificateur qui se désactive lui-même ; actions multiples sur une ligne (2026-12-19)
 
@@ -306,6 +306,27 @@ est une liste, `Parser.ActionsText` sépare sur `;` comme pour les comportements
 `Compiler.AddModifiers` joint les `CompileAction(..., modifierId: index)`. La démo
 `scripts/turing.ni` s'éteint après avoir éteint le bloc `machine` (`deactivate machine ;
 deactivate self`) ; `verify_turing.py` contrôle `Set(M, 0, OFF)`.
+
+### 2.17 Labels `@nom` : ensembles nommés et portée par indentation (2026-12-19)
+
+- Un label `@nom` … `@end_nom` (noms uniques, préfixe `end_` réservé) regroupe tous les
+  objets activables déclarés entre ses bornes, à travers les sections : comportements `B`,
+  modificateurs `M`, champs `F`, mesures `S`, géométries `G`, exports `X`. Les sous-labels
+  appartiennent au parent ; `activate` / `deactivate @label` (et `without @sous_label, …`)
+  se développent en `Set(B|M|F|S|G|X, id, ON|OFF)` triés par type puis id.
+- Portée : si le premier contenu est indenté plus que `@nom`, l'indentation ferme le label
+  au retour à l'indentation du label ; `@end_nom` reste accepté. Sinon `@end_nom` est obligatoire. Les scripts
+  sans label ne changent pas (indentation ignorée ailleurs).
+- `Lexer` : `LogicalItem.Labels` (pile de labels actifs), marqueurs `@nom` au Parser,
+  `SignificantLines` conserve l'indentation (espaces, tabulation = 2), `TokKind.Label`,
+  fermeture `@end_nom` avec validation de la pile ; `Syntax` : `LabelInfo`, labels portés par
+  `Rule`, `ModifierDecl`, `FieldDecl`, `MeasureDecl`, `GeometryDecl`, `ExportDecl`,
+  `TransitionDecl`, `StateReactionDecl` ; `Compiler` : `_labelInfos` / `_labelMembers`,
+  actions compilées en seconde passe (`CompilePendingActions`) pour les références avant,
+  `without` vérifie la descendance. Tests : `scripts/labels.ni` + `verify_labels.py` ;
+  vérifié dans le moteur NF (champ, mesure, géométrie, export, comportements, modificateurs).
+- Atelier : indentation automatique de deux espaces après Entrée sur une ligne `@nom`
+  (Maj+Tab retire deux espaces) dans `NISMA_Ide/wwwroot/app.js`.
 
 ## 3. Modèle objet
 

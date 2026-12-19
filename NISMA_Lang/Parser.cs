@@ -28,6 +28,15 @@ public sealed class Parser
         while (!AtEnd)
         {
             var item = Current;
+            if (item.Text.StartsWith("@", StringComparison.Ordinal))
+            {
+                var name = item.Text[1..];
+                var parent = item.Labels is { Count: > 0 } ? item.Labels[^1] : null;
+                script.Labels.Add(new LabelInfo(item.Line, name, parent));
+                _pos++;
+                continue;
+            }
+
             var tokens = Tokenize(item.Line, item.Text);
             switch (item.Section)
             {
@@ -184,7 +193,7 @@ public sealed class Parser
                 }
             }
 
-            return new FieldDecl(line, name, fieldColor, diffusion, halfLife, directions, opacity);
+            return new FieldDecl(line, name, fieldColor, diffusion, halfLife, directions, opacity, item.Labels);
         }
 
         if (head.Is("agent"))
@@ -335,18 +344,18 @@ public sealed class Parser
         {
             var period = ExpectInt(tokens, 1, line);
             if (!tokens[2].Is("steps")) throw new ScriptException(line, "attendu « steps »");
-            return new ModifierDecl(line, "every", period, null, ActionsText(tokens, 3, line));
+            return new ModifierDecl(line, "every", period, null, ActionsText(tokens, 3, line), item.Labels);
         }
 
         if (tokens[0].Is("at") && tokens.Count > 1 && tokens[1].Is("step"))
-            return new ModifierDecl(line, "at", ExpectInt(tokens, 2, line), null, ActionsText(tokens, 3, line));
+            return new ModifierDecl(line, "at", ExpectInt(tokens, 2, line), null, ActionsText(tokens, 3, line), item.Labels);
 
         if (tokens[0].Is("when"))
         {
             var (cond, next) = new ConditionReader(tokens, 1, line).ReadOr();
             if (next >= tokens.Count || !tokens[next].Is("everywhere"))
                 throw new ScriptException(line, "attendu « everywhere » après la condition du modificateur");
-            return new ModifierDecl(line, "when", 0, cond, ActionsText(tokens, next + 1, line));
+            return new ModifierDecl(line, "when", 0, cond, ActionsText(tokens, next + 1, line), item.Labels);
         }
 
         throw new ScriptException(line, $"déclencheur inconnu « {tokens[0].Text} »");
@@ -414,8 +423,9 @@ public sealed class Parser
         public bool Enabled { get; set; } = true;
         public string? Description { get; set; }
         public int? Id { get; set; }
+        public IReadOnlyList<string>? Labels { get; set; }
 
-        public MeasureDecl Build() => new(Line, Name, Shapes, Properties, Cadence, Enabled, Description, Id);
+        public MeasureDecl Build() => new(Line, Name, Shapes, Properties, Cadence, Enabled, Description, Id, Labels);
     }
 
     private sealed class GeometryBuilder
@@ -427,8 +437,9 @@ public sealed class Parser
         public bool Enabled { get; set; } = true;
         public string? Description { get; set; }
         public int? Id { get; set; }
+        public IReadOnlyList<string>? Labels { get; set; }
 
-        public GeometryDecl Build() => new(Line, Name, Shapes, Targets, Enabled, Description, Id);
+        public GeometryDecl Build() => new(Line, Name, Shapes, Targets, Enabled, Description, Id, Labels);
     }
 
     private sealed class ExportBuilder
@@ -443,9 +454,10 @@ public sealed class Parser
         public bool Enabled { get; set; } = true;
         public string? Description { get; set; }
         public int? Id { get; set; }
+        public IReadOnlyList<string>? Labels { get; set; }
 
         public ExportDecl Build() => new(Line, Name, FileName, Separator, DecimalSeparator, Predicate,
-            Columns, Enabled, Description, Id);
+            Columns, Enabled, Description, Id, Labels);
     }
 
     private void ParseMeasureItem(LogicalItem item, List<Tok> tokens)
@@ -454,7 +466,7 @@ public sealed class Parser
         if (item.Text == "block")
         {
             var name = item.Group!;
-            if (!_measureByName.TryAdd(name, new MeasureBuilder { Line = line, Name = name }))
+            if (!_measureByName.TryAdd(name, new MeasureBuilder { Line = line, Name = name, Labels = item.Labels }))
                 throw new ScriptException(line, $"mesure « {name} » déclarée deux fois");
             _measureBuilders.Add(_measureByName[name]);
             return;
@@ -500,7 +512,7 @@ public sealed class Parser
         if (item.Text == "block")
         {
             var name = item.Group!;
-            if (!_geometryByName.TryAdd(name, new GeometryBuilder { Line = line, Name = name }))
+            if (!_geometryByName.TryAdd(name, new GeometryBuilder { Line = line, Name = name, Labels = item.Labels }))
                 throw new ScriptException(line, $"géométrie « {name} » déclarée deux fois");
             _geometryBuilders.Add(_geometryByName[name]);
             return;
@@ -541,7 +553,7 @@ public sealed class Parser
         if (item.Text == "block")
         {
             var name = item.Group!;
-            if (!_exportByName.TryAdd(name, new ExportBuilder { Line = line, Name = name }))
+            if (!_exportByName.TryAdd(name, new ExportBuilder { Line = line, Name = name, Labels = item.Labels }))
                 throw new ScriptException(line, $"export « {name} » déclaré deux fois");
             _exportBuilders.Add(_exportByName[name]);
             return;
@@ -994,7 +1006,7 @@ public sealed class Parser
         }
 
         script.Rules.Add(new Rule(line, label, item.Group, subject, neighbour, product, kind, condition,
-            probability, actions));
+            probability, actions, item.Labels));
     }
 
     private readonly Dictionary<string, double> _blockProbabilities = new(StringComparer.Ordinal);
@@ -1070,7 +1082,7 @@ public sealed class Parser
             var (condition, end) = ReadTrailingCondition(rule, nextToken, line);
             EnsureEnd(rule, end, line, "sortie d'état");
             script.Declarations.Add(new TransitionDecl(line, process, state, target, condition, null,
-                TransitionKind.Becomes, period));
+                TransitionKind.Becomes, period, item.Labels));
             return;
         }
 
@@ -1088,7 +1100,7 @@ public sealed class Parser
             var (condition, end) = ReadTrailingCondition(rule, index, line);
             EnsureEnd(rule, end, line, "sortie d'état");
             script.Declarations.Add(new TransitionDecl(line, process, state, null, condition, after,
-                TransitionKind.Dies));
+                TransitionKind.Dies, Labels: item.Labels));
             return;
         }
 
@@ -1106,7 +1118,7 @@ public sealed class Parser
             var (period, next) = ReadPeriod(rule, cursor + 3, line);
             var (condition, end) = ReadTrailingCondition(rule, next, line);
             EnsureEnd(rule, end, line, "action de voisinage");
-            script.Declarations.Add(new StateReactionDecl(line, process, state, neighbour, to, condition, period));
+            script.Declarations.Add(new StateReactionDecl(line, process, state, neighbour, to, condition, period, item.Labels));
             return;
         }
 

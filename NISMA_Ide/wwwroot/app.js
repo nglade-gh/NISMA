@@ -549,6 +549,7 @@
   // ---------------------------------------------------------------- événements
 
   source.addEventListener('input', function () {
+    alignClosingLabel();
     render();
     save();
     updateSendState();
@@ -558,7 +559,41 @@
   source.addEventListener('keydown', function (event) {
     if (event.key === 'Tab') {
       event.preventDefault();
-      insertAtCursor('  ');
+      if (event.shiftKey) {
+        var start = source.selectionStart;
+        var end = source.selectionEnd;
+        var lineStart = source.value.lastIndexOf('\n', start - 1) + 1;
+        var prefix = source.value.slice(lineStart, start);
+        var removed = prefix.match(/ {1,2}$/);
+        if (removed) {
+          source.value = source.value.slice(0, start - removed[0].length) +
+            source.value.slice(end);
+          source.selectionStart = source.selectionEnd = start - removed[0].length;
+          render();
+          save();
+        }
+      } else {
+        insertAtCursor('  ');
+      }
+      return;
+    }
+    if (event.key === 'Enter' && !event.ctrlKey && !event.metaKey && !event.altKey) {
+      event.preventDefault();
+      var start = source.selectionStart;
+      var end = source.selectionEnd;
+      var lineStart = source.value.lastIndexOf('\n', start - 1) + 1;
+      var lineText = source.value.slice(lineStart, start);
+      var indentMatch = /^[ \t]*/.exec(lineText);
+      var indent = indentMatch ? indentMatch[0] : '';
+      var trimmed = lineText.trim();
+      // Ouverture d'un label @nom : la ligne suivante est indentée d'un cran.
+      var extra = /^@(?!end_)[A-Za-z_][A-Za-z0-9_]*$/.test(trimmed) ? '  ' : '';
+      var insertion = '\n' + indent + extra;
+      source.value = source.value.slice(0, start) + insertion + source.value.slice(end);
+      source.selectionStart = source.selectionEnd = start + insertion.length;
+      render();
+      save();
+      updateSendState();
       return;
     }
     if ((event.ctrlKey || event.metaKey) && event.key === 'Enter') {
@@ -571,6 +606,34 @@
       saveAs();
     }
   });
+
+  // Un @end_nom complet se replace à l'indentation de son @nom d'ouverture.
+  function alignClosingLabel() {
+    var pos = source.selectionStart;
+    if (pos !== source.selectionEnd) return;
+    var value = source.value;
+    var lineStart = value.lastIndexOf('\n', pos - 1) + 1;
+    var lineEnd = value.indexOf('\n', pos);
+    if (lineEnd < 0) lineEnd = value.length;
+    if (pos !== lineEnd) return;
+    var line = value.slice(lineStart, lineEnd);
+    var match = /^([ \t]*)(@end_[A-Za-z_][A-Za-z0-9_]*)$/.exec(line);
+    if (!match) return;
+    var name = match[2].slice(5);
+    var needle = '@' + name;
+    var previous = value.slice(0, lineStart).split('\n');
+    var expected = null;
+    for (var i = previous.length - 1; i >= 0; i--) {
+      var text = previous[i].trim();
+      if (text === needle) {
+        expected = /^[ \t]*/.exec(previous[i])[0];
+        break;
+      }
+    }
+    if (expected === null || expected === match[1]) return;
+    source.value = value.slice(0, lineStart) + expected + match[2] + value.slice(lineEnd);
+    source.selectionStart = source.selectionEnd = lineStart + expected.length + match[2].length;
+  }
 
   function insertAtCursor(text) {
     var start = source.selectionStart;

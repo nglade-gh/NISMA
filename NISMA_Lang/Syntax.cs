@@ -65,7 +65,8 @@ public sealed record PropertyDecl(int Line, string Name, string Type, string Val
 /// <summary>Variable globale typée : <c>variable NOM TYPE VALEUR</c>.</summary>
 public sealed record VariableDecl(int Line, string Name, string Type, string Value) : Declaration(Line);
 
-public sealed record FieldDecl(int Line, string Name, string? Color, double Diffusion, int HalfLife, int Directions, int Opacity)
+public sealed record FieldDecl(int Line, string Name, string? Color, double Diffusion, int HalfLife, int Directions, int Opacity,
+    IReadOnlyList<string>? Labels = null)
     : Declaration(Line);
 
 /// <summary>Production, influence ou perméabilité d'un champ par un grain.</summary>
@@ -135,9 +136,11 @@ public sealed record Rule(
     RuleKind Kind,
     Cond? Condition,
     double Probability,
-    IReadOnlyList<string> Actions);
+    IReadOnlyList<string> Actions,
+    IReadOnlyList<string>? Labels = null);
 
-public sealed record ModifierDecl(int Line, string Trigger, int Period, Cond? Condition, IReadOnlyList<string> Actions);
+public sealed record ModifierDecl(int Line, string Trigger, int Period, Cond? Condition,
+    IReadOnlyList<string> Actions, IReadOnlyList<string>? Labels = null);
 
 // ---------------------------------------------------------------------------
 // Mesures, géométries, exports
@@ -173,7 +176,8 @@ public sealed record MeasureDecl(
     int Cadence,
     bool Enabled,
     string? Description,
-    int? Id)
+    int? Id,
+    IReadOnlyList<string>? Labels = null)
     : Declaration(Line);
 
 /// <summary>Une cible de géométrie : agent (grain ou tous, ouvert/bloqué) ou champ (mode).</summary>
@@ -195,7 +199,8 @@ public sealed record GeometryDecl(
     IReadOnlyList<GeometryTargetSpec> Targets,
     bool Enabled,
     string? Description,
-    int? Id)
+    int? Id,
+    IReadOnlyList<string>? Labels = null)
     : Declaration(Line);
 
 /// <summary>Une colonne d'export ; les noms de mesure, grain et champ sont résolus à la compilation.</summary>
@@ -223,7 +228,8 @@ public sealed record ExportDecl(
     IReadOnlyList<ExportColumnSpec> Columns,
     bool Enabled,
     string? Description,
-    int? Id)
+    int? Id,
+    IReadOnlyList<string>? Labels = null)
     : Declaration(Line);
 
 public abstract record StartItem(int Line);
@@ -235,6 +241,9 @@ public sealed record StartAt(int Line, string Agent, int X, int Y) : StartItem(L
 /// <summary>« Agent in rect (x1,y1)-(x2,y2) » : remplit toutes les cases du rectangle, coins inclus.</summary>
 public sealed record StartRect(int Line, string Agent, int X1, int Y1, int X2, int Y2) : StartItem(Line);
 
+/// <summary>Déclaration d'un label @nom : parent = label englobant, ou null.</summary>
+public sealed record LabelInfo(int Line, string Name, string? Parent);
+
 /// <summary>Un script analysé, prêt à être compilé.</summary>
 public sealed class Script
 {
@@ -242,4 +251,5 @@ public sealed class Script
     public List<Rule> Rules { get; } = new();
     public List<ModifierDecl> Modifiers { get; } = new();
     public List<StartItem> Start { get; } = new();
+    public List<LabelInfo> Labels { get; } = new();
 }
