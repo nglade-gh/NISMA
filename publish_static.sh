@@ -25,8 +25,30 @@ fi
 export DOTNET_SYSTEM_GLOBALIZATION_INVARIANT=1
 export DOTNET_CLI_TELEMETRY_OPTOUT=1
 
-echo "== compilateur NISMA_Wasm (Release, browser-wasm)"
-( cd "$here" && "$DOTNET" publish NISMA_Wasm/NISMA_Wasm.csproj -c Release --nologo -v q )
+# La TFM suit le SDK installé : sur SDK 9/10, le workload wasm-tools installé est celui de
+# cette version (wasm-tools-net8 est un workload séparé). NISMA_WASM_TFM force une TFM.
+if [ -n "${NISMA_WASM_TFM:-}" ]; then
+  tfm=$NISMA_WASM_TFM
+else
+  sdk_version=$("$DOTNET" --version 2>/dev/null || echo "")
+  sdk_major=${sdk_version%%.*}
+  case "$sdk_major" in
+    8) tfm=net8.0 ;;
+    9) tfm=net9.0 ;;
+    ''|*[!0-9]*) tfm=net8.0 ;;
+    *) if [ "$sdk_major" -ge 10 ]; then tfm=net10.0; else tfm=net8.0; fi ;;
+  esac
+fi
+
+echo "== compilateur NISMA_Wasm (Release, browser-wasm, $tfm)"
+if ! ( cd "$here" && "$DOTNET" publish NISMA_Wasm/NISMA_Wasm.csproj -c Release --nologo -v q \
+        -p:WasmTargetFramework="$tfm" ); then
+  echo "ECHEC du publish WASM. Si le SDK installé n'a pas le workload wasm-tools de sa version :" >&2
+  echo "  SDK 8 : dotnet workload install wasm-tools" >&2
+  echo "  SDK 9/10 : dotnet workload install wasm-tools          (TFM net9/net10, choisie par défaut)" >&2
+  echo "             ou dotnet workload install wasm-tools-net8 puis NISMA_WASM_TFM=net8.0 $0 ..." >&2
+  exit 1
+fi
 
 echo "== export statique vers $target"
 NISMA_ALLOWED_RETURN_ORIGINS="$origins" \

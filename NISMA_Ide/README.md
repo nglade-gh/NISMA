@@ -106,10 +106,14 @@ cd NISMA
 python3 -m http.server 8080 -d dist/static
 ```
 
-Prérequis : SDK .NET 8 et workload `wasm-tools` (`dotnet workload install wasm-tools`) sur la
-machine qui construit l'export. Le script publie `NISMA_Wasm` (`[JSExport]` autour de
-`NISMA_Lang` + `NISMA_Core`, `-c Release -r browser-wasm`), puis `NISMA_Ide --export-static`
-assemble le dossier :
+Prérequis : SDK .NET 8 ou plus récent avec le workload `wasm-tools` de **sa** version
+(`dotnet workload install wasm-tools`) sur la machine qui construit l'export. `publish_static.sh`
+lit la version du SDK (`dotnet --version`) et publie `NISMA_Wasm` dans la TFM correspondante —
+`net8.0` sur SDK 8, `net9.0` sur SDK 9, `net10.0` sur SDK 10 — pour utiliser le workload
+installé de ce SDK. Sur SDK 9/10, cibler explicitement net8.0 demande le workload séparé
+`wasm-tools-net8` et l'option `NISMA_WASM_TFM=net8.0 ./publish_static.sh …`. Le script publie
+`NISMA_Wasm` (`[JSExport]` autour de `NISMA_Lang` + `NISMA_Core`, `-c Release -r browser-wasm`),
+puis `NISMA_Ide --export-static` assemble le dossier :
 
 - `index.html`, `app.css`, `app.js`, `nisma-wasm.js` (copie de `wwwroot`) ;
 - `_framework/` : runtime .NET + compilateur WASM (≈ 4,6 Mo décompressés, `dotnet.js` compris) ;
@@ -127,7 +131,7 @@ liée reste identique (source en fragment, nonce, bandeau, bouton d'envoi) mais 
 seulement** : `/api/handoff` n'existe pas sans serveur ; sans ouvrant, le bouton d'envoi affiche
 « envoi impossible en mode statique : rouvrez NISMA depuis NetBioDyn ».
 
-Mesures du 19 décembre 2026 sur chouette : dossier complet 4,9 Mo (dont `_framework` 4,6 Mo),
+Mesures du 19 décembre 2026 sur chouette (SDK 8, `net8.0`) : dossier complet 4,9 Mo (dont `_framework` 4,6 Mo),
 archive gzip 1,78 Mo ; démarrage du runtime ≈ 0,37 s ; première compilation d'un script ≈ 0,9 s,
 erreurs de syntaxe en ≈ 25 ms ; sortie **identique octet pour octet** au CLI sur les 10
 `scripts/*.ni` (SHA-256 comparés). Limite connue : pas de cache-busting sur `app.js`/`data/*.json`

@@ -509,7 +509,8 @@ vérification du build de la solution ; corrections d'annotations périmées
 
 ### Export statique
 
-- `NISMA_Wasm` : `[JSExport]` `Compile(script)` pour browser-wasm, même contrat JSON que
+- `NISMA_Wasm` : `[JSExport]` `Compile(script)` pour browser-wasm (TFM = celle du SDK via
+  `WasmTargetFramework`), même contrat JSON que
   `/api/compile`, mêmes sources NISMA_Lang (6 fichiers repris, sans son `Program.cs`) et
   NISMA_Core ; assemblé par `publish_static.sh` avec `NISMA_Ide --export-static <dossier>`.
 - Dossier exporté : `wwwroot` (`index.html`, `app.css`, `app.js`, `nisma-wasm.js`),

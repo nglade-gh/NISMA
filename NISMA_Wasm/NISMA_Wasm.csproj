@@ -1,6 +1,9 @@
 <Project Sdk="Microsoft.NET.Sdk">
   <PropertyGroup>
-    <TargetFramework>net8.0</TargetFramework>
+    <!-- publish_static.sh choisit la TFM du SDK installé (net8/net9/net10) pour utiliser le
+         workload wasm-tools de ce SDK ; net8.0 par défaut si le projet est publié à la main. -->
+    <WasmTargetFramework Condition="'$(WasmTargetFramework)' == ''">net8.0</WasmTargetFramework>
+    <TargetFramework>$(WasmTargetFramework)</TargetFramework>
     <RuntimeIdentifier>browser-wasm</RuntimeIdentifier>
     <OutputType>Exe</OutputType>
     <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
