@@ -325,6 +325,10 @@ deactivate self`) ; `verify_turing.py` contrôle `Set(M, 0, OFF)`.
   actions compilées en seconde passe (`CompilePendingActions`) pour les références avant,
   `without` vérifie la descendance. Tests : `scripts/labels.ni` + `verify_labels.py` ;
   vérifié dans le moteur NF (champ, mesure, géométrie, export, comportements, modificateurs).
+- Conditions : dans la condition d'un modificateur, `@label is active` (tous actifs),
+  `@label is inactive` (aucun actif) ou `@label is partially active` (mélange) se développe
+  en `IsActive(B|M|F|S|G|X, id)` combinaisons ; test d'état refusé dans un comportement,
+  comme `IsActive` dans NF. `activate` / `deactivate` sont aussi réservés aux modificateurs.
 - Atelier : indentation automatique de deux espaces après Entrée sur une ligne `@nom`
   (Maj+Tab retire deux espaces) dans `NISMA_Ide/wwwroot/app.js`.
 

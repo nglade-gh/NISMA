@@ -2,7 +2,9 @@
 // @init couvre le champ Signal et la mesure Proies ; @simu couvre une géométrie,
 // un export, les modificateurs et les comportements. @special est un sous-label
 // de @simu : « deactivate @simu without @special » éteint tout @simu sauf lui.
-// Les fermetures @end_nom sont conservées ; l'indentation seule suffirait aussi.
+// Un modificateur lit aussi l'état d'un label : « @init is active » se teste comme
+// une condition ordinaire. Les fermetures @end_nom sont conservées ; l'indentation
+// seule suffirait aussi.
 @init
   # declare
   model "Labels" description "Labels @nom : ensembles de comportements, mesures, modificateurs, géométries, exports et champs"
@@ -12,6 +14,9 @@
   agent Proie [Lime] with masse 5
   agent Predateur [Crimson] with masse 12
   field Signal [Orange]
+
+  # variables
+  variable phase double 0
 
   # measures
   ## Proies
@@ -33,6 +38,7 @@
 
   # modifiers
   at step 1: activate @simu
+  when @init is active everywhere: set(P, phase, 1)
   at step 20: deactivate @init
   at step 30: deactivate @simu without @special
 

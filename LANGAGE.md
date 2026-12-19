@@ -423,7 +423,8 @@ at step 300: deactivate growth
 Actions : celles des comportements (`set PROP VALEUR`, `move right|left|up|down`, cf. §8bis),
 plus `pause`, `capture`, `stop`, `activate BLOC`, `deactivate BLOC`, `activate self` /
 `deactivate self`, `activate @label` / `deactivate @label [without @sous_label, …]` (cf. §10bis),
-et `set(P, NOM, VALEUR)` pour modifier une variable globale. Une action par
+et `set(P, NOM, VALEUR)` pour modifier une variable globale. La condition de modificateur
+accepte aussi `@label is active|inactive|partially active` (tests d'état, cf. §10bis). Une action par
 ligne ; deux actions sur la même ligne se séparent par `;` (comme dans un comportement).
 Un modificateur n'a pas de case à lui : une condition de modificateur ne lit pas de
 propriété d'agent (erreur explicite), et les actions `move` et `set PROP` y sont refusées ;
@@ -633,7 +634,8 @@ fermeture :
 Agents, types, grille, variables et `# start` ne sont pas des cibles d'activation : ils sont
 ignorés sans erreur. Un sous-label appartient aussi à son parent (`@simu` contient `@special`).
 
-**Actions.** Dans un modificateur ou une action de comportement :
+**Actions.** Dans une action de modificateur (les actions `Set(...)` sont des méta-actions,
+refusées dans les comportements comme dans NF) :
 
 ```
 activate @init
@@ -674,8 +676,25 @@ et `deactivate bloc` restent inchangés.
 @end_simu
 ```
 
+**Conditions d'état.** Un label se lit aussi dans la condition d'un modificateur, avec
+`@nom is active` (tous les membres actifs), `@nom is inactive` (aucun membre actif) ou
+`@nom is partially active` / `@nom is partly active` (au moins un actif et au moins un
+inactif) :
+
+```
+# modifiers
+when @init is active everywhere: set(P, phase, 1)
+when @simu is partially active everywhere: capture
+```
+
+Chaque forme se développe en `IsActive(code, id)` combinés par `&&` (`active`), par
+`!IsActive(...) && ...` (`inactive`) ou par `(au moins un || ...) && !(tous && ...)`
+(`partially active`). Ce sont des tests d'état : comme `IsActive` dans NF, ils ne
+s'écrivent que dans la condition d'un modificateur, pas dans une condition de
+comportement (erreur explicite). Un label vide ou inconnu est refusé.
+
 `scripts/labels.ni` est la démo complète ; `NISMA_Lang/tests/verify_labels.py` contrôle les
-six types d'objets, le sous-label et l'exclusion.
+six types d'objets, le sous-label, la condition `@init is active` et l'exclusion `without`.
 
 ## 11. Polymorphisme par les tags
 

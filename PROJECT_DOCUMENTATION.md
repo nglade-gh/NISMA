@@ -372,9 +372,15 @@ scripts ; les scripts, tutoriels et exemples de la documentation sont désormais
   géométries/exports/champs et sorties de processus ; `Compiler` construit `_labelInfos` /
   `_labelMembers`, diffère toutes les actions (`CompilePendingActions`) pour les références
   avant, valide `without` par descendance. `TokKind.Label` dans `Tokenize`.
+- Conditions : `LabelStateCond` (`@label is active|inactive|partially active`) dans
+  `ConditionReader`, compilé par `Compiler.LabelStateFormula` en `IsActive(...)` ; refusé
+  dès qu'une condition est compilée avec `cellContext: true` (comportement), accepté dans
+  la condition d'un modificateur. `activate`/`deactivate` (bloc, self, label) sont
+  désormais refusés dans une action de comportement (méta-actions NF).
 - Atelier : `app.js` ajoute l'indentation de deux espaces après Entrée sur `@nom` (hors
   `@end_`) et Maj+Tab retire deux espaces. Tests : `scripts/labels.ni`,
-  `NISMA_Lang/tests/verify_labels.py` ; vérification JVM NF temporaire sur les six types.
+  `NISMA_Lang/tests/verify_labels.py` ; vérification JVM NF temporaire sur les six types
+  et la condition `@init is active`.
 
 ## 3. Les exemples
 

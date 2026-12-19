@@ -1020,10 +1020,37 @@ public sealed class Compiler
         MeasureCond measure => MeasureFormula(measure, line, cellContext),
         PropertyCond property => PropertyFormula(property, line, cellContext),
         GlobalCond global => GlobalFormula(global, line),
+        LabelStateCond labelState => LabelStateFormula(labelState, line, cellContext),
         _ => throw new ScriptException(line, "condition non compilable"),
     };
 
     /// <summary>Traduit get(P, nom) en la lecture de la variable globale correspondante.</summary>
+    private string LabelStateFormula(LabelStateCond cond, int line, bool cellContext)
+    {
+        if (cellContext)
+            throw new ScriptException(line,
+                $"l'état du label « @{cond.Label} » ne s'écrit que dans la condition d'un modificateur " +
+                "(IsActive est un test d'état)");
+        if (!_labelInfos.ContainsKey(cond.Label))
+            throw new ScriptException(line, $"label « @{cond.Label} » inconnu");
+        var members = _labelMembers[cond.Label]
+            .OrderBy(member => LabelTargetOrder(member.Code))
+            .ThenBy(member => member.Id)
+            .ToList();
+        if (members.Count == 0)
+            throw new ScriptException(line,
+                $"le label « @{cond.Label} » ne contient aucun élément activable");
+        var tests = members.Select(member => $"IsActive({member.Code}, {member.Id})").ToList();
+        return cond.State switch
+        {
+            LabelState.Active => string.Join(" && ", tests),
+            LabelState.Inactive => string.Join(" && ", tests.Select(test => "!" + test)),
+            LabelState.Partial =>
+                $"({string.Join(" || ", tests)}) && !({string.Join(" && ", tests)})",
+            _ => throw new ScriptException(line, "état de label inconnu"),
+        };
+    }
+
     private string GlobalFormula(GlobalCond global, int line)
     {
         if (!_variableNames.Contains(global.Name))
@@ -1489,7 +1516,12 @@ public sealed class Compiler
         {
             var toggle = tokens[0].Is("activate") ? "ON" : "OFF";
             if (tokens.Count >= 2 && tokens[1].Kind == Lexer.TokKind.Label)
+            {
+                if (modifierId is null)
+                    throw new ScriptException(line,
+                        "activate/deactivate @label est une action de modificateur, pas une action de comportement");
                 return CompileLabelAction(tokens, line, toggle);
+            }
             if (tokens.Count != 2 || tokens[1].Kind != Lexer.TokKind.Word)
                 throw new ScriptException(line,
                     "attendu : deactivate NOM (bloc ## de # model), deactivate self (modificateur), " +
@@ -1501,6 +1533,9 @@ public sealed class Compiler
                         "deactivate self n'a de sens que dans l'action d'un modificateur");
                 return $"Set(M, {selfId}, {toggle})";
             }
+            if (modifierId is null)
+                throw new ScriptException(line,
+                    "activate/deactivate est une action de modificateur, pas une action de comportement");
             var blockName = tokens[1].Text;
             if (!_blockBehaviours.TryGetValue(blockName, out var blockIds) || blockIds.Count == 0)
                 throw new ScriptException(line,

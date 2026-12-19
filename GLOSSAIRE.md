@@ -63,6 +63,11 @@ géométries et exports. Exemple : `@simu`, puis `@end_simu` ; imbrication possi
 `@end_nom` reste recommandé ; sinon `@end_nom` est obligatoire. Noms uniques, sans préfixe
 `end_`. Voir `activate` / `deactivate` et `without`.
 
+Dans une condition de modificateur : `@simu is active` (tous les membres actifs),
+`@simu is inactive` (aucun actif), `@simu is partially active` (ou `partly active` :
+au moins un actif et au moins un inactif). Développé en `IsActive(code, id)` ; test d'état
+réservé aux modificateurs (refusé dans une condition de comportement).
+
 ### `-`
 Ancienne marque d'objet, **facultative** : chaque ligne non vide est désormais une
 instruction. Un tiret (ou une étoile) en tête reste accepté et ignoré pour les anciens

@@ -115,6 +115,16 @@ public sealed record PropertyCond(string Name, string Op, string Value, int? Dx,
 /// </summary>
 public sealed record GlobalCond(string Name, string? Op, string? Value) : Cond;
 
+public enum LabelState
+{
+    Active,
+    Inactive,
+    Partial,
+}
+
+/// <summary>État d'un label @nom : <c>@simu is active|inactive|partially active</c>.</summary>
+public sealed record LabelStateCond(string Label, LabelState State) : Cond;
+
 // ---------------------------------------------------------------------------
 // Règles et modificateurs
 // ---------------------------------------------------------------------------

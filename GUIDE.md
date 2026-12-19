@@ -431,6 +431,15 @@ Un sous-label (`@special` dans `@simu`) appartient aussi à son parent : `deacti
 l'éteint, `deactivate @simu without @special` l'exclut. Plusieurs exclusions :
 `without @a, @b`. Un code sans label n'est pas modifié par cette syntaxe.
 
+La condition d'un modificateur peut lire l'état d'un label : `@init is active` (tous les
+membres actifs), `@init is inactive` (aucun), `@simu is partially active` (mélange). Ces
+tests d'état ne s'écrivent pas dans la condition d'un comportement :
+
+```
+when @init is active everywhere: set(P, phase, 1)
+when @simu is partially active everywhere: capture
+```
+
 ## 7bis. Décrire un processus
 
 Quand un agent traverse des états, la section `# process` remplace avantageusement une

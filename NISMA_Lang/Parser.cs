@@ -1465,6 +1465,37 @@ public sealed class Parser
             if (token.Is("get") && _pos + 1 < _tokens.Count && _tokens[_pos + 1].Is("("))
                 return ReadGlobal();
 
+            if (token.Kind == TokKind.Label)
+            {
+                _pos++;
+                var label = token.Text[1..];
+                if (AtEnd || !Peek.Is("is"))
+                    throw new ScriptException(_line,
+                        $"attendu « is » après « {token.Text} » (exemple : {token.Text} is active)");
+                _pos++;
+                if (AtEnd || Peek.Kind != TokKind.Word)
+                    throw new ScriptException(_line,
+                        $"attendu active, inactive ou partially active après « {token.Text} is »");
+                var state = Peek.Text.ToLowerInvariant();
+                _pos++;
+                switch (state)
+                {
+                    case "active":
+                        return new LabelStateCond(label, LabelState.Active);
+                    case "inactive":
+                        return new LabelStateCond(label, LabelState.Inactive);
+                    case "partially":
+                    case "partly":
+                        if (AtEnd || Peek.Text.ToLowerInvariant() != "active")
+                            throw new ScriptException(_line, $"attendu « active » après « {state} »");
+                        _pos++;
+                        return new LabelStateCond(label, LabelState.Partial);
+                    default:
+                        throw new ScriptException(_line,
+                            $"état de label inconnu « {state} » (attendu : active, inactive, partially active)");
+                }
+            }
+
             if (token.Is("at") && _pos + 1 < _tokens.Count && _tokens[_pos + 1].Is("step"))
             {
                 _pos += 2;
