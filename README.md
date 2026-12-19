@@ -261,6 +261,24 @@ Vérification : `dotnet build NISMA.sln` (0 erreur, 0 avertissement) ; `verify_t
 
 ---
 
+### 2.14 Session liée à NetBioDyn : configuration et jeton de transfert (2026-12-19)
+
+L'atelier peut être ouvert par NetBioDyn Forever dans un onglet lié : `from=netbiodyn`, `nf_origin`,
+`nf_url`, `session` (nonce d'onglet) et, dans le fragment, `#source=` (source `.ni` en base64url
+UTF-8, effacée de l'URL et jamais envoyée au serveur). `GET /api/session-config` publie le mode
+(`service`) et la liste des origines de retour autorisées (section `Nisma:AllowedReturnOrigins`,
+ou variable `NISMA_ALLOWED_RETURN_ORIGINS` séparée par des virgules). Une origine non listée rend
+l'ouverture ordinaire.
+
+Le retour du modèle compilé se fait par `postMessage` quand l'ouvrant est joignable, sinon par
+jeton éphémère : `POST /api/handoff` (`{nbd2, source, summary, notes, session, target_origin}`,
+origine cible allowlistée) rend `{ok, id}` ; `GET /api/handoff/{id}` exige l'en-tête `Origin` égal
+à l'origine cible, pose `Access-Control-Allow-Origin` (cette origine seulement), `Vary: Origin` et
+`Cache-Control: no-store`, puis supprime le jeton (usage unique, TTL 10 min, 200 jetons au plus,
+modèle ≤ 5 Mo, source ≤ 1 Mo). Aucune authentification, aucun cookie. L'interface garde son
+brouillon par session (`nisma.ide.session.<nonce>`) et un bouton **Envoyer vers NetBioDyn**
+désactivé tant que la compilation courante n'est pas à jour. Voir `NISMA_Ide/README.md`.
+
 ## 3. Modèle objet
 
 ### 3.1 `Agent` — entité active

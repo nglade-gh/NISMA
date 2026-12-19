@@ -39,13 +39,55 @@ compilation côté navigateur.
   Chrome ni Edge ; un clic annulé laisse la simulation inchangée.
 - **Exemples** lus dans `NISMA/scripts/*.ni` — une seule source de vérité, le serveur ne
   recopie rien.
-- **Persistance** du script courant dans `localStorage` ; un rechargement ne perd rien.
+- **Persistance** du script courant dans `localStorage` ; un rechargement ne perd rien. Une
+  session liée à NetBioDyn a son propre brouillon (`nisma.ide.session.<nonce>`) et s'ouvre sur un
+  éditeur vide si aucune source ne lui a été transmise.
 - **À propos** : le titre `NISMA` est un bouton qui ouvre une fenêtre donnant le nom complet
   (*NetBioDyn Instructions for Simulation and Model Authoring*, initiales mises en valeur),
   l'auteur, la version — date et heure de construction plus commit court — et le lien du
   dépôt. Les valeurs viennent de `GET /api/about`, qui lit le commit dans le dépôt git
   contenant le binaire et la date dans le fichier de l'assemblage ; si git est absent, le
   commit est annoncé « inconnu » plutôt qu'inventé.
+
+## Session liée à NetBioDyn
+
+NISMA reste utilisable seul, sans paramètre : c'est le mode autonome (étudiants, URL nue). Quand
+NetBioDyn Forever l'ouvre, l'URL porte
+`from=netbiodyn&nf_origin=…&nf_url=…&session=<nonce>` et, si le modèle a une source, le fragment
+`#source=<base64url(UTF-8)>` ; le fragment est lu puis effacé de l'URL (`history.replaceState`), il
+n'est jamais envoyé au serveur. Le paramètre `session` est un nonce par onglet ; NetBioDyn exige
+qu'il accompagne le retour. Les origines acceptées sont celles de `GET /api/session-config` :
+sans `nf_origin` dans cette liste, l'URL est traitée comme une ouverture ordinaire (aucun bandeau,
+aucun bouton d'envoi).
+
+En session liée, un bandeau bleu « Session liée à NetBioDyn » s'affiche et un bouton
+**Envoyer vers NetBioDyn** apparaît dans l'en-tête. Il reste désactivé tant que la source courante
+n'a pas été compilée (ou après son édition). Au clic :
+
+- si `window.opener` est joignable, NISMA envoie
+  `{type:'nisma:model', version:1, session, nbd2, source, summary, notes}` par `postMessage` à
+  l'origine `nf_origin` exacte et laisse le focus à NetBioDyn ;
+- sinon (ouvrant fermé ou NISMA ouverte sans ouvrant), elle crée un jeton à usage unique :
+  `POST /api/handoff` (`{nbd2, source, summary, notes, session, target_origin}`) puis ouvre
+  `nf_url?from=nisma&handoff=<id>&nisma=<origine NISMA>&session=<nonce>` (nouvel onglet, ou même
+  onglet si la fenêtre est refusée). NetBioDyn lit ensuite le jeton par
+  `GET /api/handoff/<id>`, avec l'en-tête `Origin` qui doit être l'origine cible.
+
+**Configuration serveur** — les origines NetBioDyn autorisées se déclarent par la variable
+d'environnement `NISMA_ALLOWED_RETURN_ORIGINS` (liste séparée par des virgules) ou par la section
+`Nisma:AllowedReturnOrigins` d'`appsettings.json` :
+
+```bash
+NISMA_ALLOWED_RETURN_ORIGINS="http://localhost:8081,https://netbiodyn.example" \
+  dotnet run --project NISMA_Ide --urls http://0.0.0.0:5080
+```
+
+Sans origine déclarée, `POST /api/handoff` refuse tout jeton et `GET` ne renvoie pas d'en-tête CORS :
+le lien `postMessage` fonctionne quand même, le repli par jeton non. Aucune authentification :
+l'autorité est l'origine allowlistée, le nonce d'onglet et le caractère éphémère du jeton (mémoire,
+TTL 10 min, usage unique, `Cache-Control: no-store`, `Vary: Origin`, plafond de 200 jetons et de
+5 Mo pour le modèle, 1 Mo pour la source). Le mode statique optionnel n'a pas ces routes : il ne
+connaît que `postMessage`.
 
 ## Aide et tutoriels
 
@@ -88,6 +130,9 @@ navigateur                     NISMA_Ide (ASP.NET)              NISMA_Lang + NIS
 | `GET /` | l'interface |
 | `GET /api/health` | sonde de vie |
 | `GET /api/examples` | les scripts de `NISMA/scripts` |
+| `GET /api/session-config` | `{mode:"service", allowedReturnOrigins, about}` pour la session liée |
+| `POST /api/handoff` | crée un jeton de transfert (origine cible allowlistée) → `{ok, id}` |
+| `GET /api/handoff/{id}` | consomme le jeton une seule fois (CORS allowlist, `no-store`) |
 | `POST /api/compile` | `{script}` → `{ok, nbd2, notes, summary}` ou `{ok:false, error:{line,message}}` |
 
 Le compilateur n'est **pas** réimplémenté dans le navigateur : l'API, c'est NISMA Core.

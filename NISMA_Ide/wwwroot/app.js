@@ -57,11 +57,18 @@
   var summaryEl = document.getElementById('tab-summary');
   var problemsEl = document.getElementById('problems');
   var problemCount = document.getElementById('problemCount');
+  var sendBtn = document.getElementById('send');
+  var sessionBanner = document.getElementById('session-banner');
 
   var errorLine = 0;
   var lastNbd2 = null;
   var lastName = 'modele.nbd2';
   var busy = false;
+  var linked = null;          // { nfOrigin, nfUrl, session, sourceText } quand ouverte par NetBioDyn
+  var sessionConfig = null;   // { mode, allowedReturnOrigins, about }
+  var compiledSource = null;  // source exacte de la derniere compilation acceptee
+  var lastSummary = null;
+  var lastNotes = null;
 
   // ---------------------------------------------------------------- surlignage
 
@@ -221,6 +228,10 @@
         if (data.ok) {
           lastNbd2 = data.nbd2;
           lastName = guessFileName();
+          compiledSource = source.value;
+          lastSummary = data.summary;
+          lastNotes = data.notes || [];
+          updateSendState();
           downloadBtn.disabled = false;
           errorLine = 0;
           render();
@@ -233,6 +244,10 @@
           activateTab('summary');
         } else {
           lastNbd2 = null;
+          compiledSource = null;
+          lastSummary = null;
+          lastNotes = null;
+          updateSendState();
           downloadBtn.disabled = true;
           errorLine = data.error.line || 0;
           render();
@@ -366,6 +381,121 @@
     });
   }
 
+  // ---------------------------------------------------------------- session NetBioDyn
+
+  function base64UrlToUtf8(text) {
+    var b64 = text.replace(/-/g, '+').replace(/_/g, '/');
+    while (b64.length % 4) b64 += '=';
+    var binary = atob(b64);
+    var bytes = new Uint8Array(binary.length);
+    for (var i = 0; i < binary.length; i++) bytes[i] = binary.charCodeAt(i);
+    if (window.TextDecoder) return new TextDecoder('utf-8').decode(bytes);
+    return decodeURIComponent(escape(binary));
+  }
+
+  function draftKey() {
+    return linked ? 'nisma.ide.session.' + linked.session : 'nisma.ide.source';
+  }
+
+  function updateSendState() {
+    if (!sendBtn) return;
+    if (!linked) { sendBtn.hidden = true; sendBtn.disabled = true; return; }
+    sendBtn.hidden = false;
+    var ready = !!lastNbd2 && source.value === compiledSource;
+    sendBtn.disabled = !ready;
+    sendBtn.title = ready
+      ? 'Envoyer le modèle compilé à NetBioDyn'
+      : 'Compiler la source pour pouvoir l\'envoyer à NetBioDyn';
+  }
+
+  function readSessionParams() {
+    var params;
+    try { params = new URLSearchParams(window.location.search); } catch (error) { return null; }
+    if (params.get('from') !== 'netbiodyn') return null;
+    var session = params.get('session') || '';
+    var nfOrigin = (params.get('nf_origin') || '').replace(/\/+$/, '');
+    var nfUrl = params.get('nf_url') || '';
+    if (!session || !nfOrigin || !nfUrl) return null;
+    var allowed = (sessionConfig && sessionConfig.allowedReturnOrigins) || [];
+    if (allowed.indexOf(nfOrigin) < 0) return null;
+    var sourceText = null;
+    var hash = window.location.hash || '';
+    if (hash.indexOf('#source=') === 0) {
+      try { sourceText = base64UrlToUtf8(hash.slice(8)); } catch (error) { sourceText = null; }
+    }
+    try {
+      window.history.replaceState(null, '', window.location.pathname + window.location.search);
+    } catch (error) { /* historique indisponible : sans conséquence */ }
+    return { nfOrigin: nfOrigin, nfUrl: nfUrl, session: session, sourceText: sourceText };
+  }
+
+  function startSession() {
+    linked = readSessionParams();
+    if (linked) {
+      if (sessionBanner) sessionBanner.hidden = false;
+      if (linked.sourceText !== null) {
+        source.value = linked.sourceText;
+      } else {
+        restore();
+      }
+      setStatus('session liée à NetBioDyn');
+    } else {
+      restore();
+      setStatus('prêt');
+    }
+    render();
+    updateSendState();
+    loadExamples();
+  }
+
+  function sendToNetBioDyn() {
+    if (!linked || !lastNbd2 || source.value !== compiledSource) return;
+    var payload = {
+      type: 'nisma:model',
+      version: 1,
+      session: linked.session,
+      nbd2: lastNbd2,
+      source: source.value,
+      summary: lastSummary,
+      notes: lastNotes || []
+    };
+    if (window.opener && !window.opener.closed) {
+      try {
+        window.opener.postMessage(payload, linked.nfOrigin);
+        if (window.opener.focus) window.opener.focus();
+        setStatus('modèle envoyé à NetBioDyn', 'ok');
+        return;
+      } catch (error) { /* on essaie le jeton de transfert */ }
+    }
+    setStatus('envoi à NetBioDyn…');
+    fetch('/api/handoff', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        nbd2: lastNbd2,
+        source: source.value,
+        summary: lastSummary,
+        notes: lastNotes || [],
+        session: linked.session,
+        target_origin: linked.nfOrigin
+      })
+    })
+      .then(function (response) { return response.json(); })
+      .then(function (data) {
+        if (!data.ok) throw new Error(data.error || 'refusé');
+        var sep = linked.nfUrl.indexOf('?') >= 0 ? '&' : '?';
+        var url = linked.nfUrl + sep + 'from=nisma&handoff=' + encodeURIComponent(data.id) +
+          '&nisma=' + encodeURIComponent(window.location.origin) +
+          '&session=' + encodeURIComponent(linked.session);
+        var opened = window.open(url, '_blank');
+        if (!opened) window.location.href = url;
+        setStatus('modèle transféré à NetBioDyn', 'ok');
+      })
+      .catch(function (error) {
+        setStatus('envoi impossible : ' + error.message, 'bad');
+      });
+  }
+
   // ---------------------------------------------------------------- exemples
 
   function loadExamples() {
@@ -403,6 +533,7 @@
   source.addEventListener('input', function () {
     render();
     save();
+    updateSendState();
   });
   source.addEventListener('scroll', syncScroll);
 
@@ -434,6 +565,7 @@
 
   compileBtn.addEventListener('click', compile);
   downloadBtn.addEventListener('click', saveAs);
+  if (sendBtn) sendBtn.addEventListener('click', sendToNetBioDyn);
 
   var tabButtons = document.querySelectorAll('.tabs button');
   for (var i = 0; i < tabButtons.length; i++) {
@@ -446,13 +578,18 @@
 
   function save() {
     try {
-      localStorage.setItem('nisma.ide.source', source.value);
+      localStorage.setItem(draftKey(), source.value);
     } catch (error) { /* mode privé : on continue sans persistance */ }
   }
 
   function restore() {
     var saved = null;
-    try { saved = localStorage.getItem('nisma.ide.source'); } catch (error) { saved = null; }
+    try { saved = localStorage.getItem(draftKey()); } catch (error) { saved = null; }
+    if (linked) {
+      // session liée sans source transmise : on part d'un éditeur vide, pas du brouillon autonome
+      source.value = saved || '';
+      return;
+    }
     source.value = saved || [
       '// Bienvenue dans l\'atelier NISMA.',
       '// Ctrl+Entrée compile, Ctrl+S enregistre le .nbd2.',
@@ -745,9 +882,10 @@
 
   if (aboutButton) aboutButton.addEventListener('click', openAbout);
 
-  restore();
   restoreSaveHandle();
-  render();
-  loadExamples();
-  setStatus('prêt');
+  fetch('/api/session-config', { cache: 'no-store' })
+    .then(function (response) { return response.json(); })
+    .then(function (config) { sessionConfig = config; })
+    .catch(function () { sessionConfig = { mode: 'service', allowedReturnOrigins: [] }; })
+    .then(function () { startSession(); });
 })();

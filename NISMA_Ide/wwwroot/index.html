@@ -14,8 +14,10 @@
     <div class="grow"></div>
     <span id="status" class="status">prêt</span>
     <button id="compile" class="primary" title="Compiler le script (Ctrl+Entrée)">Compiler <kbd>Ctrl+↵</kbd></button>
+    <button id="send" hidden title="Envoyer le modèle compilé à NetBioDyn (session liée)">Envoyer vers NetBioDyn</button>
     <button id="download" disabled title="Enregistrer le .nbd2 sous un nom et un emplacement (Ctrl+S)">Enregistrer sous</button>
   </header>
+  <div id="session-banner" class="session-banner" hidden>Session liée à NetBioDyn — le modèle compilé peut être renvoyé.</div>
 
   <main>
     <section class="editor" id="editor">

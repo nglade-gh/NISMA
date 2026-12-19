@@ -620,3 +620,14 @@ main {
   .editor { border-right: 0; border-bottom: 1px solid var(--line); }
   .panel { min-height: 220px; }
 }
+
+/* ---------------- session liée à NetBioDyn ---------------- */
+[hidden] { display: none !important; }
+.session-banner {
+  padding: 6px 14px;
+  background: #1e3a8a;
+  color: #dbeafe;
+  font-size: 12px;
+  letter-spacing: 0.01em;
+  border-bottom: 1px solid #1d4ed8;
+}

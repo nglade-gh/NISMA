@@ -1,3 +1,5 @@
+using System.Collections.Concurrent;
+using System.Security.Cryptography;
 using System.Text.Json;
 using System.Text.Json.Serialization;
 using NISMA_Core;
@@ -20,6 +22,7 @@ public static class Program
         });
 
         var app = builder.Build();
+        var allowedOrigins = ResolveAllowedOrigins(app.Configuration);
         // Aucun cache sur les fichiers de l'interface : sans cela, le navigateur garde un
         // app.js d'une version précédente après une mise à jour du serveur, l'ancien code
         // s'exécute et les nouveaux boutons restent muets.
@@ -66,6 +69,85 @@ public static class Program
                 version = about.Version,
                 commit = about.Commit,
                 repository = about.Repository,
+            });
+        });
+
+        // Configuration de la session liée à NetBioDyn : mode service et origines NF
+        // autorisées à recevoir un modèle (le mode statique n'a pas cette route).
+        app.MapGet("/api/session-config", () =>
+        {
+            var about = About.Get();
+            return Results.Ok(new
+            {
+                mode = "service",
+                allowedReturnOrigins = allowedOrigins,
+                about = new
+                {
+                    name = about.Name,
+                    author = about.Author,
+                    version = about.Version,
+                    commit = about.Commit,
+                    repository = about.Repository,
+                },
+            });
+        });
+
+        // Jeton de transfert court, en mémoire : POST par l'IDE (même origine), GET par
+        // NetBioDyn (CORS limité à l'origine cible allowlistée), usage unique, TTL 10 min.
+        app.MapPost("/api/handoff", (HandoffRequest request) =>
+        {
+            var target = NormalizeOrigin(request.TargetOrigin);
+            if (string.IsNullOrEmpty(target) || !allowedOrigins.Contains(target))
+                return Results.BadRequest(new { ok = false, error = "origine de retour non autorisée" });
+            if (string.IsNullOrWhiteSpace(request.Nbd2))
+                return Results.BadRequest(new { ok = false, error = "nbd2 manquant" });
+            if (request.Nbd2.Length > HandoffMaxNbd2)
+                return Results.BadRequest(new { ok = false, error = "modèle trop volumineux" });
+            if (request.Source is { Length: > HandoffMaxSource })
+                return Results.BadRequest(new { ok = false, error = "source trop volumineuse" });
+            CleanupHandoffs();
+            if (Handoffs.Count >= HandoffMaxRecords)
+                return Results.StatusCode(429);
+            var id = Convert.ToHexString(RandomNumberGenerator.GetBytes(24)).ToLowerInvariant();
+            var record = new HandoffRecord(
+                id,
+                request.Nbd2,
+                request.Source ?? "",
+                request.Session ?? "",
+                target,
+                request.Summary?.Clone(),
+                request.Notes?.Clone(),
+                DateTime.UtcNow + HandoffTtl
+            );
+            Handoffs[id] = record;
+            return Results.Ok(new { ok = true, id });
+        });
+
+        app.MapGet("/api/handoff/{id}", (HttpContext context, string id) =>
+        {
+            var origin = NormalizeOrigin(context.Request.Headers.Origin.ToString());
+            if (origin.Length > 0 && allowedOrigins.Contains(origin))
+            {
+                context.Response.Headers.AccessControlAllowOrigin = origin;
+                context.Response.Headers.Vary = "Origin";
+            }
+            context.Response.Headers.CacheControl = "no-store";
+            if (!Handoffs.TryGetValue(id, out var record))
+                return Results.Json(new { ok = false, error = "jeton inconnu ou déjà utilisé" }, statusCode: 404);
+            if (origin != record.TargetOrigin)
+                return Results.Json(new { ok = false, error = "origine non autorisée pour ce jeton" }, statusCode: 403);
+            if (!Handoffs.TryRemove(id, out _))
+                return Results.Json(new { ok = false, error = "jeton déjà utilisé" }, statusCode: 404);
+            if (DateTime.UtcNow > record.Expires)
+                return Results.Json(new { ok = false, error = "jeton expiré" }, statusCode: 410);
+            return Results.Ok(new
+            {
+                ok = true,
+                nbd2 = record.Nbd2,
+                source = record.Source,
+                session = record.Session,
+                summary = record.Summary,
+                notes = record.Notes,
             });
         });
 
@@ -160,4 +242,56 @@ public static class Program
     }
 
     public sealed record CompileRequest(string Script);
+
+    public sealed record HandoffRequest(
+        [property: JsonPropertyName("nbd2")] string? Nbd2,
+        [property: JsonPropertyName("source")] string? Source,
+        [property: JsonPropertyName("session")] string? Session,
+        [property: JsonPropertyName("target_origin")] string? TargetOrigin,
+        [property: JsonPropertyName("summary")] JsonElement? Summary = null,
+        [property: JsonPropertyName("notes")] JsonElement? Notes = null);
+
+    private sealed record HandoffRecord(
+        string Id, string Nbd2, string Source, string Session, string TargetOrigin,
+        JsonElement? Summary, JsonElement? Notes, DateTime Expires);
+
+    private static readonly ConcurrentDictionary<string, HandoffRecord> Handoffs = new();
+    private static readonly TimeSpan HandoffTtl = TimeSpan.FromMinutes(10);
+    private const int HandoffMaxNbd2 = 5_000_000;
+    private const int HandoffMaxSource = 1_000_000;
+    private const int HandoffMaxRecords = 200;
+
+    private static string NormalizeOrigin(string? value) =>
+        (value ?? "").Trim().TrimEnd('/');
+
+    /// <summary>Origines NetBioDyn autorisées : section Nisma:AllowedReturnOrigins (tableau
+    /// appsettings/env), ou variable NISMA_ALLOWED_RETURN_ORIGINS (liste séparée par des virgules).</summary>
+    private static HashSet<string> ResolveAllowedOrigins(IConfiguration configuration)
+    {
+        var origins = new HashSet<string>(StringComparer.Ordinal);
+        foreach (var child in configuration.GetSection("Nisma:AllowedReturnOrigins").GetChildren())
+        {
+            var normalized = NormalizeOrigin(child.Value);
+            if (normalized.Length > 0) origins.Add(normalized);
+        }
+        if (origins.Count == 0)
+        {
+            var raw = configuration["Nisma:AllowedReturnOrigins"]
+                ?? Environment.GetEnvironmentVariable("NISMA_ALLOWED_RETURN_ORIGINS")
+                ?? "";
+            foreach (var part in raw.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries))
+            {
+                var normalized = NormalizeOrigin(part);
+                if (normalized.Length > 0) origins.Add(normalized);
+            }
+        }
+        return origins;
+    }
+
+    private static void CleanupHandoffs()
+    {
+        var now = DateTime.UtcNow;
+        foreach (var pair in Handoffs)
+            if (now > pair.Value.Expires) Handoffs.TryRemove(pair.Key, out _);
+    }
 }

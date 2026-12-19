@@ -483,3 +483,23 @@ sauvegarde aux conditions aux limites (`boundaryConditions`, `toric`) et aux
 prédicats de count (`agentCountPredicates`) de CentyllionExtend (cf. §2.4) ;
 vérification du build de la solution ; corrections d'annotations périmées
 (§1, §2.3, §6.7, §7).*
+
+
+## 8. Service NISMA et session liée à NetBioDyn (2026-12-19)
+
+- `GET /api/session-config` : `{mode: "service", allowedReturnOrigins, about}` ; les origines sont
+  lues dans `Nisma:AllowedReturnOrigins` (tableau) ou `NISMA_ALLOWED_RETURN_ORIGINS` (virgules).
+- `POST /api/handoff` : corps `{nbd2, source, summary, notes, session, target_origin}`
+  (`[JsonPropertyName]` sur `target_origin`) ; refuse une origine non listée, un `nbd2` vide,
+  > 5 Mo, une source > 1 Mo, ou plus de 200 jetons vivants ; rend `{ok: true, id}` (24 octets
+  aléatoires en hexadécimal).
+- `GET /api/handoff/{id}` : exige `Origin == target_origin` (403 sinon), pose les en-têtes CORS
+  (`Access-Control-Allow-Origin` exact, `Vary: Origin`, `Cache-Control: no-store`), consomme le
+  jeton une seule fois (`TryRemove`) ; 404 inconnu/déjà utilisé, 410 expiré. Le client NetBioDyn
+  appelle cette route sans en-tête `Content-Type` pour rester une requête CORS simple.
+- Interface (`NISMA_Ide/wwwroot/app.js`) : lecture de `/api/session-config` avant d'accepter les
+  paramètres, bandeau « Session liée à NetBioDyn », bouton `#send` désactivé tant que la source
+  n'est pas recompilée, envoi `postMessage` ou repli jeton, brouillon `nisma.ide.session.<nonce>`.
+- Tests manuels : `curl` sur les routes (allocation, refus d'origine, GET 403/200/404, usage
+  unique) et parcours navigateur complet NetBioDyn ↔ NISMA (deux sens, verrou, déverrouillage,
+  source périmée) le 19 décembre 2026.
