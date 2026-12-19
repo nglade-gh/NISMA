@@ -89,6 +89,11 @@ TTL 10 min, usage unique, `Cache-Control: no-store`, `Vary: Origin`, plafond de 
 5 Mo pour le modèle, 1 Mo pour la source). Le mode statique optionnel n'a pas ces routes : il ne
 connaît que `postMessage`.
 
+**Vérification** — `python3 NISMA_Ide/tests/verify_session.py` (après `dotnet build NISMA.sln`) démarre
+le service sur un port libre avec une liste d'origines de test et exerce `/api/session-config`,
+`/api/handoff` et `/api/handoff/{id}` : refus d'origine, plafonds de taille, en-têtes CORS,
+usage unique, plafond de 200 jetons (228 contrôles). L'aide et les exemples sont inchangés.
+
 ## Aide et tutoriels
 
 L'onglet **Aide** affiche, dans l'interface, les trois textes de référence du dépôt :

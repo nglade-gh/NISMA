@@ -503,3 +503,6 @@ vérification du build de la solution ; corrections d'annotations périmées
 - Tests manuels : `curl` sur les routes (allocation, refus d'origine, GET 403/200/404, usage
   unique) et parcours navigateur complet NetBioDyn ↔ NISMA (deux sens, verrou, déverrouillage,
   source périmée) le 19 décembre 2026.
+
+- Test automatisé : `python3 NISMA_Ide/tests/verify_session.py` (service lancé sur un port libre,
+  228 contrôles : configuration, refus, plafonds, CORS, usage unique, 200 jetons).
