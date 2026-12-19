@@ -137,7 +137,7 @@ public sealed record Rule(
     double Probability,
     IReadOnlyList<string> Actions);
 
-public sealed record ModifierDecl(int Line, string Trigger, int Period, Cond? Condition, string Action);
+public sealed record ModifierDecl(int Line, string Trigger, int Period, Cond? Condition, IReadOnlyList<string> Actions);
 
 // ---------------------------------------------------------------------------
 // Mesures, géométries, exports

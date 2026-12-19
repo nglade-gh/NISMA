@@ -335,33 +335,44 @@ public sealed class Parser
         {
             var period = ExpectInt(tokens, 1, line);
             if (!tokens[2].Is("steps")) throw new ScriptException(line, "attendu « steps »");
-            return new ModifierDecl(line, "every", period, null, ActionText(tokens, 3, line));
+            return new ModifierDecl(line, "every", period, null, ActionsText(tokens, 3, line));
         }
 
         if (tokens[0].Is("at") && tokens.Count > 1 && tokens[1].Is("step"))
-            return new ModifierDecl(line, "at", ExpectInt(tokens, 2, line), null, ActionText(tokens, 3, line));
+            return new ModifierDecl(line, "at", ExpectInt(tokens, 2, line), null, ActionsText(tokens, 3, line));
 
         if (tokens[0].Is("when"))
         {
             var (cond, next) = new ConditionReader(tokens, 1, line).ReadOr();
             if (next >= tokens.Count || !tokens[next].Is("everywhere"))
                 throw new ScriptException(line, "attendu « everywhere » après la condition du modificateur");
-            return new ModifierDecl(line, "when", 0, cond, ActionText(tokens, next + 1, line));
+            return new ModifierDecl(line, "when", 0, cond, ActionsText(tokens, next + 1, line));
         }
 
         throw new ScriptException(line, $"déclencheur inconnu « {tokens[0].Text} »");
     }
 
-    /// <summary>Texte de l'action qui suit les deux-points, recollé depuis les tokens.</summary>
-    private static string ActionText(List<Tok> tokens, int start, int line)
+    /// <summary>
+    /// Actions qui suivent les deux-points, recollées depuis les tokens ; « ; » sépare
+    /// plusieurs actions sur une même ligne de modificateur, comme dans un comportement.
+    /// </summary>
+    private static IReadOnlyList<string> ActionsText(List<Tok> tokens, int start, int line)
     {
         if (start >= tokens.Count || !tokens[start].Is(":"))
             throw new ScriptException(line, "attendu « : » avant l'action");
-        var sb = new StringBuilder();
-        for (var i = start + 1; i < tokens.Count; i++) AppendToken(sb, tokens[i]);
-        var text = sb.ToString().Trim();
-        if (text.Length == 0) throw new ScriptException(line, "action vide");
-        return text;
+        var actions = new List<string>();
+        var index = start + 1;
+        if (index >= tokens.Count) throw new ScriptException(line, "action vide");
+        while (index < tokens.Count)
+        {
+            var sb = new StringBuilder();
+            while (index < tokens.Count && !tokens[index].Is(";")) AppendToken(sb, tokens[index++]);
+            var text = sb.ToString().Trim();
+            if (text.Length == 0) throw new ScriptException(line, "action vide");
+            actions.Add(text);
+            if (index < tokens.Count && tokens[index].Is(";")) index++;
+        }
+        return actions;
     }
 
     private static void AppendToken(StringBuilder sb, Tok token)

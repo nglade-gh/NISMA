@@ -296,6 +296,17 @@ publish WASM + export. `app.js` lit `nisma-config.json` puis bascule sur les JSO
 jeton). Mesures et vérifications : `NISMA_Ide/README.md` (4,9 Mo décompressés, 1,78 Mo gzip,
 démarrage ≈ 0,37 s, 10 scripts identiques au CLI au SHA-256 près).
 
+### 2.16 Modificateur qui se désactive lui-même ; actions multiples sur une ligne (2026-12-19)
+
+Un modificateur peut désormais porter plusieurs actions séparées par `;` sur sa ligne
+(`when CONDITION: action1 ; action2`), et l'action `deactivate self` (symétrique `activate self`)
+l'éteint lui-même dans le `.nbd2` par `Set(M, id, OFF)` (id = rang du modificateur, 0 pour le
+premier). `self` est refusé hors d'un modificateur (message explicite). `ModifierDecl.Actions`
+est une liste, `Parser.ActionsText` sépare sur `;` comme pour les comportements,
+`Compiler.AddModifiers` joint les `CompileAction(..., modifierId: index)`. La démo
+`scripts/turing.ni` s'éteint après avoir éteint le bloc `machine` (`deactivate machine ;
+deactivate self`) ; `verify_turing.py` contrôle `Set(M, 0, OFF)`.
+
 ## 3. Modèle objet
 
 ### 3.1 `Agent` — entité active

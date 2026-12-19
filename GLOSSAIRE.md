@@ -117,7 +117,8 @@ descendants concrets.
 ### `activate`
 Action d'un modificateur qui rallume tous les comportements d'un bloc `##` : `activate infection`.
 Exemple : `- at step 100: activate croissance`. Dans le `.nbd2`, elle devient un `Set(B, id, ON)` par
-comportement du bloc. Symétrique : `deactivate`.
+comportement du bloc. `activate self` rallume le modificateur courant (`Set(M, id, ON)`).
+Symétrique : `deactivate`.
 
 ### `add`
 Action d'un modificateur : dépose des agents dans un rectangle.
@@ -177,7 +178,9 @@ Marque décimale d'un export : `decimal dot` (défaut) ou `decimal comma`.
 ### `deactivate`
 Action d'un modificateur qui éteint tous les comportements d'un bloc `##` : `deactivate machine`.
 Exemple : `- when get(P, fini) is true everywhere: deactivate machine`. Dans le `.nbd2`, elle devient
-un `Set(B, id, OFF)` par comportement du bloc. Symétrique : `activate`.
+un `Set(B, id, OFF)` par comportement du bloc. `deactivate self` éteint le modificateur qui porte
+l'action (`Set(M, id, OFF)`) : `- when get(P, fini) is true everywhere: deactivate machine ; deactivate self`.
+Symétrique : `activate`. `self` n'est valide que dans l'action d'un modificateur.
 
 ### `desc`
 Description courte d'un agent, en attribut : `agent Cell [Lime] desc "cellule cible"`.

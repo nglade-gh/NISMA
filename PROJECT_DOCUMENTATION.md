@@ -345,6 +345,18 @@ scripts ; les scripts, tutoriels et exemples de la documentation sont désormais
   nom et emplacement choisis, dernier dossier retenu par handle IndexedDB + `startIn`,
   repli Blob + `download`), voir `NISMA_Ide/README.md`.
 
+### 2.10 Modificateur auto-désactivé et actions multiples (2026-12-19)
+
+- `# modifiers` accepte plusieurs actions par ligne, séparées par `;` ; `Parser.ActionsText`
+  produit une liste (`ModifierDecl.Actions`), `Compiler.AddModifiers` combine les actions
+  compilées en `"; "`.
+- `deactivate self` / `activate self` : uniquement dans l'action d'un modificateur, émet
+  `Set(M, id, OFF|ON)` avec l'`id` du modificateur (`index` dans la liste, 0 par défaut) ;
+  refusé dans un comportement et hors modificateur. `self` n'est pas réservé ailleurs.
+- `scripts/turing.ni` : `when get(P, fini) is true everywhere: deactivate machine ; deactivate self` ;
+  `verify_turing.py` attend `Set(B, 1..8, OFF); Set(M, 0, OFF)` ; vérifié dans le moteur NF
+  (modificateur éteint au pas suivant la pose de `fini`, comportements 1..8 éteints, bande triée).
+
 ## 3. Les exemples
 
 | Exemple | Fichier généré | Caractéristique |

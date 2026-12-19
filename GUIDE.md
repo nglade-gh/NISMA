@@ -389,10 +389,14 @@ Les modificateurs sont des actions globales, hors de toute cellule :
 every 10 steps: add 5 Food in square (2,2)-(10,10)
 at step 30: capture
 when IL2 < 0.01 everywhere: pause
+when get(P, fini) is true everywhere: deactivate machine ; deactivate self
 ```
 
 `every N steps` devient `step % N == 0`, `at step N` devient `step == N` : le fichier
-produit reste un `.nbd2` ordinaire, sans mécanisme nouveau.
+produit reste un `.nbd2` ordinaire, sans mécanisme nouveau. Plusieurs actions d'un même
+modificateur se séparent par `;`. `deactivate BLOC` éteint un bloc `##` de `# model` ;
+`deactivate self` éteint le modificateur lui-même (`Set(M, id, OFF)`) — utile quand il a fini
+son travail, comme dans la machine de Turing (`scripts/turing.ni`).
 
 ## 7bis. Décrire un processus
 

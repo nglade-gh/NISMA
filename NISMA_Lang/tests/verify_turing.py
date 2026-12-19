@@ -4,8 +4,9 @@
 Machine de Turing : bande non torique (parois fermées) d'agents Bande (un seul type,
 propriété booléenne valeur), tête Tete (propriété texte etat : "a", "b", "c", "d"),
 règles dans le bloc machine (mouvements right et left), règle de départ qui tire la
-bande au hasard avec rand, et modificateur qui éteint le bloc quand la variable
-globale fini passe à true. Programme : réunir tous les TRUE à gauche.
+bande au hasard avec rand, et modificateur qui éteint le bloc puis se désactive lui-même
+(Set(M, 0, OFF)) quand la variable globale fini passe à true. Programme : réunir tous les
+TRUE à gauche.
 
 Usage : python3 verify_turing.py <turing.nbd2>
 """
@@ -148,8 +149,10 @@ def main():
     check(len(modifiers) == 1, "un modificateur")
     mod = modifiers[0]
     check(mod["formula"] == 'get(P, "fini")==true', "le modificateur guette fini")
-    expected_off = "; ".join(f"Set(B, {i}, OFF)" for i in range(1, 9))
-    check(mod["actions"] == expected_off, "le modificateur éteint les 8 comportements du bloc machine")
+    check(mod.get("id", 0) == 0, "le modificateur porte l'id 0")
+    expected_off = "; ".join(f"Set(B, {i}, OFF)" for i in range(1, 9)) + "; Set(M, 0, OFF)"
+    check(mod["actions"] == expected_off,
+          "le modificateur éteint les 8 comportements du bloc machine puis se désactive (Set(M, 0, OFF))")
 
     agents = simulation["agents"]
     row0 = agents[0:WIDTH]
@@ -172,7 +175,7 @@ def main():
 
     print(f"turing : bande non torique d'un seul type, tête à 4 états, "
           f"8 règles aux mouvements gauche/droite, initialisation par rand, "
-          f"modificateur sur fini vérifiés (50 tirages aléatoires convergent à gauche)")
+          f"modificateur sur fini qui s'éteint lui-même vérifiés (50 tirages aléatoires convergent à gauche)")
 
 
 if __name__ == "__main__":

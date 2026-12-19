@@ -421,17 +421,26 @@ at step 300: deactivate growth
 | `when CONDITION everywhere` | dès que la condition tient sur toute la grille |
 
 Actions : celles des comportements (`set PROP VALEUR`, `move right|left|up|down`, cf. §8bis),
-plus `pause`, `capture`, `stop`, `activate BLOC`, `deactivate BLOC`, et `set(P, NOM, VALEUR)`
-pour modifier une variable globale. Une action par ligne ; deux lignes pour deux actions.
+plus `pause`, `capture`, `stop`, `activate BLOC`, `deactivate BLOC`, `activate self` /
+`deactivate self`, et `set(P, NOM, VALEUR)` pour modifier une variable globale. Une action par
+ligne ; deux actions sur la même ligne se séparent par `;` (comme dans un comportement).
 Un modificateur n'a pas de case à lui : une condition de modificateur ne lit pas de
 propriété d'agent (erreur explicite), et les actions `move` et `set PROP` y sont refusées ;
 depuis un modificateur on pilote avec `set(P, …)`, `activate`/`deactivate` et les actions
 globales.
 
 ```
+`deactivate self` éteint le modificateur qui porte l'action : dans le `.nbd2`, elle devient
+`Set(M, id, OFF)` pour l'`id` de ce modificateur (le premier modificateur a l'id 0, omis dans le
+JSON comme valeur par défaut). `activate self` est son symétrique. `self` n'a de sens que dans
+l'action d'un modificateur ; une règle de comportement ou un autre modificateur ne peuvent pas
+désigner « le modificateur courant » autrement que par un bloc `##` de `# model`.
+
+```
 # modifiers
 every 5 steps: set(P, seuil, get(P, seuil) + 0.5)
 when get(P, actif) is true everywhere: pause
+when get(P, fini) is true everywhere: deactivate machine ; deactivate self
 ```
 
 ## 7. model — ce qui modélise

@@ -12,7 +12,7 @@
 // TRUE remontent d'une case vers la gauche à chaque tour. Arrivée en x = 23, elle
 // fait demi-tour (move left) s'il y a eu un échange dans le tour ; sinon la bande est
 // triée : la tête passe dans l'état "d", pose la variable globale fini, et le
-// modificateur éteint alors le bloc machine. La tête revient jusqu'à x = 0 en état "c"
+// modificateur éteint alors le bloc machine puis se désactive lui-même. La tête revient jusqu'à x = 0 en état "c"
 // pour commencer le tour suivant. Tous les TRUE finissent réunis à gauche (x = 0..k).
 //
 // État initial : la ligne y = 1 est remplie en une instruction (« Bande in rect
@@ -37,7 +37,7 @@ agent Tete [Crimson] with etat "a" walls
 variable fini bool false
 
 # modifiers
-when get(P, fini) is true everywhere: deactivate machine
+when get(P, fini) is true everywhere: deactivate machine ; deactivate self
 
 # model
 ## depart

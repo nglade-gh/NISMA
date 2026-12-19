@@ -1291,13 +1291,16 @@ public sealed class Compiler
                 _ => throw new ScriptException(modifier.Line, "déclencheur inconnu"),
             };
 
-            root.Modifiers.Add(new SimulationModifier($"modifier/{index + 1}", formula,
-                CompileAction(modifier.Action, modifier.Line)) { Id = index });
+            var actions = string.Join("; ", modifier.Actions.Select(action =>
+                CompileAction(action, modifier.Line, modifierId: index)));
+            root.Modifiers.Add(new SimulationModifier($"modifier/{index + 1}", formula, actions)
+                { Id = index });
             index++;
         }
     }
 
-    private string CompileAction(string text, int line, int? subjectGrainId = null, bool neighbourRule = false)
+    private string CompileAction(string text, int line, int? subjectGrainId = null, bool neighbourRule = false,
+        int? modifierId = null)
     {
         var tokens = Lexer.Tokenize(line, text);
         if (tokens.Count == 1)
@@ -1332,16 +1335,26 @@ public sealed class Compiler
             return $"Move({movedId}, 0, 0, {dx}, {dy})";
         }
 
-        // deactivate BLOC / activate BLOC : bascule tous les comportements du bloc nommé
+        // deactivate BLOC / activate BLOC : bascule tous les comportements du bloc nommé ;
+        // deactivate self / activate self (modificateur seulement) : bascule le modificateur
+        // qui porte l'action, via son id (Set(M, id, OFF|ON)).
         if (tokens[0].Is("deactivate") || tokens[0].Is("activate"))
         {
             if (tokens.Count != 2 || tokens[1].Kind != Lexer.TokKind.Word)
-                throw new ScriptException(line, "attendu : deactivate NOM ou activate NOM (un bloc ## de # model)");
+                throw new ScriptException(line,
+                    "attendu : deactivate NOM (bloc ## de # model), deactivate self (modificateur), ou activate");
+            var toggle = tokens[0].Is("activate") ? "ON" : "OFF";
+            if (tokens[1].Text == "self")
+            {
+                if (modifierId is not int selfId)
+                    throw new ScriptException(line,
+                        "deactivate self n'a de sens que dans l'action d'un modificateur");
+                return $"Set(M, {selfId}, {toggle})";
+            }
             var blockName = tokens[1].Text;
             if (!_blockBehaviours.TryGetValue(blockName, out var blockIds) || blockIds.Count == 0)
                 throw new ScriptException(line,
                     $"bloc « {blockName} » inconnu : aucun comportement de ce nom dans # model");
-            var toggle = tokens[0].Is("activate") ? "ON" : "OFF";
             return string.Join("; ", blockIds.Select(id => $"Set(B, {id}, {toggle})"));
         }
 
