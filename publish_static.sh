@@ -50,10 +50,11 @@ if ! ( cd "$here" && "$DOTNET" publish NISMA_Wasm/NISMA_Wasm.csproj -c Release -
   exit 1
 fi
 
-echo "== export statique vers $target"
+wasm_dir="$here/NISMA_Wasm/bin/Release/$tfm/browser-wasm/AppBundle/_framework"
+echo "== export statique vers $target (WASM $tfm)"
 NISMA_ALLOWED_RETURN_ORIGINS="$origins" \
   "$DOTNET" run --project "$here/NISMA_Ide" -c Debug -- \
-  --export-static "$target"
+  --export-static "$target" --wasm "$wasm_dir"
 
 echo "OK export statique : $target"
 echo "   servir ce dossier par n'importe quel serveur statique (ex. python3 -m http.server 8080 -d $target)"

@@ -29,14 +29,27 @@ public static class StaticExport
             throw new DirectoryNotFoundException($"wwwroot NISMA introuvable sous {root}");
 
         var repo = Path.GetFullPath(Path.Combine(root, ".."));
-        var framework = wasmFrameworkDirectory is { Length: > 0 }
-            ? Path.GetFullPath(wasmFrameworkDirectory)
-            : Path.Combine(repo, "NISMA_Wasm", "bin", "Release", "net8.0", "browser-wasm",
-                "AppBundle", "_framework");
-        if (!File.Exists(Path.Combine(framework, "dotnet.js")))
+        string? framework;
+        if (wasmFrameworkDirectory is { Length: > 0 })
+        {
+            framework = Path.GetFullPath(wasmFrameworkDirectory);
+        }
+        else
+        {
+            // Sans --wasm : prendre le bundle publié dans la TFM du SDK courant (ou la plus
+            // récente qui possède un dotnet.js), pas un chemin net8.0 codé en dur.
+            var release = Path.Combine(repo, "NISMA_Wasm", "bin", "Release");
+            framework = Directory.Exists(release)
+                ? Directory.EnumerateDirectories(release, "net*")
+                    .OrderByDescending(directory => directory, StringComparer.Ordinal)
+                    .Select(directory => Path.Combine(directory, "browser-wasm", "AppBundle", "_framework"))
+                    .FirstOrDefault(candidate => File.Exists(Path.Combine(candidate, "dotnet.js")))
+                : null;
+        }
+        if (framework is null || !File.Exists(Path.Combine(framework, "dotnet.js")))
             throw new DirectoryNotFoundException(
-                $"bundle WASM introuvable : {framework} — lancer d'abord " +
-                "dotnet publish NISMA_Wasm/NISMA_Wasm.csproj -c Release");
+                $"bundle WASM introuvable sous {Path.Combine(repo, "NISMA_Wasm", "bin", "Release")} " +
+                "— lancer d'abord dotnet publish NISMA_Wasm/NISMA_Wasm.csproj -c Release");
 
         Directory.CreateDirectory(target);
         // Seuls les deux dossiers que l'export régénère sont nettoyés ; le reste du dossier

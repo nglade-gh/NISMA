@@ -113,7 +113,9 @@ lit la version du SDK (`dotnet --version`) et publie `NISMA_Wasm` dans la TFM co
 installé de ce SDK. Sur SDK 9/10, cibler explicitement net8.0 demande le workload séparé
 `wasm-tools-net8` et l'option `NISMA_WASM_TFM=net8.0 ./publish_static.sh …`. Le script publie
 `NISMA_Wasm` (`[JSExport]` autour de `NISMA_Lang` + `NISMA_Core`, `-c Release -r browser-wasm`),
-puis `NISMA_Ide --export-static` assemble le dossier :
+puis `NISMA_Ide --export-static` assemble le dossier en passant le `_framework` de cette TFM
+(`--wasm`) ; sans `--wasm`, l'export cherche la TFM publiée la plus récente qui possède un
+`dotnet.js` :
 
 - `index.html`, `app.css`, `app.js`, `nisma-wasm.js` (copie de `wwwroot`) ;
 - `_framework/` : runtime .NET + compilateur WASM (≈ 4,6 Mo décompressés, `dotnet.js` compris) ;
