@@ -393,9 +393,9 @@ scripts ; les scripts, tutoriels et exemples de la documentation sont désormais
   `initial` absent s'il est vide) et sérialisé par `JsonUtils.cs`. Les taux et conditions
   initiales restent des chaînes formulées pour NF ; NISMA ne les ré-évalue pas.
 - Grammaire et compilation dans `NISMA_Lang` (`Syntax`, `Lexer`, `Parser`, `Compiler`),
-  coloration/autocomplétion dans l'atelier. Exemple `scripts/systems_demo.ni`, test
-  `NISMA_Lang/tests/verify_systems.py`, documentation `LANGAGE.md`, `GUIDE.md`,
-  `GLOSSAIRE.md`.
+  coloration/autocomplétion dans l'atelier. Exemples `scripts/systems_demo.ni`,
+  `scripts/lenia.ni`, `scripts/smoothlife.ni` ; tests `verify_systems.py` et
+  `verify_kernels.py` ; documentation `LANGAGE.md`, `GUIDE.md`, `GLOSSAIRE.md`.
 
 ## 3. Les exemples
 

@@ -495,7 +495,7 @@ system "Oscillateur" ode euler dt 0.1 on variables
   d(y)/dt = -x
 
 system "Chaleur" field euler dt 0.05 on field Heat
-  initial State = 0.5 + 0.25 * sin(0.4 * x)
+  initial Heat = 0.5 + 0.25 * sin(0.4 * x)
   d(Heat)/dt = 0.2 * laplacian(Heat)
 
 system "Lenia" kernel lenia dt 0.1 on field State radius 13 core polynomial rank 1 beta 1 mu 0.15 sigma 0.015
@@ -511,8 +511,10 @@ system "Lenia" kernel lenia dt 0.1 on field State radius 13 core polynomial rank
   `alpha an am` ;
 - `initial Champ = expression` (systèmes `field` et `kernel` seulement) donne la condition
   initiale évaluée case par case au pas 1 ;
-- les taux sont recopiés tels quels dans le `.nbd2` (`model.equationSystems`). Exemple
-  complet : `scripts/systems_demo.ni`.
+- les taux sont recopiés tels quels dans le `.nbd2` (`model.equationSystems`). Exemples
+  complets : `scripts/systems_demo.ni`, et les modèles portés `scripts/lenia.ni` et
+  `scripts/smoothlife.ni` (noyaux et conditions initiales vérifiés par
+  `NISMA_Lang/tests/verify_kernels.py`).
 
 ## 8. Peupler la grille
 

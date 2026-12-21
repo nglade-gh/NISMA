@@ -346,7 +346,9 @@ deactivate self`) ; `verify_turing.py` contrôle `Set(M, 0, OFF)`.
   dans NF.
 - `Syntax.cs`, `Lexer.cs`, `Parser.cs`, `Compiler.cs` : lexèmes et grammaire de la section,
   construction de l'AST puis sérialisation JSON ; `NISMA_Ide/wwwroot/app.js` : coloration et
-  autocomplétion. Exemple `scripts/systems_demo.ni` et test `NISMA_Lang/tests/verify_systems.py`.
+  autocomplétion. Exemple `scripts/systems_demo.ni`, modèles portés `scripts/lenia.ni` et
+  `scripts/smoothlife.ni`, test `NISMA_Lang/tests/verify_systems.py` et
+  `NISMA_Lang/tests/verify_kernels.py`.
 - Documentation : `LANGAGE.md` (§ `# systems`, noyaux, conditions initiales), `GUIDE.md`,
   `GLOSSAIRE.md`.
 

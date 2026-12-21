@@ -325,7 +325,8 @@ Défauts des noyaux : Lenia `radius 13`, `core polynomial`, `rank 1`, `beta [1.0
 `growth gaussian`, `mu 0.15`, `sigma 0.015` ; SmoothLife `inner 3`, `outer 9`,
 `birth 0.278 0.365`, `survival 0.267 0.445`, `alpha 0.028 0.147`. Dans le fichier
 produit, la collection est `model.equationSystems` ; les identifiants suivent l'ordre de
-déclaration (0 omis). Exemple complet : `scripts/systems_demo.ni`.
+déclaration (0 omis). Exemples complets : `scripts/systems_demo.ni`, et les modèles portés
+`scripts/lenia.ni` et `scripts/smoothlife.ni` (`NISMA_Lang/tests/verify_kernels.py`).
 
 La variante mécanique (`system 0 kind …`) n'est pas acceptée : seule la forme naturelle
 ci-dessus est implémentée. Un label `@nom` peut englober des systèmes, mais ceux-ci ne
