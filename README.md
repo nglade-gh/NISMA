@@ -332,6 +332,24 @@ deactivate self`) ; `verify_turing.py` contrôle `Set(M, 0, OFF)`.
 - Atelier : indentation automatique de deux espaces après Entrée sur une ligne `@nom`
   (Maj+Tab retire deux espaces) dans `NISMA_Ide/wwwroot/app.js`.
 
+### 2.18 Systèmes d'équations : section `# systems` (2026-12-21)
+
+- Nouvelle section `# systems` (alias `# solvers`) où chaque déclaration `system "Nom"
+  ode|field|kernel` décrit un système d'équations compilé dans `equationSystems` du `.nbd2` :
+  cible `on agent`, `on variables` ou `on field`/`on fields`, méthode `euler` (seule),
+  `dt`, `substeps`, `description`, `disabled`, `initial Champ = expression` (champs et noyaux
+  seulement), et pour un noyau `lenia` ou `smoothlife` les paramètres de préréglage.
+- `NISMA_Core/EquationSystems.cs` et `JsonUtils.cs` reproduisent le schéma NF
+  (`equationSystems`, `kind`, `target`, `equations`, `kernel`, `initial` omis si vide) ;
+  les champs cibles sont référencés par leur id, les états ODE par le nom de propriété ou de
+  variable. Les expressions sont transmises telles quelles, la validation sémantique reste
+  dans NF.
+- `Syntax.cs`, `Lexer.cs`, `Parser.cs`, `Compiler.cs` : lexèmes et grammaire de la section,
+  construction de l'AST puis sérialisation JSON ; `NISMA_Ide/wwwroot/app.js` : coloration et
+  autocomplétion. Exemple `scripts/systems_demo.ni` et test `NISMA_Lang/tests/verify_systems.py`.
+- Documentation : `LANGAGE.md` (§ `# systems`, noyaux, conditions initiales), `GUIDE.md`,
+  `GLOSSAIRE.md`.
+
 ## 3. Modèle objet
 
 ### 3.1 `Agent` — entité active
