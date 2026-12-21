@@ -32,7 +32,7 @@ public class EquationSystem
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
     public bool? Enabled { get; set; }
 
-    /// <summary>"ode", "field" ou "kernel".</summary>
+    /// <summary>"ode", "field" (EDP), "formula" (Champ) ou "kernel".</summary>
     [JsonPropertyName("kind")]
     public string Kind { get; set; } = "ode";
 

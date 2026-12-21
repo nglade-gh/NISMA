@@ -24,10 +24,10 @@ system "Oscillateur" ode euler dt 0.1 on variables
   d(x)/dt = y
   d(y)/dt = -x
 
-system "Chaleur" field euler dt 0.05 on field Heat
+system "Chaleur" edp euler dt 0.05 on field Heat
   d(Heat)/dt = 0.2 * laplacian(Heat)
 
-system "Diffusion couplée" field euler dt 0.05 on fields A, B
+system "Diffusion couplée" edp euler dt 0.05 on fields A, B
   initial A = 1.0
   d(A)/dt = 0.1 * laplacian(A) - 0.2 * A * B
   d(B)/dt = 0.1 * laplacian(B) + 0.2 * A * B

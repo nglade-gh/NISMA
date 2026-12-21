@@ -38,7 +38,7 @@ def main():
     for system in systems:
         extra = set(system) - allowed
         check(not extra, f"clés inconnues dans le système {system.get('name')} : {extra}")
-        check(system["kind"] in ("ode", "field", "kernel"), "kind valide")
+        check(system["kind"] in ("ode", "field", "formula", "kernel"), "kind valide")
         check(system["method"] == "euler", "méthode toujours euler")
         check("equations" in system, "equations toujours présent")
         if system["name"] != "Décroissance":

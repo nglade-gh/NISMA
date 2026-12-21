@@ -33,7 +33,7 @@
     // processus
     becomes: 1, stays: 1, moves: 1, after: 1,
     // systèmes d'équations
-    system: 1, ode: 1, kernel: 1, euler: 1, dt: 1, substeps: 1, on: 1, initial: 1,
+    system: 1, ode: 1, edp: 1, field: 1, formula: 1, champ: 1, kernel: 1, euler: 1, dt: 1, substeps: 1, on: 1, initial: 1,
     radius: 1, core: 1, rank: 1, beta: 1, growth: 1, mu: 1, sigma: 1,
     inner: 1, outer: 1, birth: 1, survival: 1, alpha: 1, preset: 1
   };

@@ -384,8 +384,9 @@ scripts ; les scripts, tutoriels et exemples de la documentation sont désormais
 
 ### 2.12 Systèmes d'équations : section `# systems` (2026-12-21)
 
-- `# systems` (alias `# solvers`) déclare des objets `system "Nom" ode|field|kernel` compilés
-  dans le tableau `equationSystems` du `.nbd2` : `on agent` (propriétés d'un type d'agent),
+- `# systems` (alias `# solvers`) déclare des objets `system "Nom" ode|edp|field|kernel|formula|champ` compilés
+  dans le tableau `equationSystems` du `.nbd2` (`edp` alias de `field`, nature EDP ; `champ`
+  alias de `formula`, nature Champ) : `on agent` (propriétés d'un type d'agent),
   `on variables` (variables globales) ou `on field`/`on fields` (champs) ; méthode `euler`,
   `dt`, `substeps`, `description`, `disabled` ; `initial Champ = expression` pour les champs
   et noyaux ; paramètres `lenia`/`smoothlife` pour un noyau.
@@ -394,8 +395,9 @@ scripts ; les scripts, tutoriels et exemples de la documentation sont désormais
   initiales restent des chaînes formulées pour NF ; NISMA ne les ré-évalue pas.
 - Grammaire et compilation dans `NISMA_Lang` (`Syntax`, `Lexer`, `Parser`, `Compiler`),
   coloration/autocomplétion dans l'atelier. Exemples `scripts/systems_demo.ni`,
-  `scripts/lenia.ni`, `scripts/smoothlife.ni`, `scripts/turing_spots.ni` ; tests
-  `verify_systems.py`, `verify_kernels.py` et `verify_turing_spots.py` ; documentation
+  `scripts/champ_formule.ni`, `scripts/lenia.ni`, `scripts/smoothlife.ni`,
+  `scripts/turing_spots.ni` ; tests `verify_systems.py`, `verify_champ.py`,
+  `verify_kernels.py` et `verify_turing_spots.py` ; documentation
   `LANGAGE.md`, `GUIDE.md`, `GLOSSAIRE.md`. Les `.nbd2` d'exemple sont rangés dans
   `NetBioDyn_Models/`.
 

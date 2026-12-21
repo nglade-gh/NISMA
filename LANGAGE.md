@@ -282,7 +282,9 @@ Exemple complet : `scripts/variables.ni`.
 ## 5quater. systems — systèmes d'équations et noyaux
 
 La section `# systems` (alias `# solvers`) décrit les systèmes d'équations du modèle.
-Chaque système commence par `system "Nom" ode|field|kernel …` et ses lignes d'équation
+Chaque système commence par `system "Nom" ode|edp|field|kernel|formula|champ …` et ses lignes
+d'équation (`edp` est l'alias de `field`, nature EDP ; `champ` est l'alias de `formula`,
+nature Champ où le taux s'ajoute à la diffusion et à la demi-vie intégrées du champ)
 `d(état)/dt = taux` suivent jusqu'au système suivant. Les expressions de taux sont
 recopiées **telles quelles** dans le `.nbd2` : NISMA valide la cible et la cohérence
 états/équations, pas les identifiants de la formule (le moteur NetBioDyn les évalue).
@@ -296,9 +298,13 @@ system "Oscillateur" ode euler dt 0.1 on variables
   d(x)/dt = y
   d(y)/dt = -x
 
-system "Chaleur" field euler dt 0.05 on field Heat
+system "Chaleur" edp euler dt 0.05 on field Heat
   initial Heat = 0.5 + 0.25 * sin(0.4 * x)
   d(Heat)/dt = 0.2 * laplacian(Heat)
+
+system "Formule du champ" formula euler dt 1 on field Wave
+  initial Wave = 0.2
+  d(Wave)/dt = 0.5 + 0.5 * sin(0.2 * x + 0.1 * step) - current
 
 system "Diffusion couplée" field euler dt 0.05 on fields A, B
   initial A = 1.0
@@ -315,18 +321,20 @@ system "SmoothLife" kernel smoothlife dt 0.1 on field Life inner 3 outer 9 birth
 |---|---|
 | `system "Nom" ode … on agent Agent` | cible un agent concret ; chaque état est une propriété numérique de l'agent |
 | `system "Nom" ode … on variables` | cible des variables globales déclarées dans `# variables` et numériques |
-| `system "Nom" field … on field Champ` / `on fields A, B` | cible un ou plusieurs champs ; chaque champ ciblé a exactement une équation |
+| `system "Nom" edp … on field Champ` / `on fields A, B` | nature EDP (`field` accepté en alias) : cible un ou plusieurs champs ; chaque champ ciblé a exactement une équation, avec `laplacian` disponible |
+| `system "Nom" formula … on field Champ` / `on fields A, B` | nature Champ (`champ` accepté en alias) : même cible, mais le taux s'ajoute à la diffusion, la production et la demi-vie intégrées du champ ; `laplacian` n'est pas disponible |
 | `system "Nom" kernel lenia …` | noyau Lenia : `radius`, `core polynomial\|exponential\|rectangular`, `rank`, `beta`, `growth gaussian\|polynomial\|rectangular`, `mu`, `sigma` |
 | `system "Nom" kernel smoothlife …` | noyau SmoothLife : `inner`, `outer`, `birth b1 b2`, `survival s1 s2`, `alpha an am` |
 | `euler`, `method euler`, `dt N`, `substeps N` | méthode (seule `euler` acceptée), pas de temps (défaut 1.0), sous-pas (défaut 1) |
-| `initial Champ = expression` | condition initiale évaluée case par case au pas 1, pour un système `field` ou `kernel` ; interdite pour `ode` ; clé JSON `initial` omise si vide |
+| `initial Champ = expression` | condition initiale évaluée case par case au pas 1, pour un système `field`/`edp`, `formula`/`champ` ou `kernel` ; interdite pour `ode` ; clé JSON `initial` omise si vide |
 
 Défauts des noyaux : Lenia `radius 13`, `core polynomial`, `rank 1`, `beta [1.0]`,
 `growth gaussian`, `mu 0.15`, `sigma 0.015` ; SmoothLife `inner 3`, `outer 9`,
 `birth 0.278 0.365`, `survival 0.267 0.445`, `alpha 0.028 0.147`. Dans le fichier
 produit, la collection est `model.equationSystems` ; les identifiants suivent l'ordre de
-déclaration (0 omis). Exemples complets : `scripts/systems_demo.ni`, et les modèles portés
-`scripts/lenia.ni` et `scripts/smoothlife.ni` (`NISMA_Lang/tests/verify_kernels.py`).
+déclaration (0 omis). Exemples complets : `scripts/systems_demo.ni`, `scripts/champ_formule.ni`, et les modèles portés
+`scripts/lenia.ni` et `scripts/smoothlife.ni` (`verify_systems.py`, `verify_champ.py`,
+`verify_kernels.py`).
 
 La variante mécanique (`system 0 kind …`) n'est pas acceptée : seule la forme naturelle
 ci-dessus est implémentée. Un label `@nom` peut englober des systèmes, mais ceux-ci ne

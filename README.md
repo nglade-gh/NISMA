@@ -336,7 +336,9 @@ deactivate self`) ; `verify_turing.py` contrôle `Set(M, 0, OFF)`.
 ### 2.18 Systèmes d'équations : section `# systems` (2026-12-21)
 
 - Nouvelle section `# systems` (alias `# solvers`) où chaque déclaration `system "Nom"
-  ode|field|kernel` décrit un système d'équations compilé dans `equationSystems` du `.nbd2` :
+  ode|edp|field|kernel|formula|champ` décrit un système d'équations compilé dans `equationSystems` du `.nbd2` :
+  `edp` est l'alias de `field` (nature EDP), `champ` l'alias de `formula` (nature Champ : taux
+  ajouté à la diffusion, la production et la demi-vie intégrées) ;
   cible `on agent`, `on variables` ou `on field`/`on fields`, méthode `euler` (seule),
   `dt`, `substeps`, `description`, `disabled`, `initial Champ = expression` (champs et noyaux
   seulement), et pour un noyau `lenia` ou `smoothlife` les paramètres de préréglage.
@@ -347,9 +349,9 @@ deactivate self`) ; `verify_turing.py` contrôle `Set(M, 0, OFF)`.
   dans NF.
 - `Syntax.cs`, `Lexer.cs`, `Parser.cs`, `Compiler.cs` : lexèmes et grammaire de la section,
   construction de l'AST puis sérialisation JSON ; `NISMA_Ide/wwwroot/app.js` : coloration et
-  autocomplétion. Exemple `scripts/systems_demo.ni`, modèles portés `scripts/lenia.ni`,
+  autocomplétion. Exemples `scripts/systems_demo.ni`, `scripts/champ_formule.ni`, modèles portés `scripts/lenia.ni`,
   `scripts/smoothlife.ni` et réaction-diffusion `scripts/turing_spots.ni`, tests
-  `NISMA_Lang/tests/verify_systems.py`, `NISMA_Lang/tests/verify_kernels.py` et
+  `NISMA_Lang/tests/verify_systems.py`, `NISMA_Lang/tests/verify_champ.py`, `NISMA_Lang/tests/verify_kernels.py` et
   `NISMA_Lang/tests/verify_turing_spots.py`. Les `.nbd2` d'exemple sont rangés dans
   `NetBioDyn_Models/`.
 - Documentation : `LANGAGE.md` (§ `# systems`, noyaux, conditions initiales), `GUIDE.md`,

@@ -963,7 +963,7 @@ public sealed class Compiler
                     built.Initial = initial;
                 }
             }
-            else if (decl.Kind == "field")
+            else if (decl.Kind == "field" || decl.Kind == "formula")
             {
                 if (decl.Equations.Count == 0)
                     throw new ScriptException(decl.Line,

@@ -494,9 +494,13 @@ system "Oscillateur" ode euler dt 0.1 on variables
   d(x)/dt = y
   d(y)/dt = -x
 
-system "Chaleur" field euler dt 0.05 on field Heat
+system "Chaleur" edp euler dt 0.05 on field Heat
   initial Heat = 0.5 + 0.25 * sin(0.4 * x)
   d(Heat)/dt = 0.2 * laplacian(Heat)
+
+system "Formule du champ" formula euler dt 1 on field Wave
+  initial Wave = 0.2
+  d(Wave)/dt = 0.5 + 0.5 * sin(0.2 * x + 0.1 * step) - current
 
 system "Lenia" kernel lenia dt 0.1 on field State radius 13 core polynomial rank 1 beta 1 mu 0.15 sigma 0.015
   initial State = 0.5 + 0.1 * sin(0.2 * x) * cos(0.2 * y)
@@ -504,17 +508,19 @@ system "Lenia" kernel lenia dt 0.1 on field State radius 13 core polynomial rank
 
 - `ode` cible `on agent Agent` (chaque `d(propriété)/dt` vise une propriété numérique de
   l'agent) ou `on variables` (variables numériques de `# variables`) ;
-- `field` cible `on field Champ` ou `on fields A, B` : chaque champ ciblé a exactement son
-  équation ;
+- `edp` (alias `field`) cible `on field Champ` ou `on fields A, B` : chaque champ ciblé a
+  exactement son équation, avec `laplacian` disponible ;
+- `formula` (alias `champ`) cible aussi des champs : le taux s'ajoute à la diffusion, la
+  production et la demi-vie intégrées du champ, sans `laplacian` ;
 - `kernel lenia` accepte `radius`, `core`, `rank`, `beta`, `growth`, `mu`, `sigma` ;
   `kernel smoothlife` accepte `inner`, `outer`, `birth b1 b2`, `survival s1 s2`,
   `alpha an am` ;
-- `initial Champ = expression` (systèmes `field` et `kernel` seulement) donne la condition
-  initiale évaluée case par case au pas 1 ;
+- `initial Champ = expression` (systèmes `edp`/`field`, `formula`/`champ` et `kernel`
+  seulement) donne la condition initiale évaluée case par case au pas 1 ;
 - les taux sont recopiés tels quels dans le `.nbd2` (`model.equationSystems`). Exemples
-  complets : `scripts/systems_demo.ni`, et les modèles portés `scripts/lenia.ni` et
-  `scripts/smoothlife.ni` (noyaux et conditions initiales vérifiés par
-  `NISMA_Lang/tests/verify_kernels.py`).
+  complets : `scripts/systems_demo.ni`, `scripts/champ_formule.ni`, et les modèles portés
+  `scripts/lenia.ni` et `scripts/smoothlife.ni` (vérifiés par `verify_systems.py`,
+  `verify_champ.py` et `verify_kernels.py`).
 
 ## 8. Peupler la grille
 

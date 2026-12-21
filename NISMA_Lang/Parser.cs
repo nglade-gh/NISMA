@@ -1221,7 +1221,7 @@ public sealed class Parser
 
         if (_openSystem is null)
             throw new ScriptException(line,
-                "un système commence par : system \"Nom\" ode|field|kernel …");
+                "un système commence par : system \"Nom\" ode|field|kernel|formula …");
 
         if (text.StartsWith("initial", StringComparison.Ordinal) &&
             (text.Length == 7 || char.IsWhiteSpace(text[7])))
@@ -1272,11 +1272,16 @@ public sealed class Parser
             if (token.Kind == TokKind.Word)
             {
                 var word = token.Text.ToLowerInvariant();
-                if (word is "ode" or "field" or "kernel")
+                if (word is "ode" or "field" or "edp" or "kernel" or "formula" or "champ")
                 {
                     if (kind is not null)
                         throw new ScriptException(line, $"type de système répété « {word} » (déjà {kind})");
-                    kind = word;
+                    kind = word switch
+                    {
+                        "edp" => "field",
+                        "champ" => "formula",
+                        _ => word,
+                    };
                     i++;
                     if (kind == "kernel")
                     {
@@ -1352,12 +1357,12 @@ public sealed class Parser
 
             throw new ScriptException(line,
                 $"texte inattendu « {token.Text} » dans l'en-tête du système " +
-                "(attendu : ode|field|kernel, method, dt, substeps, description, id, on …)");
+                "(attendu : ode|field|edp|kernel|formula|champ, method, dt, substeps, description, id, on …)");
         }
 
         if (kind is null)
             throw new ScriptException(line,
-                "type du système attendu après le nom : ode, field ou kernel");
+                "type du système attendu après le nom : ode, field (edp), kernel ou formula (champ)");
         if (i >= tokens.Count || !tokens[i].Is("on"))
             throw new ScriptException(line,
                 "attendu « on agent …, on variables, on field … ou on fields … » après l'en-tête");
@@ -1387,7 +1392,7 @@ public sealed class Parser
                     $"un système ode cible « on agent Agent » ou « on variables », pas « {targetKind} »");
             }
         }
-        else if (kind == "field")
+        else if (kind == "field" || kind == "formula")
         {
             if (i >= tokens.Count || tokens[i].Kind != TokKind.Word)
                 throw new ScriptException(line, "attendu « on field Champ » ou « on fields A, B »");
@@ -1426,7 +1431,7 @@ public sealed class Parser
             else
             {
                 throw new ScriptException(line,
-                    $"un système field cible « on field Champ » ou « on fields A, B », pas « {targetKind} »");
+                    $"un système {kind} cible « on field Champ » ou « on fields A, B », pas « {targetKind} »");
             }
         }
         else
