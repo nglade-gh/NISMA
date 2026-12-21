@@ -10,14 +10,16 @@
   <header class="bar">
     <button id="about" class="brand" title="À propos de NISMA">NISMA <span>atelier</span></button>
     <select id="examples" title="Charger un exemple"></select>
+    <button id="load" title="Charger un script .ni depuis l'ordinateur (Ctrl+O)">Charger…</button>
+    <input id="file" type="file" accept=".ni,.txt,text/plain" hidden>
     <button id="tutorials" title="Apprendre le langage pas à pas">Tutoriel</button>
     <div class="grow"></div>
     <span id="status" class="status">prêt</span>
     <button id="compile" class="primary" title="Compiler le script (Ctrl+Entrée)">Compiler <kbd>Ctrl+↵</kbd></button>
-    <button id="send" hidden title="Envoyer le modèle compilé à NetBioDyn (session liée)">Envoyer vers NetBioDyn</button>
+    <button id="send" hidden title="Envoyer le modèle compilé à NetBioDyn Forever et revenir à son onglet">Envoyer et revenir à NetBioDyn Forever</button>
     <button id="download" disabled title="Enregistrer le .nbd2 sous un nom et un emplacement (Ctrl+S)">Enregistrer sous</button>
   </header>
-  <div id="session-banner" class="session-banner" hidden>Session liée à NetBioDyn — le modèle compilé peut être renvoyé.</div>
+  <div id="session-banner" class="session-banner" hidden>Session liée à NetBioDyn Forever — compilez, puis « Envoyer et revenir » pour transférer le modèle et retrouver NetBioDyn.</div>
 
   <main>
     <section class="editor" id="editor">
@@ -65,7 +67,7 @@
 
   <footer class="hint">
     <code># section</code> · <code>## bloc</code> · <code>- objet</code> ·
-    <code>Ctrl+Entrée</code> compile · <code>Ctrl+S</code> enregistre sous
+    <code>Ctrl+Entrée</code> compile · <code>Ctrl+S</code> enregistre sous · <code>Ctrl+O</code> charge un <code>.ni</code>
   </footer>
 
   <dialog id="tutorial-dialog" class="tutorial" aria-labelledby="tutorial-title">

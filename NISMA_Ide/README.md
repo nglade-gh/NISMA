@@ -60,8 +60,12 @@ du répertoire parent. L'origine autorisée pour la session liée se règle par
   handle n'est pas disponible. Sans l'API (Firefox, contexte non sécurisé) ou si elle
   échoue, repli sur le téléchargement Blob + lien `download`, donc sans restriction à
   Chrome ni Edge ; un clic annulé laisse la simulation inchangée.
+- **Charger un script local** par le bouton **Charger…** ou `Ctrl+O` : un sélecteur de fichier
+  lit un `.ni` (ou `.txt`) sur disque, demande confirmation avant de remplacer un script non vide,
+  puis le place dans l'éditeur. La sortie compilée précédente est invalidée : il faut recompiler
+  avant de pouvoir l'envoyer ou l'enregistrer sous ce nouveau nom.
 - **Exemples** lus dans `NISMA/scripts/*.ni` — une seule source de vérité, le serveur ne
-  recopie rien.
+  recopie rien ; charger un exemple invalide aussi l'ancienne sortie compilée.
 - **Persistance** du script courant dans `localStorage` ; un rechargement ne perd rien. Une
   session liée à NetBioDyn a son propre brouillon (`nisma.ide.session.<nonce>`) et s'ouvre sur un
   éditeur vide si aucune source ne lui a été transmise.
@@ -83,18 +87,24 @@ qu'il accompagne le retour. Les origines acceptées sont celles de `GET /api/ses
 sans `nf_origin` dans cette liste, l'URL est traitée comme une ouverture ordinaire (aucun bandeau,
 aucun bouton d'envoi).
 
-En session liée, un bandeau bleu « Session liée à NetBioDyn » s'affiche et un bouton
-**Envoyer vers NetBioDyn** apparaît dans l'en-tête. Il reste désactivé tant que la source courante
-n'a pas été compilée (ou après son édition). Au clic :
+En session liée, un bandeau bleu « Session liée à NetBioDyn Forever » s'affiche et un bouton
+**Envoyer et revenir à NetBioDyn Forever** apparaît dans l'en-tête. Il reste désactivé tant que la
+source courante n'a pas été compilée (ou après son édition). Au clic :
 
 - si `window.opener` est joignable, NISMA envoie
   `{type:'nisma:model', version:1, session, nbd2, source, summary, notes}` par `postMessage` à
-  l'origine `nf_origin` exacte et laisse le focus à NetBioDyn ;
+  l'origine `nf_origin` exacte, donne le focus à NetBioDyn puis ferme l'onglet NISMA pour
+  revenir à la page NetBioDyn Forever ;
 - sinon (ouvrant fermé ou NISMA ouverte sans ouvrant), elle crée un jeton à usage unique :
   `POST /api/handoff` (`{nbd2, source, summary, notes, session, target_origin}`) puis ouvre
   `nf_url?from=nisma&handoff=<id>&nisma=<origine NISMA>&session=<nonce>` (nouvel onglet, ou même
-  onglet si la fenêtre est refusée). NetBioDyn lit ensuite le jeton par
-  `GET /api/handoff/<id>`, avec l'en-tête `Origin` qui doit être l'origine cible.
+  onglet si la fenêtre est refusée ; si un nouvel onglet est ouvert, l'onglet NISMA se ferme
+  aussi). NetBioDyn lit ensuite le jeton par `GET /api/handoff/<id>`, avec l'en-tête `Origin`
+  qui doit être l'origine cible.
+
+En mode autonome (NISMA ouverte sans NetBioDyn), aucun retour n'est possible : compiler, puis
+**Enregistrer sous** le `.nbd2` et l'importer dans NetBioDyn Forever. Pour le transfert direct,
+rouvrir NISMA par le bouton **NISMA editor** de NetBioDyn.
 
 **Configuration serveur** — les origines NetBioDyn autorisées se déclarent par la variable
 d'environnement `NISMA_ALLOWED_RETURN_ORIGINS` (liste séparée par des virgules) ou par la section
@@ -142,7 +152,7 @@ puis `NISMA_Ide --export-static` assemble le dossier en passant le `_framework` 
 
 - `index.html`, `app.css`, `app.js`, `nisma-wasm.js` (copie de `wwwroot`) ;
 - `_framework/` : runtime .NET + compilateur WASM (≈ 4,6 Mo décompressés, `dotnet.js` compris) ;
-- `data/` : `examples.json` (les 10 `scripts/*.ni`), `help.json` (`GUIDE`, `LANGAGE`,
+- `data/` : `examples.json` (les `scripts/*.ni`), `help.json` (`GUIDE`, `LANGAGE`,
   `GLOSSAIRE` rendus par `Documentation.cs`), `tutorials.json` et `tutorials/<id>.json`,
   `about.json` ;
 - `nisma-config.json` : `{mode: "static", allowedReturnOrigins, about}` ; `app.js` le lit au
@@ -158,8 +168,8 @@ seulement** : `/api/handoff` n'existe pas sans serveur ; sans ouvrant, le bouton
 
 Mesures du 19 décembre 2026 sur chouette (SDK 8, `net8.0`) : dossier complet 4,9 Mo (dont `_framework` 4,6 Mo),
 archive gzip 1,78 Mo ; démarrage du runtime ≈ 0,37 s ; première compilation d'un script ≈ 0,9 s,
-erreurs de syntaxe en ≈ 25 ms ; sortie **identique octet pour octet** au CLI sur les 10
-`scripts/*.ni` (SHA-256 comparés). Limite connue : pas de cache-busting sur `app.js`/`data/*.json`
+erreurs de syntaxe en ≈ 25 ms ; sortie **identique octet pour octet** au CLI sur les
+`scripts/*.ni`. Limite connue : pas de cache-busting sur `app.js`/`data/*.json`
 — servir avec `Cache-Control: no-cache` comme pour tout site statique.
 
 ## Aide et tutoriels

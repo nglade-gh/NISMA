@@ -56,6 +56,8 @@
   var statusEl = document.getElementById('status');
   var compileBtn = document.getElementById('compile');
   var downloadBtn = document.getElementById('download');
+  var loadBtn = document.getElementById('load');
+  var fileInput = document.getElementById('file');
   var examplesEl = document.getElementById('examples');
   var jsonEl = document.getElementById('json');
   var summaryEl = document.getElementById('tab-summary');
@@ -421,8 +423,8 @@
     var ready = !!lastNbd2 && source.value === compiledSource;
     sendBtn.disabled = !ready;
     sendBtn.title = ready
-      ? 'Envoyer le modèle compilé à NetBioDyn'
-      : 'Compiler la source pour pouvoir l\'envoyer à NetBioDyn';
+      ? 'Envoyer le modèle compilé à NetBioDyn Forever et revenir à son onglet'
+      : 'Compiler la source pour pouvoir l\'envoyer à NetBioDyn Forever';
   }
 
   function readSessionParams() {
@@ -465,6 +467,15 @@
     loadExamples();
   }
 
+  function returnToNetBioDyn() {
+    if (window.opener && !window.opener.closed) {
+      try { window.opener.focus(); } catch (error) { /* focus refusé : fermeture ci-dessous */ }
+    }
+    setTimeout(function () {
+      try { window.close(); } catch (error) { /* onglet non ouvert par script : focus déjà tenté */ }
+    }, 200);
+  }
+
   function sendToNetBioDyn() {
     if (!linked || !lastNbd2 || source.value !== compiledSource) return;
     var payload = {
@@ -480,7 +491,8 @@
       try {
         window.opener.postMessage(payload, linked.nfOrigin);
         if (window.opener.focus) window.opener.focus();
-        setStatus('modèle envoyé à NetBioDyn', 'ok');
+        setStatus('modèle envoyé — retour à NetBioDyn Forever', 'ok');
+        returnToNetBioDyn();
         return;
       } catch (error) { /* on essaie le jeton de transfert */ }
     }
@@ -512,10 +524,50 @@
         var opened = window.open(url, '_blank');
         if (!opened) window.location.href = url;
         setStatus('modèle transféré à NetBioDyn', 'ok');
+        if (opened) returnToNetBioDyn();
       })
       .catch(function (error) {
         setStatus('envoi impossible : ' + error.message, 'bad');
       });
+  }
+
+  // ---------------------------------------------------------------- chargement
+  // Un nouveau script remplace la source : la sortie compilée précédente ne lui
+  // correspond plus et ne doit plus pouvoir être envoyée ni enregistrée sous ce nom.
+
+  function loadSourceText(text, label) {
+    source.value = text;
+    errorLine = 0;
+    lastNbd2 = null;
+    compiledSource = null;
+    lastSummary = null;
+    lastNotes = null;
+    downloadBtn.disabled = true;
+    jsonEl.textContent = '';
+    summaryEl.innerHTML = '<p class="empty">Compilez le script pour voir ce qu\'il produit.</p>';
+    showProblems([]);
+    render();
+    save();
+    updateSendState();
+    setStatus(label, '');
+    activateTab('summary');
+  }
+
+  function loadLocalFile(file) {
+    if (!file) return;
+    var reader = new FileReader();
+    reader.onload = function () {
+      var text = String(reader.result || '');
+      if (source.value.trim() && source.value !== text &&
+          !window.confirm('Remplacer le script actuel par « ' + file.name + ' » ?')) {
+        return;
+      }
+      loadSourceText(text, 'chargé : ' + file.name);
+    };
+    reader.onerror = function () {
+      setStatus('lecture impossible : ' + file.name, 'bad');
+    };
+    reader.readAsText(file);
   }
 
   // ---------------------------------------------------------------- exemples
@@ -544,10 +596,7 @@
     if (index === '') return;
     var example = examples[Number(index)];
     if (!example) return;
-    source.value = example.source;
-    errorLine = 0;
-    render();
-    setStatus(example.name, '');
+    loadSourceText(example.source, example.name);
   });
 
   // ---------------------------------------------------------------- événements
@@ -600,6 +649,11 @@
       updateSendState();
       return;
     }
+    if ((event.ctrlKey || event.metaKey) && (event.key === 'o' || event.key === 'O')) {
+      event.preventDefault();
+      fileInput.click();
+      return;
+    }
     if ((event.ctrlKey || event.metaKey) && event.key === 'Enter') {
       event.preventDefault();
       compile();
@@ -650,6 +704,12 @@
 
   compileBtn.addEventListener('click', compile);
   downloadBtn.addEventListener('click', saveAs);
+  loadBtn.addEventListener('click', function () { fileInput.click(); });
+  fileInput.addEventListener('change', function () {
+    var file = fileInput.files && fileInput.files[0];
+    fileInput.value = '';
+    loadLocalFile(file);
+  });
   if (sendBtn) sendBtn.addEventListener('click', sendToNetBioDyn);
 
   var tabButtons = document.querySelectorAll('.tabs button');

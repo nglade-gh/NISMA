@@ -276,8 +276,9 @@ origine cible allowlistée) rend `{ok, id}` ; `GET /api/handoff/{id}` exige l'en
 à l'origine cible, pose `Access-Control-Allow-Origin` (cette origine seulement), `Vary: Origin` et
 `Cache-Control: no-store`, puis supprime le jeton (usage unique, TTL 10 min, 200 jetons au plus,
 modèle ≤ 5 Mo, source ≤ 1 Mo). Aucune authentification, aucun cookie. L'interface garde son
-brouillon par session (`nisma.ide.session.<nonce>`) et un bouton **Envoyer vers NetBioDyn**
-désactivé tant que la compilation courante n'est pas à jour. Voir `NISMA_Ide/README.md`.
+brouillon par session (`nisma.ide.session.<nonce>`) et un bouton **Envoyer et revenir à NetBioDyn
+Forever** désactivé tant que la compilation courante n'est pas à jour ; il ferme l'onglet NISMA
+après le transfert. Le bouton **Charger…** (`Ctrl+O`) lit un `.ni` local. Voir `NISMA_Ide/README.md`.
 
 ### 2.15 Export statique de l'atelier : compilateur WASM (2026-12-19)
 
