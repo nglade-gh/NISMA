@@ -37,6 +37,13 @@ public sealed class Parser
                 continue;
             }
 
+            if (item.Section == Section.Systems)
+            {
+                ParseSystemItem(item, script);
+                _pos++;
+                continue;
+            }
+
             var tokens = Tokenize(item.Line, item.Text);
             switch (item.Section)
             {
@@ -64,6 +71,9 @@ public sealed class Parser
                 case Section.Process:
                     ParseProcessItem(item, script);
                     break;
+                case Section.Systems:
+                    ParseSystemItem(item, script);
+                    break;
                 case Section.Start:
                     script.Start.Add(ParseStart(item, tokens));
                     break;
@@ -77,6 +87,7 @@ public sealed class Parser
         foreach (var measure in _measureBuilders) script.Declarations.Add(measure.Build());
         foreach (var geometry in _geometryBuilders) script.Declarations.Add(geometry.Build());
         foreach (var export in _exportBuilders) script.Declarations.Add(export.Build());
+        foreach (var system in _systemBuilders) script.Declarations.Add(system.Build());
         return script;
     }
 
@@ -1166,6 +1177,460 @@ public sealed class Parser
                 $"{context} : un effet est permanent, il ne peut pas avoir de rythme. " +
                 "Utilisez un modificateur (« every N steps: ... » dans # modifiers)");
         throw new ScriptException(line, $"{context} : texte inattendu « {rest} »");
+    }
+
+    // -----------------------------------------------------------------------
+    // systems — systèmes d'équations et noyaux
+    // -----------------------------------------------------------------------
+
+    private readonly List<SystemBuilder> _systemBuilders = new();
+    private readonly Dictionary<string, SystemBuilder> _systemByName = new(StringComparer.Ordinal);
+    private SystemBuilder? _openSystem;
+
+    private sealed class SystemBuilder
+    {
+        public required int Line { get; init; }
+        public required string Name { get; init; }
+        public string? Description { get; set; }
+        public int? Id { get; set; }
+        public bool Enabled { get; set; } = true;
+        public string Kind { get; set; } = "ode";
+        public string Method { get; set; } = "euler";
+        public double Dt { get; set; } = 1.0;
+        public int Substeps { get; set; } = 1;
+        public EquationTargetSpec? Target { get; set; }
+        public List<EquationSpec> Equations { get; } = new();
+        public KernelSpec? Kernel { get; set; }
+        public List<InitialConditionSpec> Initial { get; } = new();
+        public IReadOnlyList<string>? Labels { get; set; }
+
+        public EquationSystemDecl Build() => new(Line, Name, Description, Id, Enabled, Kind, Method, Dt,
+            Substeps, Target!, Equations, Kernel, Initial, Labels);
+    }
+
+    private void ParseSystemItem(LogicalItem item, Script script)
+    {
+        var line = item.Line;
+        var text = item.Text.Trim();
+        if (text.StartsWith("system", StringComparison.Ordinal) &&
+            (text.Length == 6 || char.IsWhiteSpace(text[6])))
+        {
+            ParseSystemHeader(item);
+            return;
+        }
+
+        if (_openSystem is null)
+            throw new ScriptException(line,
+                "un système commence par : system \"Nom\" ode|field|kernel …");
+
+        if (text.StartsWith("initial", StringComparison.Ordinal) &&
+            (text.Length == 7 || char.IsWhiteSpace(text[7])))
+        {
+            if (_openSystem.Kind == "ode")
+                throw new ScriptException(line,
+                    $"système « {_openSystem.Name} » : « initial » est interdit pour un système ode");
+            var (field, expression) = ParseInitialLine(line, text);
+            _openSystem.Initial.Add(new InitialConditionSpec(line, field, expression));
+            return;
+        }
+
+        var (state, rate) = ParseEquationLine(line, text);
+        if (_openSystem.Kind == "kernel")
+            throw new ScriptException(line,
+                $"le système kernel « {_openSystem.Name} » n'a pas d'équation « d({state})/dt »");
+        _openSystem.Equations.Add(new EquationSpec(line, state, rate));
+    }
+
+    private void ParseSystemHeader(LogicalItem item)
+    {
+        var line = item.Line;
+        var tokens = Tokenize(line, item.Text);
+        if (tokens.Count < 2 || tokens[1].Kind != TokKind.String)
+            throw new ScriptException(line,
+                "attendu le nom du système entre guillemets : system \"Nom\" ode|field|kernel …");
+        var name = tokens[1].Text;
+        if (string.IsNullOrWhiteSpace(name))
+            throw new ScriptException(line, "le nom du système ne peut pas être vide");
+        if (_systemByName.ContainsKey(name))
+            throw new ScriptException(line, $"système « {name} » déclaré deux fois");
+
+        string? kind = null;
+        string? preset = null;
+        var method = "euler";
+        var dt = 1.0;
+        var substeps = 1;
+        bool enabled = true;
+        int? id = null;
+        string? description = null;
+        EquationTargetSpec? target = null;
+        KernelSpec? kernel = null;
+
+        var i = 2;
+        while (i < tokens.Count && !tokens[i].Is("on"))
+        {
+            var token = tokens[i];
+            if (token.Kind == TokKind.Word)
+            {
+                var word = token.Text.ToLowerInvariant();
+                if (word is "ode" or "field" or "kernel")
+                {
+                    if (kind is not null)
+                        throw new ScriptException(line, $"type de système répété « {word} » (déjà {kind})");
+                    kind = word;
+                    i++;
+                    if (kind == "kernel")
+                    {
+                        if (i < tokens.Count && tokens[i].Is("preset")) i++;
+                        if (i >= tokens.Count || tokens[i].Kind != TokKind.Word)
+                            throw new ScriptException(line,
+                                "attendu le preset du noyau après « kernel » : lenia ou smoothlife");
+                        preset = tokens[i].Text.ToLowerInvariant();
+                        i++;
+                        if (preset is not ("lenia" or "smoothlife"))
+                            throw new ScriptException(line,
+                                $"preset de noyau inconnu « {preset} » (attendu : lenia, smoothlife)");
+                    }
+
+                    continue;
+                }
+
+                if (word == "method")
+                {
+                    var methodName = ExpectWord(tokens, i + 1, line).ToLowerInvariant();
+                    if (methodName != "euler")
+                        throw new ScriptException(line,
+                            $"méthode d'intégration inconnue « {methodName} » (attendu : euler)");
+                    method = methodName;
+                    i += 2;
+                    continue;
+                }
+
+                if (word == "euler")
+                {
+                    method = "euler";
+                    i++;
+                    continue;
+                }
+
+                if (word == "dt")
+                {
+                    dt = ExpectNumber(tokens, i + 1, line);
+                    if (dt <= 0) throw new ScriptException(line, "dt doit être strictement positif");
+                    i += 2;
+                    continue;
+                }
+
+                if (word == "substeps")
+                {
+                    substeps = ExpectInt(tokens, i + 1, line);
+                    if (substeps < 1) throw new ScriptException(line, "substeps doit être au moins 1");
+                    i += 2;
+                    continue;
+                }
+
+                if (word == "description")
+                {
+                    description = ExpectString(tokens, i + 1, line);
+                    i += 2;
+                    continue;
+                }
+
+                if (word == "id")
+                {
+                    id = ExpectNonNegativeInt(tokens, i + 1, line);
+                    i += 2;
+                    continue;
+                }
+
+                if (word == "disabled")
+                {
+                    enabled = false;
+                    i++;
+                    continue;
+                }
+            }
+
+            throw new ScriptException(line,
+                $"texte inattendu « {token.Text} » dans l'en-tête du système " +
+                "(attendu : ode|field|kernel, method, dt, substeps, description, id, on …)");
+        }
+
+        if (kind is null)
+            throw new ScriptException(line,
+                "type du système attendu après le nom : ode, field ou kernel");
+        if (i >= tokens.Count || !tokens[i].Is("on"))
+            throw new ScriptException(line,
+                "attendu « on agent …, on variables, on field … ou on fields … » après l'en-tête");
+        i++;
+
+        if (kind == "ode")
+        {
+            if (i >= tokens.Count || tokens[i].Kind != TokKind.Word)
+                throw new ScriptException(line, "attendu « on agent Agent » ou « on variables »");
+            var targetKind = tokens[i].Text.ToLowerInvariant();
+            i++;
+            if (targetKind == "agent")
+            {
+                var grain = ExpectWord(tokens, i, line);
+                i++;
+                EnsureEnd(tokens, i, line, "cible du système ode");
+                target = new EquationTargetSpec(line, "agent", grain, null);
+            }
+            else if (targetKind == "variables")
+            {
+                EnsureEnd(tokens, i, line, "cible du système ode");
+                target = new EquationTargetSpec(line, "variables", null, null);
+            }
+            else
+            {
+                throw new ScriptException(line,
+                    $"un système ode cible « on agent Agent » ou « on variables », pas « {targetKind} »");
+            }
+        }
+        else if (kind == "field")
+        {
+            if (i >= tokens.Count || tokens[i].Kind != TokKind.Word)
+                throw new ScriptException(line, "attendu « on field Champ » ou « on fields A, B »");
+            var targetKind = tokens[i].Text.ToLowerInvariant();
+            i++;
+            if (targetKind == "field")
+            {
+                var field = ExpectWord(tokens, i, line);
+                i++;
+                EnsureEnd(tokens, i, line, "cible du système field");
+                target = new EquationTargetSpec(line, "field", null, new[] { field });
+            }
+            else if (targetKind == "fields")
+            {
+                var fields = new List<string>();
+                while (i < tokens.Count)
+                {
+                    var token = tokens[i];
+                    if (token.Is(","))
+                    {
+                        i++;
+                        continue;
+                    }
+
+                    if (token.Kind != TokKind.Word)
+                        throw new ScriptException(line,
+                            $"nom de champ attendu dans « on fields », trouvé « {token.Text} »");
+                    fields.Add(token.Text);
+                    i++;
+                }
+
+                if (fields.Count == 0)
+                    throw new ScriptException(line, "« on fields » attend au moins un nom de champ");
+                target = new EquationTargetSpec(line, "field", null, fields);
+            }
+            else
+            {
+                throw new ScriptException(line,
+                    $"un système field cible « on field Champ » ou « on fields A, B », pas « {targetKind} »");
+            }
+        }
+        else
+        {
+            if (i >= tokens.Count || !tokens[i].Is("field"))
+                throw new ScriptException(line,
+                    "un système kernel cible un seul champ : « on field Champ »");
+            i++;
+            var field = ExpectWord(tokens, i, line);
+            i++;
+            target = new EquationTargetSpec(line, "field", null, new[] { field });
+            kernel = ParseKernelOptions(tokens, i, preset!, line);
+        }
+
+        var builder = new SystemBuilder
+        {
+            Line = line,
+            Name = name,
+            Description = description,
+            Id = id,
+            Enabled = enabled,
+            Kind = kind,
+            Method = method,
+            Dt = dt,
+            Substeps = substeps,
+            Target = target,
+            Kernel = kernel,
+            Labels = item.Labels,
+        };
+        _systemByName[name] = builder;
+        _systemBuilders.Add(builder);
+        _openSystem = builder;
+    }
+
+    private static KernelSpec ParseKernelOptions(List<Tok> tokens, int start, string preset, int line)
+    {
+        int? radius = null;
+        int? innerRadius = null;
+        string? core = null;
+        int? rank = null;
+        List<double>? beta = null;
+        string? growth = null;
+        double? mu = null;
+        double? sigma = null;
+        double? birth1 = null;
+        double? birth2 = null;
+        double? survival1 = null;
+        double? survival2 = null;
+        double? alphaN = null;
+        double? alphaM = null;
+
+        var i = start;
+        while (i < tokens.Count)
+        {
+            var keyToken = tokens[i];
+            if (keyToken.Kind != TokKind.Word)
+                throw new ScriptException(line,
+                    $"option de noyau attendue, trouvé « {keyToken.Text} »");
+            var key = keyToken.Text.ToLowerInvariant();
+            i++;
+
+            if (preset == "lenia")
+            {
+                switch (key)
+                {
+                    case "radius":
+                        radius = ExpectInt(tokens, i++, line);
+                        if (radius <= 0) throw new ScriptException(line, "radius doit être au moins 1");
+                        break;
+                    case "core":
+                        core = ExpectWord(tokens, i++, line).ToLowerInvariant();
+                        if (core is not ("polynomial" or "exponential" or "rectangular"))
+                            throw new ScriptException(line,
+                                $"core de noyau inconnu « {core} » (attendu : polynomial, exponential, rectangular)");
+                        break;
+                    case "rank":
+                        rank = ExpectInt(tokens, i++, line);
+                        if (rank < 1) throw new ScriptException(line, "rank doit être au moins 1");
+                        break;
+                    case "beta":
+                    {
+                        var values = new List<double>();
+                        while (i < tokens.Count && (tokens[i].Kind == TokKind.Number || tokens[i].Is(",")))
+                        {
+                            if (tokens[i].Kind == TokKind.Number) values.Add(ExpectNumber(tokens, i, line));
+                            i++;
+                        }
+
+                        if (values.Count == 0)
+                            throw new ScriptException(line, "beta attend au moins un nombre");
+                        beta = values;
+                        break;
+                    }
+                    case "growth":
+                        growth = ExpectWord(tokens, i++, line).ToLowerInvariant();
+                        if (growth is not ("gaussian" or "polynomial" or "rectangular"))
+                            throw new ScriptException(line,
+                                $"growth de noyau inconnu « {growth} » (attendu : gaussian, polynomial, rectangular)");
+                        break;
+                    case "mu":
+                        mu = ExpectNumber(tokens, i++, line);
+                        break;
+                    case "sigma":
+                        sigma = ExpectNumber(tokens, i++, line);
+                        break;
+                    default:
+                        throw new ScriptException(line,
+                            $"option de noyau lenia inconnue « {keyToken.Text} » " +
+                            "(attendu : radius, core, rank, beta, growth, mu, sigma)");
+                }
+            }
+            else
+            {
+                switch (key)
+                {
+                    case "inner":
+                        innerRadius = ExpectInt(tokens, i++, line);
+                        if (innerRadius <= 0) throw new ScriptException(line, "inner doit être au moins 1");
+                        break;
+                    case "outer":
+                        radius = ExpectInt(tokens, i++, line);
+                        if (radius <= 0) throw new ScriptException(line, "outer doit être au moins 1");
+                        break;
+                    case "birth":
+                        birth1 = ExpectNumber(tokens, i++, line);
+                        birth2 = ExpectNumber(tokens, i++, line);
+                        break;
+                    case "survival":
+                        survival1 = ExpectNumber(tokens, i++, line);
+                        survival2 = ExpectNumber(tokens, i++, line);
+                        break;
+                    case "alpha":
+                        alphaN = ExpectNumber(tokens, i++, line);
+                        alphaM = ExpectNumber(tokens, i++, line);
+                        break;
+                    default:
+                        throw new ScriptException(line,
+                            $"option de noyau smoothlife inconnue « {keyToken.Text} » " +
+                            "(attendu : inner, outer, birth, survival, alpha)");
+                }
+            }
+        }
+
+        return new KernelSpec(line, preset, radius, innerRadius, core, rank, beta, growth, mu, sigma,
+            birth1, birth2, survival1, survival2, alphaN, alphaM);
+    }
+
+    private static (string Field, string Expression) ParseInitialLine(int line, string text)
+    {
+        var trimmed = text.Trim();
+        var rest = trimmed.Length > 7 ? trimmed[7..].TrimStart() : string.Empty;
+        var equal = rest.IndexOf('=');
+        if (equal < 0)
+            throw new ScriptException(line,
+                "attendu « initial NomChamp = expression »");
+        var field = rest[..equal].Trim();
+        var expression = rest[(equal + 1)..].Trim();
+        if (!IsEquationStateName(field))
+            throw new ScriptException(line,
+                $"nom de champ invalide « {field} » dans « initial {field} = … »");
+        if (expression.Length == 0)
+            throw new ScriptException(line,
+                $"condition initiale du champ « {field} » sans expression");
+        return (field, expression);
+    }
+
+    private static (string State, string Rate) ParseEquationLine(int line, string text)
+    {
+        var trimmed = text.Trim();
+        if (trimmed.Length == 0 || trimmed[0] != 'd')
+            throw new ScriptException(line,
+                "attendu « d(nom)/dt = expression » ou un en-tête « system \"Nom\" … »");
+
+        var i = 1;
+        while (i < trimmed.Length && char.IsWhiteSpace(trimmed[i])) i++;
+        if (i >= trimmed.Length || trimmed[i] != '(')
+            throw new ScriptException(line,
+                "attendu « d(nom)/dt = expression » (parenthèse ouvrante après d)");
+        var close = trimmed.IndexOf(')', i + 1);
+        if (close < 0)
+            throw new ScriptException(line, "parenthèse fermante attendue après le nom d'état");
+        var state = trimmed[(i + 1)..close].Trim();
+        if (!IsEquationStateName(state))
+            throw new ScriptException(line,
+                $"nom d'état invalide « {state} » dans « d({state})/dt »");
+
+        var rest = trimmed[(close + 1)..].TrimStart();
+        if (!rest.StartsWith("/dt", StringComparison.Ordinal))
+            throw new ScriptException(line, $"attendu « /dt = » après d({state})");
+        rest = rest[3..].TrimStart();
+        if (!rest.StartsWith('='))
+            throw new ScriptException(line, $"attendu « = » après d({state})/dt");
+        var rate = rest[1..].Trim();
+        if (rate.Length == 0)
+            throw new ScriptException(line, $"équation « d({state})/dt » sans taux");
+        return (state, rate);
+    }
+
+    private static bool IsEquationStateName(string name)
+    {
+        if (name.Length == 0 || !(char.IsLetter(name[0]) || name[0] == '_')) return false;
+        for (var i = 1; i < name.Length; i++)
+            if (!(char.IsLetterOrDigit(name[i]) || name[i] == '_')) return false;
+        return true;
     }
 
     // -----------------------------------------------------------------------

@@ -114,6 +114,7 @@ Les sections, dans cet ordre, toutes facultatives sauf `declare` :
 | `# modifiers` | actions globales, périodiques ou conditionnelles |
 | `# model` | comportements, éventuellement groupés en blocs `##` |
 | `# process` | processus (états, durées, transitions) |
+| `# systems` (alias `# solvers`) | systèmes d'équations (agents, variables, champs) et noyaux Lenia/SmoothLife |
 | `# start` | état initial |
 
 Règles :
@@ -277,6 +278,59 @@ valeurs d'action du niveau naturel), les écritures NetBioDyn `get(P, NOM)` et
 `abs(m)` = déterminant) sont celles du moteur NetBioDyn.
 
 Exemple complet : `scripts/variables.ni`.
+
+## 5quater. systems — systèmes d'équations et noyaux
+
+La section `# systems` (alias `# solvers`) décrit les systèmes d'équations du modèle.
+Chaque système commence par `system "Nom" ode|field|kernel …` et ses lignes d'équation
+`d(état)/dt = taux` suivent jusqu'au système suivant. Les expressions de taux sont
+recopiées **telles quelles** dans le `.nbd2` : NISMA valide la cible et la cohérence
+états/équations, pas les identifiants de la formule (le moteur NetBioDyn les évalue).
+
+```
+# systems
+system "Décroissance" ode euler dt 0.5 on agent Cell
+  d(v)/dt = -v
+
+system "Oscillateur" ode euler dt 0.1 on variables
+  d(x)/dt = y
+  d(y)/dt = -x
+
+system "Chaleur" field euler dt 0.05 on field State
+  initial State = 0.5 + 0.25 * sin(0.4 * x)
+  d(State)/dt = 0.2 * laplacian(State)
+
+system "Diffusion couplée" field euler dt 0.05 on fields A, B
+  initial A = 1.0
+  d(A)/dt = 0.1 * laplacian(A) - 0.2 * A * B
+  d(B)/dt = 0.1 * laplacian(B) + 0.2 * A * B
+  initial B = 0.05
+
+system "Lenia" kernel lenia dt 0.1 on field State radius 13 core polynomial rank 1 beta 1 mu 0.15 sigma 0.015
+  initial State = 0.5 + 0.1 * sin(0.2 * x) * cos(0.2 * y)
+system "SmoothLife" kernel smoothlife dt 0.1 on field State inner 3 outer 9 birth 0.278 0.365 survival 0.267 0.445 alpha 0.028 0.147
+```
+
+| Forme | Sens |
+|---|---|
+| `system "Nom" ode … on agent Agent` | cible un agent concret ; chaque état est une propriété numérique de l'agent |
+| `system "Nom" ode … on variables` | cible des variables globales déclarées dans `# variables` et numériques |
+| `system "Nom" field … on field Champ` / `on fields A, B` | cible un ou plusieurs champs ; chaque champ ciblé a exactement une équation |
+| `system "Nom" kernel lenia …` | noyau Lenia : `radius`, `core polynomial\|exponential\|rectangular`, `rank`, `beta`, `growth gaussian\|polynomial\|rectangular`, `mu`, `sigma` |
+| `system "Nom" kernel smoothlife …` | noyau SmoothLife : `inner`, `outer`, `birth b1 b2`, `survival s1 s2`, `alpha an am` |
+| `euler`, `method euler`, `dt N`, `substeps N` | méthode (seule `euler` acceptée), pas de temps (défaut 1.0), sous-pas (défaut 1) |
+| `initial Champ = expression` | condition initiale évaluée case par case au pas 1, pour un système `field` ou `kernel` ; interdite pour `ode` ; clé JSON `initial` omise si vide |
+
+Défauts des noyaux : Lenia `radius 13`, `core polynomial`, `rank 1`, `beta [1.0]`,
+`growth gaussian`, `mu 0.15`, `sigma 0.015` ; SmoothLife `inner 3`, `outer 9`,
+`birth 0.278 0.365`, `survival 0.267 0.445`, `alpha 0.028 0.147`. Dans le fichier
+produit, la collection est `model.equationSystems` ; les identifiants suivent l'ordre de
+déclaration (0 omis). Exemple complet : `scripts/systems_demo.ni`.
+
+La variante mécanique (`system 0 kind …`) n'est pas acceptée : seule la forme naturelle
+ci-dessus est implémentée. Un label `@nom` peut englober des systèmes, mais ceux-ci ne
+sont pas membres activables : les méta-actions `Set` du moteur ne connaissent pas de code
+de système.
 
 ## 5bis. measures, geometries, exports — la proposition
 
@@ -962,6 +1016,9 @@ d'emploi. Deux scripts compilent et ont été vérifiés :
   sections `# measures`, `# geometries` et `# exports` (§5bis) ;
 - `scripts/variables.ni` — variables globales typées, propriétés vecteurs/matrices et
   accès `get(P, nom)` / `set(P, nom, valeur)` (§5ter).
+- `scripts/systems_demo.ni` — systèmes d'équations (agent, variables, champs, noyaux
+  Lenia/SmoothLife) et conditions initiales (§5quater), vérifié par
+  `NISMA_Lang/tests/verify_systems.py`.
 - Le tiret de tête des objets n'est plus requis : les scripts et tutoriels sont écrits
   sans tiret, un tiret ou une étoile en tête reste accepté et ignoré pour les anciens
   scripts.

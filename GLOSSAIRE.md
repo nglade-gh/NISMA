@@ -13,7 +13,7 @@ les approximer.
 ### `#`
 Ouvre une section. Le nom qui suit décide de ce que la suite du script décrit. L'ordre des
 sections est imposé : `declare`, `variables`, `measures`, `geometries`, `exports`, `modifiers`, `model`,
-`process` si besoin, `start`.
+`process` si besoin, `systems` (alias `solvers`) si besoin, `start`.
 
 ### `# declare`
 Ce qui existe : grille, graine, agents, types, tags, champs, productions.
@@ -48,6 +48,13 @@ Machine à états d'un type. Chaque `##` nomme un état, et chaque état devient
 distinct dans le fichier produit (`Cell.Infected`).
 Exemple : `# process Cell` puis `## Infected`.
 
+### `# systems` (alias `# solvers`)
+Systèmes d'équations différentielles et noyaux. Chaque système commence par
+`system "Nom" ode|field|kernel …`, suivi de ses lignes `d(état)/dt = taux` et, pour un
+système `field` ou `kernel`, de lignes `initial Champ = expression`. Les expressions sont
+recopiées telles quelles dans `model.equationSystems`. Vient après `# process` et avant
+`# start`. Exemple : `scripts/systems_demo.ni`.
+
 ### `# start`
 État initial de la grille. Exemple : `800 Cell random`.
 
@@ -61,7 +68,9 @@ Ouvre / ferme un label : ensemble nommé de comportements, modificateurs, champs
 géométries et exports. Exemple : `@simu`, puis `@end_simu` ; imbrication possible
 (`@special` dans `@simu`). Si le contenu est indenté, l'indentation définit la portée et
 `@end_nom` reste recommandé ; sinon `@end_nom` est obligatoire. Noms uniques, sans préfixe
-`end_`. Voir `activate` / `deactivate` et `without`.
+`end_`. Voir `activate` / `deactivate` et `without`. Les systèmes d'équations ne sont pas
+des membres activables : `Set` ne connaît pas de code système (un label peut les englober
+sans les basculer).
 
 Dans une condition de modificateur : `@simu is active` (tous les membres actifs),
 `@simu is inactive` (aucun actif), `@simu is partially active` (ou `partly active` :
@@ -153,6 +162,10 @@ Syntaxe : `agent NOM [Couleur] [is PARENT] [with TAG] [mob p] [life n] [icon nom
 [size n] [walls] [desc "texte"]`.
 Exemple : `agent Virus [Crimson] mob 1`.
 
+### `alpha`
+Option du noyau SmoothLife : `alpha AN AM` (seuils moyens). Dans le JSON : `alphaN` et
+`alphaM`.
+
 ### `and`
 Conjonction de deux conditions. Synonyme : `&&`.
 
@@ -173,6 +186,13 @@ condition avant de lire un voisin. Utilisable aussi dans une formule : `get("val
 Dans un processus : passage d'un état à un autre. `becomes Active` depuis l'état courant.
 Une périodicité peut s'y ajouter : `becomes Active every 3 steps`.
 
+### `beta`
+Option du noyau Lenia : `beta b1 b2 …` (liste de nombres, défaut `[1.0]`).
+
+### `birth`
+Option du noyau SmoothLife : `birth b1 b2` (seuils de naissance, défaut
+`0.278 0.365`).
+
 ### `cadence`
 Dans une mesure : pas entre deux échantillons, `cadence 2` (défaut 1).
 
@@ -184,6 +204,10 @@ Action : prend une image de la simulation. Utilisable dans un modificateur
 Dans un export : `column NOM SOURCE …` ajoute une colonne. Sources : `step`,
 `total_agents`, `agent_count`, `agent_position_x`, `agent_position_y`, `agent_property`,
 `measure`, `field`, `formula`.
+
+### `core`
+Option du noyau Lenia : `core polynomial|exponential|rectangular` (défaut
+`polynomial`).
 
 ### `decimal`
 Marque décimale d'un export : `decimal dot` (défaut) ou `decimal comma`.
@@ -217,6 +241,14 @@ Directions de diffusion d'un champ : `4` (orthogonales) ou `8` (avec les diagona
 ### `disabled`
 Dans un bloc `##` de mesure, géométrie ou export : désactive l'objet (`enabled=false`).
 
+### `dt`
+Pas de temps d'un système d'équations : `dt 0.05` dans l'en-tête `system`
+(défaut 1.0). Il est écrit dans `model.equationSystems[].dt`.
+
+### `euler`
+Méthode d'intégration, seule acceptée : `system "Nom" ode euler dt 0.5 …` ou
+`method euler` (défaut `euler`).
+
 ### `every`
 Période : `every 3 steps` devient `step % 3 == 0`. S'emploie dans un modificateur, ou sur
 une sortie d'état. Un effet (`produces`, `moves`) ne prend pas de période : le compilateur le
@@ -248,6 +280,10 @@ Exemple : `Proie dies when get(P, actif) is true`. Dans une formule brute, le no
 ### `grid`
 Taille de la grille : `grid 60 60` pour soixante colonnes et soixante lignes.
 
+### `growth`
+Option du noyau Lenia : `growth gaussian|polynomial|rectangular` (défaut
+`gaussian`).
+
 ### `icon`
 Forme de l'icône d'un agent, en attribut : `agent Cell icon circle`.
 
@@ -262,6 +298,16 @@ compteur (`10 RestImmune in (5,5)`) est refusée par le prototype ; pour un lot,
 (une bande d'une ligne s'écrit `Bande in rect (0, 1)-(23, 1)`). Dans une action,
 `add N AGENT in square (x1,y1)-(x2,y2)` désigne un rectangle.
 
+### `initial`
+Condition initiale d'un système `field` ou `kernel` : `initial Champ = expression`,
+évaluée case par case au pas 1. Les champs absents gardent leur valeur courante ;
+interdit pour un système `ode`. La clé JSON `initial` (objet champ → expression) est
+omise si aucune condition n'est écrite.
+
+### `inner`
+Option du noyau SmoothLife : `inner N` (rayon intérieur, défaut 3 ; clé JSON
+`innerRadius`).
+
 ### `into`
 Seconde moitié de la forme longue de transformation : `A reacts into B`.
 
@@ -273,6 +319,11 @@ opérateur d'héritage : le symbole `<` est refusé.
 Égalité, dans une condition : `finds Cell is 3` vaut `finds Cell == 3` ; sur une propriété :
 `valeur at (0, 1) is true`, `etat is "a"`. La négation s'écrit `is not` (`etat is not "a"` vaut
 `etat != "a"`). Synonymes : `==` et `!=`.
+
+### `kernel`
+Type de système d'équations sans équations `d/dt`, à noyau de réaction-diffusion :
+`system "Nom" kernel lenia dt 0.1 on field Champ …` ou `kernel smoothlife …`. Le champ
+cible reçoit les réglages dans `kernel` du JSON et peut porter une ligne `initial`.
 
 ### `lets`
 Perméabilité d'un agent à un champ : `Agent lets CHAMP VALEUR`.
@@ -301,6 +352,9 @@ un modificateur.
 Effet de déplacement dans un état de processus : `moves 0.1`. Permanent tant que l'agent est
 dans l'état.
 
+### `mu`
+Option du noyau Lenia : `mu 0.15` (défaut 0.15).
+
 ### `near`
 Valeur d'un champ chez un voisin. **Refusé** : non traduisible en `.nbd2`. Le compilateur
 renvoie vers le niveau mécanique, où la formule s'écrit directement.
@@ -315,6 +369,11 @@ Négation d'une condition. Synonyme : `!`. Exemple : `Cell dies when not (finds 
 ### `nothing`
 Aucun voisin occupé : `Cell spawns when finds nothing`.
 
+### `ode`
+Type de système d'équations différentielles ordinaires : `system "Nom" ode euler dt 0.5
+on agent Agent` ou `on variables`, suivi des lignes `d(état)/dt = taux`. Les cibles
+doivent être numériques ; `initial` est refusé.
+
 ### `only`
 Aucun type de voisin hors de la liste : `finds only Cell, Virus`.
 
@@ -323,6 +382,10 @@ Opacité d'affichage d'un champ, en pourcentage : `field IL2 diff 0.3 life 4 dir
 
 ### `or`
 Disjonction de deux conditions. Synonyme : `||`.
+
+### `outer`
+Option du noyau SmoothLife : `outer N` (rayon extérieur, défaut 9 ; clé JSON
+`radius`).
 
 ### `p`
 Probabilité d'une règle : en tête de ligne (`p 0.2`) ou en tête de bloc, où elle s'applique
@@ -359,6 +422,9 @@ du rectangle, coins inclus, dans l'ordre des y puis des x. Une bande horizontale
 une instruction : `Bande in rect (0, 1)-(23, 1)`. Les coordonnées sont vérifiées contre la
 grille ; un coin à l'envers est accepté, le rectangle est le même.
 
+### `rank`
+Option du noyau Lenia : `rank N` (défaut 1).
+
 ### `reacts`
 Forme longue de la transformation : `A reacts into B`.
 
@@ -385,6 +451,9 @@ de propriété peut aussi être un tirage `rand(...)` du bon type.
 Forme d'une mesure ou d'une géométrie : `shape point X Y`, `line X Y W H`,
 `rect X1 Y1 X2 Y2`, `circle CX CY R`, `stencil X Y "texte"`, avec `mode sub` ou `outline`.
 
+### `sigma`
+Option du noyau Lenia : `sigma 0.015` (défaut 0.015).
+
 ### `size`
 Taille relative de l'icône d'un agent, en attribut : `agent Cell icon circle size 1.4`.
 
@@ -398,6 +467,19 @@ l'état, l'âge étant remis à zéro à l'entrée.
 ### `step`
 Numéro du pas courant. S'emploie dans une condition (`step % 3 == 0`) et dans les
 modificateurs (`at step 30`, `every 5 steps`).
+
+### `substeps`
+Nombre de sous-pas par pas d'un système : `substeps N` (défaut 1, omis alors dans le
+JSON).
+
+### `survival`
+Option du noyau SmoothLife : `survival s1 s2` (seuils de survie, défaut
+`0.267 0.445`).
+
+### `system`
+Déclare un système d'équations dans `# systems` : `system "Nom" ode|field|kernel … on …`,
+puis ses équations `d(état)/dt = taux` et ses éventuelles conditions
+`initial Champ = expression`. Exemple : `system "Chaleur" field euler dt 0.05 on field State`.
 
 ### `tag`
 Étiquette, qui n'est pas un type : `tag Active`. Un agent la porte avec

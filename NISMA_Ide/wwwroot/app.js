@@ -6,7 +6,7 @@
 
   var KEYWORDS = {
     // sections
-    declare: 1, variables: 1, measures: 1, geometries: 1, exports: 1, modifiers: 1, model: 1, process: 1, start: 1,
+    declare: 1, variables: 1, measures: 1, geometries: 1, exports: 1, modifiers: 1, model: 1, process: 1, systems: 1, solvers: 1, start: 1,
     // déclarations
     grid: 1, update: 1, seed: 1, agent: 1, abstract: 1, tag: 1, property: 1, field: 1,
     variable: 1, uint: 1, int: 1, bool: 1, double: 1, positiveDouble: 1, vector2: 1, vector3: 1,
@@ -31,7 +31,11 @@
     every: 1, steps: 1, everywhere: 1, set: 1, pause: 1, capture: 1,
     stop: 1, activate: 1, deactivate: 1, square: 1, random: 1,
     // processus
-    becomes: 1, stays: 1, moves: 1, after: 1
+    becomes: 1, stays: 1, moves: 1, after: 1,
+    // systèmes d'équations
+    system: 1, ode: 1, kernel: 1, euler: 1, dt: 1, substeps: 1, on: 1, initial: 1,
+    radius: 1, core: 1, rank: 1, beta: 1, growth: 1, mu: 1, sigma: 1,
+    inner: 1, outer: 1, birth: 1, survival: 1, alpha: 1, preset: 1
   };
 
   var TOKEN = new RegExp(

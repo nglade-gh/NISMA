@@ -60,6 +60,7 @@ commentaires commencent par `//`.
 | `# modifiers` | les actions globales : tous les N pas, au pas N, sous condition |
 | `# model` | les comportements, groupés en blocs si on veut |
 | `# process` | les processus (états, durées, transitions) |
+| `# systems` (alias `# solvers`) | les systèmes d'équations (agents, variables, champs) et noyaux Lenia / SmoothLife |
 | `# start` | qui est où au premier pas |
 
 L'ordre est imposé ; une section vide peut être omise. **L'indentation ne veut rien
@@ -478,6 +479,41 @@ Trois choses à savoir :
 CE QUI N'EST PAS ENCORE LÀ : phases parallèles dans un état, mémoire par agent, événements
 datés. Ce sont les limites du moteur, pas celles de la syntaxe.
 
+## 7ter. Décrire des équations avec `# systems`
+
+La section `# systems` (on peut aussi écrire `# solvers`) déclare des systèmes
+d'équations différentielles sur un agent, des variables globales ou des champs, ainsi
+que des noyaux Lenia / SmoothLife :
+
+```
+# systems
+system "Décroissance" ode euler dt 0.5 on agent Cell
+  d(v)/dt = -v
+
+system "Oscillateur" ode euler dt 0.1 on variables
+  d(x)/dt = y
+  d(y)/dt = -x
+
+system "Chaleur" field euler dt 0.05 on field State
+  initial State = 0.5 + 0.25 * sin(0.4 * x)
+  d(State)/dt = 0.2 * laplacian(State)
+
+system "Lenia" kernel lenia dt 0.1 on field State radius 13 core polynomial rank 1 beta 1 mu 0.15 sigma 0.015
+  initial State = 0.5 + 0.1 * sin(0.2 * x) * cos(0.2 * y)
+```
+
+- `ode` cible `on agent Agent` (chaque `d(propriété)/dt` vise une propriété numérique de
+  l'agent) ou `on variables` (variables numériques de `# variables`) ;
+- `field` cible `on field Champ` ou `on fields A, B` : chaque champ ciblé a exactement son
+  équation ;
+- `kernel lenia` accepte `radius`, `core`, `rank`, `beta`, `growth`, `mu`, `sigma` ;
+  `kernel smoothlife` accepte `inner`, `outer`, `birth b1 b2`, `survival s1 s2`,
+  `alpha an am` ;
+- `initial Champ = expression` (systèmes `field` et `kernel` seulement) donne la condition
+  initiale évaluée case par case au pas 1 ;
+- les taux sont recopiés tels quels dans le `.nbd2` (`model.equationSystems`). Exemple
+  complet : `scripts/systems_demo.ni`.
+
 ## 8. Peupler la grille
 
 ```
@@ -506,6 +542,8 @@ Le prototype couvre le cœur du langage, pas son pourtour. Ne sont pas implémen
 - l'import de motif dans `# start` (`from "glider.rle"`) ;
 - les actions autres que `pause`, `capture`, `set`, `set(P, nom, valeur)`, `add … in square` ;
 - les attributs de champ `wall` et `torus` ;
+- la variante mécanique des systèmes d'équations (`system 0 kind …`) : seule la forme
+  naturelle de `# systems` est acceptée ;
 - le niveau mécanique lui-même : il est spécifié, pas encore compilé ;
 - la conversion `.nbd2` → script.
 

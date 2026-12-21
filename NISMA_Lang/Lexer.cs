@@ -13,7 +13,8 @@ public enum Section
     Modifiers = 6,
     Model = 7,
     Process = 8,
-    Start = 9,
+    Systems = 9,
+    Start = 10,
 }
 
 /// <summary>
@@ -33,7 +34,7 @@ public sealed record LogicalItem(int Line, string Text, Section Section, string?
 /// </summary>
 public static class Lexer
 {
-    private static readonly string[] SectionNames = { "declare", "variables", "measures", "geometries", "exports", "modifiers", "model", "process", "start" };
+    private static readonly string[] SectionNames = { "declare", "variables", "measures", "geometries", "exports", "modifiers", "model", "process", "systems", "start" };
 
     private sealed class OpenLabel
     {
@@ -169,10 +170,12 @@ public static class Lexer
             {
                 var words = line[1..].Trim().Split(' ', StringSplitOptions.RemoveEmptyEntries);
                 var name = words.Length == 0 ? string.Empty : words[0].ToLowerInvariant();
+                // Alias documenté de la section canonique # systems.
+                if (name == "solvers") name = "systems";
                 var index = Array.IndexOf(SectionNames, name);
                 if (index < 0)
                     throw new ScriptException(lineNo,
-                        $"section inconnue « {name} » (attendu : declare, variables, measures, geometries, exports, modifiers, model, process, start)");
+                        $"section inconnue « {name} » (attendu : declare, variables, measures, geometries, exports, modifiers, model, process, systems, start)");
                 if (index < order)
                     throw new ScriptException(lineNo, $"la section « {name} » est en désordre");
                 order = index;

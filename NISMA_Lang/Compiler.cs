@@ -16,6 +16,7 @@ public sealed class CompilationResult
     public int GeometryCount => Model.Model.Geometries.Count;
     public int ExportCount => Model.Model.Exports.Count;
     public int VariableCount => Model.Model.Variables.Count;
+    public int EquationSystemCount => Model.Model.EquationSystems.Count;
 }
 
 /// <summary>
@@ -80,6 +81,7 @@ public sealed class Compiler
     private readonly List<MeasureDecl> _measureDecls = new();
     private readonly List<GeometryDecl> _geometryDecls = new();
     private readonly List<ExportDecl> _exportDecls = new();
+    private readonly List<EquationSystemDecl> _systemDecls = new();
     private readonly Dictionary<string, int> _measureIds = new(StringComparer.Ordinal);
     private readonly Dictionary<string, int> _geometryIds = new(StringComparer.Ordinal);
     private readonly Dictionary<string, int> _exportIds = new(StringComparer.Ordinal);
@@ -91,6 +93,7 @@ public sealed class Compiler
 
     private readonly Dictionary<string, PropertyDefault> _propertyDefaults = new(StringComparer.Ordinal);
     private readonly HashSet<string> _variableNames = new(StringComparer.Ordinal);
+    private readonly Dictionary<string, string> _variableTypes = new(StringComparer.Ordinal);
 
     /// <summary>Identifiants des comportements produits pour chaque bloc nommé `## bloc`.</summary>
     private readonly Dictionary<string, List<int>> _blockBehaviours = new(StringComparer.Ordinal);
@@ -151,6 +154,7 @@ public sealed class Compiler
         AddMeasures(root);
         AddGeometries(root);
         AddExports(root);
+        AddEquationSystems(root);
         AddProductions(root);
         AddProcessEffects(root);
         AddBehaviours(root);
@@ -219,6 +223,7 @@ public sealed class Compiler
                     if (!_variableNames.Add(variable.Name))
                         throw new ScriptException(variable.Line,
                             $"variable « {variable.Name} » déclarée deux fois");
+                    _variableTypes[variable.Name] = variable.Type;
                     root.Variables.Add(new GlobalVariable
                     {
                         Name = variable.Name,
@@ -330,6 +335,13 @@ public sealed class Compiler
                         throw new ScriptException(export.Line, $"export « {export.Name} » déclaré deux fois");
                     _exportDecls.Add(export);
                     break;
+
+                case EquationSystemDecl system:
+                    if (_systemDecls.Any(existing => existing.Name == system.Name))
+                        throw new ScriptException(system.Line,
+                            $"système « {system.Name} » déclaré deux fois");
+                    _systemDecls.Add(system);
+                    break;
             }
 
             // les formes traduites plus loin (transitions, durées, effets, productions)
@@ -380,7 +392,8 @@ public sealed class Compiler
         foreach (var declaration in _script.Declarations)
         {
             if (declaration is ProductionDecl or TransitionDecl or StateReactionDecl
-                or StateEffectDecl or StayDecl or MeasureDecl or GeometryDecl or ExportDecl) continue;
+                or StateEffectDecl or StayDecl or MeasureDecl or GeometryDecl or ExportDecl
+                or EquationSystemDecl) continue;
             Consume(declaration, RegistryTarget(declaration));
         }
 
@@ -516,6 +529,7 @@ public sealed class Compiler
         StateDecl state => $"agent « {ProcessNames.Qualified(state.Process, state.Name)} »",
         FieldDecl field => $"champ « {field.Name} »",
         VariableDecl variable => $"variable « {variable.Name} »",
+        EquationSystemDecl system => $"système d'équations « {system.Name} »",
         _ => "traduit",
     };
 
@@ -835,6 +849,258 @@ public sealed class Compiler
             root.Exports.Add(export);
             RegisterLabelMember(decl.Labels, "X", export.Id!.Value);
             Consume(decl, $"export « {decl.Name} »");
+        }
+    }
+
+    // -----------------------------------------------------------------------
+    // Systèmes d'équations
+    // -----------------------------------------------------------------------
+
+    private static bool IsNumericPropertyType(string type) =>
+        type is "uint" or "int" or "double" or "positiveDouble";
+
+    private static KernelSettings BuildKernel(KernelSpec spec, string systemName)
+    {
+        switch (spec.Preset)
+        {
+            case "lenia":
+                return new KernelSettings
+                {
+                    Preset = "lenia",
+                    Radius = spec.Radius ?? 13,
+                    Core = spec.Core ?? "polynomial",
+                    Rank = spec.Rank ?? 1,
+                    Beta = (spec.Beta ?? new List<double> { 1.0 }).ToList(),
+                    Growth = spec.Growth ?? "gaussian",
+                    Mu = spec.Mu ?? 0.15,
+                    Sigma = spec.Sigma ?? 0.015,
+                };
+            case "smoothlife":
+                return new KernelSettings
+                {
+                    Preset = "smoothlife",
+                    Radius = spec.Radius ?? 9,
+                    InnerRadius = spec.InnerRadius ?? 3,
+                    Birth1 = spec.Birth1 ?? 0.278,
+                    Birth2 = spec.Birth2 ?? 0.365,
+                    Survival1 = spec.Survival1 ?? 0.267,
+                    Survival2 = spec.Survival2 ?? 0.445,
+                    AlphaN = spec.AlphaN ?? 0.028,
+                    AlphaM = spec.AlphaM ?? 0.147,
+                };
+            default:
+                throw new ScriptException(spec.Line,
+                    $"système « {systemName} » : preset de noyau inconnu « {spec.Preset} »");
+        }
+    }
+
+    private void AddEquationSystems(NISMA_Core.Model root)
+    {
+        var ids = AssignIds(_systemDecls.Select(system => (system.Name, system.Id, system.Line)));
+
+        foreach (var decl in _systemDecls)
+        {
+            var systemId = ids[decl.Name];
+            var built = new EquationSystem
+            {
+                Id = systemId == 0 ? null : systemId,
+                Name = decl.Name,
+                Kind = decl.Kind,
+                Method = decl.Method,
+                Dt = decl.Dt,
+            };
+            if (!string.IsNullOrWhiteSpace(decl.Description)) built.Description = decl.Description;
+            if (!decl.Enabled) built.Enabled = false;
+            if (decl.Substeps != 1) built.Substeps = decl.Substeps;
+
+            var states = new HashSet<string>(StringComparer.Ordinal);
+            foreach (var equation in decl.Equations)
+            {
+                if (!states.Add(equation.State))
+                    throw new ScriptException(equation.Line,
+                        $"système « {decl.Name} » : deux équations pour l'état « {equation.State} »");
+            }
+
+            if (decl.Kind == "ode" && decl.Initial.Count > 0)
+                throw new ScriptException(decl.Initial[0].Line,
+                    $"système « {decl.Name} » : « initial » est interdit pour un système ode");
+
+            if (decl.Kind == "kernel")
+            {
+                if (decl.Equations.Count > 0)
+                    throw new ScriptException(decl.Line,
+                        $"système kernel « {decl.Name} » : aucune équation « d(…)/dt » n'est attendue");
+                if (decl.Kernel is null)
+                    throw new ScriptException(decl.Line,
+                        $"système kernel « {decl.Name} » : réglages du noyau manquants");
+                if (decl.Target.Kind != "field" || decl.Target.Fields is null ||
+                    decl.Target.Fields.Count != 1)
+                    throw new ScriptException(decl.Line,
+                        $"système kernel « {decl.Name} » : un seul champ cible est attendu");
+                var fieldName = decl.Target.Fields[0];
+                if (!_fieldIds.TryGetValue(fieldName, out var fieldId))
+                    throw new ScriptException(decl.Line, $"champ « {fieldName} » inconnu");
+                built.Target = new EquationTarget
+                {
+                    Kind = "field",
+                    Fields = new List<int> { fieldId },
+                };
+                built.Kernel = BuildKernel(decl.Kernel, decl.Name);
+                if (decl.Initial.Count > 0)
+                {
+                    var initial = new Dictionary<string, string>(StringComparer.Ordinal);
+                    foreach (var condition in decl.Initial)
+                    {
+                        if (condition.Field != fieldName)
+                            throw new ScriptException(condition.Line,
+                                $"système kernel « {decl.Name} » : la condition initiale doit porter sur le champ cible « {fieldName} »");
+                        if (!initial.TryAdd(condition.Field, condition.Expression))
+                            throw new ScriptException(condition.Line,
+                                $"système « {decl.Name} » : condition initiale répétée pour « {condition.Field} »");
+                    }
+
+                    built.Initial = initial;
+                }
+            }
+            else if (decl.Kind == "field")
+            {
+                if (decl.Equations.Count == 0)
+                    throw new ScriptException(decl.Line,
+                        $"système « {decl.Name} » : au moins une équation est attendue");
+                if (decl.Target.Fields is null || decl.Target.Fields.Count == 0)
+                    throw new ScriptException(decl.Line,
+                        $"système « {decl.Name} » : aucun champ cible");
+                var targetFields = new HashSet<string>(StringComparer.Ordinal);
+                var fieldIds = new List<int>();
+                foreach (var fieldName in decl.Target.Fields)
+                {
+                    if (!targetFields.Add(fieldName))
+                        throw new ScriptException(decl.Line,
+                            $"système « {decl.Name} » : champ « {fieldName} » ciblé deux fois");
+                    if (!_fieldIds.TryGetValue(fieldName, out var fieldId))
+                        throw new ScriptException(decl.Line, $"champ « {fieldName} » inconnu");
+                    fieldIds.Add(fieldId);
+                }
+
+                foreach (var equation in decl.Equations)
+                {
+                    if (!targetFields.Contains(equation.State))
+                        throw new ScriptException(equation.Line,
+                            $"système « {decl.Name} » : l'état « {equation.State} » ne correspond à aucun champ ciblé");
+                }
+
+                foreach (var fieldName in decl.Target.Fields)
+                {
+                    if (!states.Contains(fieldName))
+                        throw new ScriptException(decl.Line,
+                            $"système « {decl.Name} » : le champ ciblé « {fieldName} » n'a pas d'équation");
+                }
+
+                built.Target = new EquationTarget
+                {
+                    Kind = "field",
+                    Fields = fieldIds,
+                };
+                if (decl.Initial.Count > 0)
+                {
+                    var initial = new Dictionary<string, string>(StringComparer.Ordinal);
+                    foreach (var condition in decl.Initial)
+                    {
+                        if (!targetFields.Contains(condition.Field))
+                            throw new ScriptException(condition.Line,
+                                $"système « {decl.Name} » : la condition initiale porte sur « {condition.Field} », qui n'est pas un champ ciblé");
+                        if (!initial.TryAdd(condition.Field, condition.Expression))
+                            throw new ScriptException(condition.Line,
+                                $"système « {decl.Name} » : condition initiale répétée pour « {condition.Field} »");
+                    }
+
+                    built.Initial = initial;
+                }
+            }
+            else if (decl.Kind == "ode")
+            {
+                if (decl.Equations.Count == 0)
+                    throw new ScriptException(decl.Line,
+                        $"système « {decl.Name} » : au moins une équation est attendue");
+
+                if (decl.Target.Kind == "agent")
+                {
+                    var grainName = decl.Target.Grain
+                                    ?? throw new ScriptException(decl.Line,
+                                        $"système « {decl.Name} » : agent cible manquant");
+                    if (!_types.TryGetValue(grainName, out var typeInfo) || typeInfo.IsAbstract)
+                        throw new ScriptException(decl.Line,
+                            $"« {grainName} » n'est pas un agent concret");
+                    var grain = ConcreteGrain(grainName, decl.Line);
+                    var grainProperties = grain.Properties?
+                        .Select(property => property.Name)
+                        .ToHashSet(StringComparer.Ordinal) ?? new HashSet<string>(StringComparer.Ordinal);
+                    var properties = new List<string>();
+                    foreach (var equation in decl.Equations)
+                    {
+                        if (!grainProperties.Contains(equation.State))
+                            throw new ScriptException(equation.Line,
+                                $"système « {decl.Name} » : la propriété « {equation.State} » n'existe pas sur l'agent « {grainName} »");
+                        var type = _propertyDefaults.TryGetValue(equation.State, out var propertyDefault)
+                            ? propertyDefault.Type
+                            : string.Empty;
+                        if (!IsNumericPropertyType(type))
+                            throw new ScriptException(equation.Line,
+                                $"système « {decl.Name} » : la propriété « {equation.State} » de l'agent « {grainName} » " +
+                                $"a le type « {type} », non numérique");
+                        properties.Add(equation.State);
+                    }
+
+                    built.Target = new EquationTarget
+                    {
+                        Kind = "agent",
+                        Grain = grain.Id,
+                        Properties = properties,
+                    };
+                }
+                else if (decl.Target.Kind == "variables")
+                {
+                    var variables = new List<string>();
+                    foreach (var equation in decl.Equations)
+                    {
+                        if (!_variableNames.Contains(equation.State))
+                            throw new ScriptException(equation.Line,
+                                $"système « {decl.Name} » : variable globale « {equation.State} » inconnue");
+                        var type = _variableTypes[equation.State];
+                        if (!IsNumericPropertyType(type))
+                            throw new ScriptException(equation.Line,
+                                $"système « {decl.Name} » : la variable « {equation.State} » a le type « {type} », non numérique");
+                        variables.Add(equation.State);
+                    }
+
+                    built.Target = new EquationTarget
+                    {
+                        Kind = "variables",
+                        Variables = variables,
+                    };
+                }
+                else
+                {
+                    throw new ScriptException(decl.Line,
+                        $"système « {decl.Name} » : cible inconnue « {decl.Target.Kind} »");
+                }
+            }
+            else
+            {
+                throw new ScriptException(decl.Line,
+                    $"système « {decl.Name} » : type inconnu « {decl.Kind} »");
+            }
+
+            built.Equations = decl.Kind == "kernel"
+                ? new List<Equation>()
+                : decl.Equations.Select(equation => new Equation
+                {
+                    State = equation.State,
+                    Rate = equation.Rate,
+                }).ToList();
+
+            root.EquationSystems.Add(built);
+            Consume(decl, $"système d'équations « {decl.Name} »");
         }
     }
 

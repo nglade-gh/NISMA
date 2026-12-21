@@ -14,6 +14,7 @@
     <Compile Include="JsonUtils.cs" />
     <Compile Include="ModelElements.cs" />
     <Compile Include="GlobalVariable.cs" />
+    <Compile Include="EquationSystems.cs" />
     <Compile Include="sub classes\FieldTools.cs" />
   </ItemGroup>
 </Project>
