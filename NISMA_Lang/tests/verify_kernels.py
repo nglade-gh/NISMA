@@ -92,7 +92,7 @@ def main():
     check(close(k["mu"], 0.15) and close(k["sigma"], 0.015), "Lenia : mu et sigma")
     check(lenia["simulation"]["settings"]["size"] == 48, "Lenia : 48×48")
 
-    ref = Path(__file__).resolve().parents[3] / "Centyllion"
+    ref = Path(__file__).resolve().parents[3] / "NetBioDyn_Models"
     compare_reference(s, ref / "SmoothLife_solver.nbd2", "SmoothLife")
     compare_reference(l, ref / "Lenia_solver.nbd2", "Lenia")
     print("smoothlife et lenia : noyaux et conditions initiales vérifiés")
