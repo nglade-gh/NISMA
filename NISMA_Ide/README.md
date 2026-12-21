@@ -89,7 +89,9 @@ aucun bouton d'envoi).
 
 En session liée, un bandeau bleu « Session liée à NetBioDyn Forever » s'affiche et un bouton
 **Envoyer et revenir à NetBioDyn Forever** apparaît dans l'en-tête. Il reste désactivé tant que la
-source courante n'a pas été compilée (ou après son édition). Si l'ouverture vient de NetBioDyn mais
+source courante n'a pas été compilée (ou après son édition). Côté NetBioDyn, le bouton **NISMA
+editor** et le bouton **Back to the NISMA editor** du bandeau verrouillé ne sont accessibles
+qu'en modes Avancé et Expert, jamais en Débutant. Si l'ouverture vient de NetBioDyn mais
 que son origine n'est pas allowlistée, NISMA affiche à la place un bandeau d'avertissement
 explicite (origine refusée et variable à renseigner) au lieu de traiter la page comme une simple
 ouverture autonome. Au clic :
