@@ -79,6 +79,7 @@ public static class Program
                 $"{result.BehaviourCount} comportement(s), {result.Model.Model.Modifiers.Count} modificateur(s), " +
                 $"{result.MeasureCount} mesure(s), {result.GeometryCount} géométrie(s), " +
                 $"{result.ExportCount} export(s), {result.VariableCount} variable(s) globale(s), " +
+                $"{result.EquationSystemCount} système(s) d'équations, " +
                 $"{result.Model.Simulation.Agents?.Count ?? 0} cellule(s)");
 
             return 0;

@@ -242,6 +242,59 @@ public sealed record ExportDecl(
     IReadOnlyList<string>? Labels = null)
     : Declaration(Line);
 
+// ---------------------------------------------------------------------------
+// Systèmes d'équations
+// ---------------------------------------------------------------------------
+
+/// <summary>Une équation <c>d(état)/dt = taux</c> ; le taux est conservé tel quel.</summary>
+public sealed record EquationSpec(int Line, string State, string Rate);
+
+/// <summary>Une condition initiale <c>initial Champ = expression</c>, expression conservée telle quelle.</summary>
+public sealed record InitialConditionSpec(int Line, string Field, string Expression);
+
+/// <summary>
+/// Cible d'un système : grain concret (nom), variables globales (déduites des équations)
+/// ou champ(s) ciblé(s) (noms, résolus en identifiants à la compilation).
+/// </summary>
+public sealed record EquationTargetSpec(int Line, string Kind, string? Grain, IReadOnlyList<string>? Fields);
+
+/// <summary>Réglages d'un noyau ; les champs non précisés prennent le défaut du preset.</summary>
+public sealed record KernelSpec(
+    int Line,
+    string Preset,
+    int? Radius,
+    int? InnerRadius,
+    string? Core,
+    int? Rank,
+    IReadOnlyList<double>? Beta,
+    string? Growth,
+    double? Mu,
+    double? Sigma,
+    double? Birth1,
+    double? Birth2,
+    double? Survival1,
+    double? Survival2,
+    double? AlphaN,
+    double? AlphaM);
+
+/// <summary>Un système d'équations déclaré dans <c># systems</c>.</summary>
+public sealed record EquationSystemDecl(
+    int Line,
+    string Name,
+    string? Description,
+    int? Id,
+    bool Enabled,
+    string Kind,
+    string Method,
+    double Dt,
+    int Substeps,
+    EquationTargetSpec Target,
+    IReadOnlyList<EquationSpec> Equations,
+    KernelSpec? Kernel,
+    IReadOnlyList<InitialConditionSpec> Initial,
+    IReadOnlyList<string>? Labels = null)
+    : Declaration(Line);
+
 public abstract record StartItem(int Line);
 
 public sealed record StartRandom(int Line, int Count, string Agent) : StartItem(Line);
