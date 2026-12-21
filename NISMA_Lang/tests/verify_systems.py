@@ -72,10 +72,10 @@ def main():
 
     heat = systems[2]
     check(heat["kind"] == "field", "Chaleur : kind field")
-    check(heat["target"] == {"kind": "field", "fields": [0]},
-          "Chaleur : champ State (id 0)")
+    check(heat["target"] == {"kind": "field", "fields": [3]},
+          "Chaleur : champ Heat (id 3)")
     check(heat["equations"] == [
-        {"state": "State", "rate": "0.2 * laplacian(State)"},
+        {"state": "Heat", "rate": "0.2 * laplacian(Heat)"},
     ], "Chaleur : taux laplacian conservé tel quel")
     check(close(heat["dt"], 0.05), "Chaleur : dt 0.05")
 
@@ -108,8 +108,8 @@ def main():
 
     smooth = systems[5]
     check(smooth["kind"] == "kernel", "SmoothLife : kind kernel")
-    check(smooth["target"] == {"kind": "field", "fields": [0]},
-          "SmoothLife : champ State")
+    check(smooth["target"] == {"kind": "field", "fields": [4]},
+          "SmoothLife : champ Life")
     check(smooth["equations"] == [], "SmoothLife : equations vide")
     check("initial" not in smooth, "SmoothLife : initial omis quand vide")
     k = smooth["kernel"]

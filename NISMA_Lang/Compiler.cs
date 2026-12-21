@@ -857,7 +857,8 @@ public sealed class Compiler
     // -----------------------------------------------------------------------
 
     private static bool IsNumericPropertyType(string type) =>
-        type is "uint" or "int" or "double" or "positiveDouble";
+        type is "uint" or "int" or "double" or "positiveDouble"
+            or "vector2" or "vector3" or "matrix2" or "matrix3";
 
     private static KernelSettings BuildKernel(KernelSpec spec, string systemName)
     {
