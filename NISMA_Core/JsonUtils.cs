@@ -89,6 +89,11 @@ public class Model
     [JsonPropertyName("variables")]
     public List<GlobalVariable> Variables { get; set; } = new List<GlobalVariable>();
 
+    /// <summary>Systèmes d'équations différentielles et noyaux. Omis si vide.</summary>
+    [JsonPropertyName("equationSystems")]
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
+    public List<EquationSystem> EquationSystems { get; set; } = new List<EquationSystem>();
+
     public Model()
     {
     }
@@ -142,6 +147,7 @@ public static class JsonUtils
             CleanEmptyArray(modelObj, "geometries");
             CleanEmptyArray(modelObj, "exports");
             CleanEmptyArray(modelObj, "variables");
+            CleanEmptyArray(modelObj, "equationSystems");
 
             // updatePlan is kept only when it is "Sequential" (the default is "Parallel")
             var planNode = modelObj["updatePlan"];
@@ -315,6 +321,20 @@ public static class JsonUtils
                         CleanOptionalString(column, "property");
                     }
                 }
+            }
+        }
+
+        // Clean equation systems: description vide, id 0, enabled true et substeps 1
+        // sont les valeurs par défaut côté NF et disparaissent.
+        if (root["model"]?["equationSystems"] is JsonArray systems)
+        {
+            foreach (var system in systems.OfType<JsonObject>())
+            {
+                CleanOptionalString(system, "description");
+                CleanDefaultInt(system, "id", 0);
+                CleanDefaultBool(system, "enabled", true);
+                CleanDefaultInt(system, "substeps", 1);
+                CleanEmptyObject(system, "initial");
             }
         }
 
