@@ -71,6 +71,7 @@
   var lastName = 'modele.nbd2';
   var busy = false;
   var linked = null;          // { nfOrigin, nfUrl, session, sourceText } quand ouverte par NetBioDyn
+  var rejectedNetbiodynOrigin = ''; // ouverture depuis NetBioDyn refusée par l'allowlist
   var sessionConfig = null;   // { mode, allowedReturnOrigins, about }
   var compiledSource = null;  // source exacte de la derniere compilation acceptee
   var lastSummary = null;
@@ -436,7 +437,10 @@
     var nfUrl = params.get('nf_url') || '';
     if (!session || !nfOrigin || !nfUrl) return null;
     var allowed = (sessionConfig && sessionConfig.allowedReturnOrigins) || [];
-    if (allowed.indexOf(nfOrigin) < 0) return null;
+    if (allowed.indexOf(nfOrigin) < 0) {
+      rejectedNetbiodynOrigin = nfOrigin;
+      return null;
+    }
     var sourceText = null;
     var hash = window.location.hash || '';
     if (hash.indexOf('#source=') === 0) {
@@ -460,7 +464,18 @@
       setStatus('session liée à NetBioDyn');
     } else {
       restore();
-      setStatus('prêt');
+      if (rejectedNetbiodynOrigin) {
+        if (sessionBanner) {
+          sessionBanner.hidden = false;
+          sessionBanner.classList.add('warn');
+          sessionBanner.textContent = 'Ouverture depuis NetBioDyn (' + rejectedNetbiodynOrigin +
+            ') refusée : ajoutez cette origine à NISMA_ALLOWED_RETURN_ORIGINS ' +
+            '(ou Nisma:AllowedReturnOrigins) pour activer le bouton de retour.';
+        }
+        setStatus('session NetBioDyn non autorisée', 'bad');
+      } else {
+        setStatus('prêt');
+      }
     }
     render();
     updateSendState();

@@ -89,7 +89,10 @@ aucun bouton d'envoi).
 
 En session liée, un bandeau bleu « Session liée à NetBioDyn Forever » s'affiche et un bouton
 **Envoyer et revenir à NetBioDyn Forever** apparaît dans l'en-tête. Il reste désactivé tant que la
-source courante n'a pas été compilée (ou après son édition). Au clic :
+source courante n'a pas été compilée (ou après son édition). Si l'ouverture vient de NetBioDyn mais
+que son origine n'est pas allowlistée, NISMA affiche à la place un bandeau d'avertissement
+explicite (origine refusée et variable à renseigner) au lieu de traiter la page comme une simple
+ouverture autonome. Au clic :
 
 - si `window.opener` est joignable, NISMA envoie
   `{type:'nisma:model', version:1, session, nbd2, source, summary, notes}` par `postMessage` à

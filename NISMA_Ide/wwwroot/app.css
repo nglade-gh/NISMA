@@ -632,3 +632,8 @@ main {
   letter-spacing: 0.01em;
   border-bottom: 1px solid #1d4ed8;
 }
+.session-banner.warn {
+  background: #7c2d12;
+  color: #ffedd5;
+  border-bottom-color: #9a3412;
+}
