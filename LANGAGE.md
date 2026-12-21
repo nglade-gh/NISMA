@@ -296,9 +296,9 @@ system "Oscillateur" ode euler dt 0.1 on variables
   d(x)/dt = y
   d(y)/dt = -x
 
-system "Chaleur" field euler dt 0.05 on field State
-  initial State = 0.5 + 0.25 * sin(0.4 * x)
-  d(State)/dt = 0.2 * laplacian(State)
+system "Chaleur" field euler dt 0.05 on field Heat
+  initial Heat = 0.5 + 0.25 * sin(0.4 * x)
+  d(Heat)/dt = 0.2 * laplacian(Heat)
 
 system "Diffusion couplée" field euler dt 0.05 on fields A, B
   initial A = 1.0
@@ -308,7 +308,7 @@ system "Diffusion couplée" field euler dt 0.05 on fields A, B
 
 system "Lenia" kernel lenia dt 0.1 on field State radius 13 core polynomial rank 1 beta 1 mu 0.15 sigma 0.015
   initial State = 0.5 + 0.1 * sin(0.2 * x) * cos(0.2 * y)
-system "SmoothLife" kernel smoothlife dt 0.1 on field State inner 3 outer 9 birth 0.278 0.365 survival 0.267 0.445 alpha 0.028 0.147
+system "SmoothLife" kernel smoothlife dt 0.1 on field Life inner 3 outer 9 birth 0.278 0.365 survival 0.267 0.445 alpha 0.028 0.147
 ```
 
 | Forme | Sens |

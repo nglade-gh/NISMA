@@ -494,9 +494,9 @@ system "Oscillateur" ode euler dt 0.1 on variables
   d(x)/dt = y
   d(y)/dt = -x
 
-system "Chaleur" field euler dt 0.05 on field State
+system "Chaleur" field euler dt 0.05 on field Heat
   initial State = 0.5 + 0.25 * sin(0.4 * x)
-  d(State)/dt = 0.2 * laplacian(State)
+  d(Heat)/dt = 0.2 * laplacian(Heat)
 
 system "Lenia" kernel lenia dt 0.1 on field State radius 13 core polynomial rank 1 beta 1 mu 0.15 sigma 0.015
   initial State = 0.5 + 0.1 * sin(0.2 * x) * cos(0.2 * y)
