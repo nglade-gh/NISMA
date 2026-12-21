@@ -1,5 +1,5 @@
 /* NISMA — atelier. Aucune dépendance : le surlignage est lexical, la compilation
-   est faite par NISMA Core derrière /api/compile. */
+   est faite par NISMA Core derrière api/compile. */
 
 (function () {
   'use strict';
@@ -217,7 +217,7 @@
 
   function compileRequest(script) {
     if (!staticMode) {
-      return fetch('/api/compile', {
+      return fetch('api/compile', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ script: script })
@@ -486,7 +486,7 @@
       return;
     }
     setStatus('envoi à NetBioDyn…');
-    fetch('/api/handoff', {
+    fetch('api/handoff', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({
@@ -517,7 +517,7 @@
   // ---------------------------------------------------------------- exemples
 
   function loadExamples() {
-    fetch(staticMode ? 'data/examples.json' : '/api/examples')
+    fetch(staticMode ? 'data/examples.json' : 'api/examples')
       .then(function (response) { return response.json(); })
       .then(function (examples) {
         if (!examples.length) {
@@ -821,7 +821,7 @@
   function loadHelp() {
     if (helpTopics) return;
     helpTopics = [];
-    fetch(staticMode ? 'data/help.json' : '/api/help')
+    fetch(staticMode ? 'data/help.json' : 'api/help')
       .then(function (response) { return response.json(); })
       .then(function (data) {
         helpTopics = data.topics || [];
@@ -888,7 +888,7 @@
     var items = tutorialList.querySelectorAll('button');
     for (var i = 0; i < items.length; i++) items[i].classList.toggle('active', items[i] === item);
     tutorialContent.innerHTML = '<p class="empty">Chargement…</p>';
-    fetch((staticMode ? 'data/tutorials/' : '/api/tutorials/') + encodeURIComponent(id) +
+    fetch((staticMode ? 'data/tutorials/' : 'api/tutorials/') + encodeURIComponent(id) +
       (staticMode ? '.json' : ''))
       .then(function (response) { return response.json(); })
       .then(function (data) {
@@ -904,7 +904,7 @@
   function loadTutorials() {
     if (tutorialsAsked) return;
     tutorialsAsked = true;
-    fetch(staticMode ? 'data/tutorials.json' : '/api/tutorials')
+    fetch(staticMode ? 'data/tutorials.json' : 'api/tutorials')
       .then(function (response) { return response.json(); })
       .then(function (data) {
         var list = data.tutorials || [];
@@ -948,7 +948,7 @@
     }
     if (aboutAsked) return;
     aboutAsked = true;
-    fetch(staticMode ? 'data/about.json' : '/api/about')
+    fetch(staticMode ? 'data/about.json' : 'api/about')
       .then(function (response) { return response.json(); })
       .then(function (data) {
         document.getElementById('about-version').textContent = data.version || 'inconnue';
@@ -965,7 +965,7 @@
   if (aboutButton) aboutButton.addEventListener('click', openAbout);
 
   function loadSessionConfig() {
-    // Export statique : nisma-config.json est posé à côté de index.html. Service : /api/session-config.
+    // Export statique : nisma-config.json est posé à côté de index.html. Service : api/session-config.
     return fetch('nisma-config.json', { cache: 'no-store' })
       .then(function (response) {
         if (!response.ok) throw new Error('configuration statique absente');
@@ -981,7 +981,7 @@
         return config;
       })
       .catch(function () {
-        return fetch('/api/session-config', { cache: 'no-store' })
+        return fetch('api/session-config', { cache: 'no-store' })
           .then(function (response) { return response.json(); });
       });
   }

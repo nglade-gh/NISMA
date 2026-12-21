@@ -21,6 +21,26 @@ Rien à installer : `Microsoft.NET.Sdk.Web` est dans le SDK 8, l'interface est d
 du CSS et du JavaScript servis tels quels. Pas de `npm`, pas de bundler, pas d'étape de
 compilation côté navigateur.
 
+### Déploiement derrière un reverse proxy (sous-chemin)
+
+Le client JavaScript appelle `api/...` en relatif à la page (et non `/api/...`), tandis que le
+service ASP.NET expose ses routes `/api/...` à sa racine. Il fonctionne donc à la racine d'un
+hôte comme dans un sous-chemin, à condition que le proxy **retire le préfixe** :
+
+```nginx
+location /nisma/ {
+    proxy_pass http://127.0.0.1:5080/;   # barre finale : /nisma/api/compile -> /api/compile
+    proxy_set_header Host $host;
+    proxy_set_header X-Forwarded-Proto $scheme;
+}
+```
+
+L'URL publiée (et `nisma.json` de NetBioDyn) doit finir par une barre finale
+(`https://virtulab.univ-brest.fr/nisma/`) : sans elle, les chemins relatifs `api/...` partent
+du répertoire parent. L'origine autorisée pour la session liée se règle par
+`NISMA_ALLOWED_RETURN_ORIGINS` (ou `appsettings.json`) avec l'origine exacte de NetBioDyn
+(`https://<forge>`, sans chemin).
+
 ## Ce que fait l'atelier
 
 - **Coloration syntaxique** lexicale : sections (`#`), blocs (`##`), lignes d'instruction, mots-clés,
