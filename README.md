@@ -352,9 +352,12 @@ deactivate self`) ; `verify_turing.py` contrôle `Set(M, 0, OFF)`.
   autocomplétion. Exemples `scripts/systems_demo.ni`, `scripts/champ_formule.ni`, modèles portés `scripts/lenia.ni`,
   `scripts/smoothlife.ni`, réaction-diffusion `scripts/turing_spots.ni` et Dictyostelium
   `scripts/dictyostelium_pde.ni` (EDP continue, opérateur `chemotaxis`) et
-  `scripts/dictyostelium_hybrid.ni` (EDP + amibes discrètes), tests
-  `NISMA_Lang/tests/verify_systems.py`, `NISMA_Lang/tests/verify_champ.py`, `NISMA_Lang/tests/verify_kernels.py`,
-  `NISMA_Lang/tests/verify_turing_spots.py` et `NISMA_Lang/tests/verify_dictyostelium.py`. Les `.nbd2` d'exemple sont rangés dans
+  `scripts/dictyostelium_hybrid.ni` (EDP + amibes discrètes), et les exemples magnétiques et
+  mécaniques `scripts/ising_domains.ni`, `scripts/xy_spins.ni`, `scripts/lattice_gas.ni` et
+  `scripts/membrane_wave.ni`, tests `NISMA_Lang/tests/verify_systems.py`,
+  `NISMA_Lang/tests/verify_champ.py`, `NISMA_Lang/tests/verify_kernels.py`,
+  `NISMA_Lang/tests/verify_turing_spots.py`, `NISMA_Lang/tests/verify_dictyostelium.py` et
+  `NISMA_Lang/tests/verify_magnetic_mechanical.py`. Les `.nbd2` d'exemple sont rangés dans
   `NetBioDyn_Models/`.
 - Documentation : `LANGAGE.md` (§ `# systems`, noyaux, conditions initiales), `GUIDE.md`,
   `GLOSSAIRE.md`.

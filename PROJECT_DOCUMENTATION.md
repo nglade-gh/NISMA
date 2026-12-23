@@ -397,9 +397,11 @@ scripts ; les scripts, tutoriels et exemples de la documentation sont désormais
   coloration/autocomplétion dans l'atelier. Exemples `scripts/systems_demo.ni`,
   `scripts/champ_formule.ni`, `scripts/lenia.ni`, `scripts/smoothlife.ni`,
   `scripts/turing_spots.ni`, `scripts/dictyostelium_pde.ni` (EDP continue, opérateur
-  `chemotaxis`) et `scripts/dictyostelium_hybrid.ni` (EDP + amibes discrètes) ; tests
-  `verify_systems.py`, `verify_champ.py`, `verify_kernels.py`, `verify_turing_spots.py` et
-  `verify_dictyostelium.py` ; documentation
+  `chemotaxis`), `scripts/dictyostelium_hybrid.ni` (EDP + amibes discrètes), et les exemples
+  magnétiques et mécaniques `scripts/ising_domains.ni`, `scripts/xy_spins.ni`,
+  `scripts/lattice_gas.ni`, `scripts/membrane_wave.ni` ; tests `verify_systems.py`,
+  `verify_champ.py`, `verify_kernels.py`, `verify_turing_spots.py`, `verify_dictyostelium.py`
+  et `verify_magnetic_mechanical.py` ; documentation
   `LANGAGE.md`, `GUIDE.md`, `GLOSSAIRE.md`. Les `.nbd2` d'exemple sont rangés dans
   `NetBioDyn_Models/`.
 
