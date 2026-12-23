@@ -509,7 +509,8 @@ system "Lenia" kernel lenia dt 0.1 on field State radius 13 core polynomial rank
 - `ode` cible `on agent Agent` (chaque `d(propriété)/dt` vise une propriété numérique de
   l'agent) ou `on variables` (variables numériques de `# variables`) ;
 - `edp` (alias `field`) cible `on field Champ` ou `on fields A, B` : chaque champ ciblé a
-  exactement son équation, avec `laplacian` disponible ;
+  exactement son équation, avec `laplacian`, `gradx`, `grady` et `chemotaxis(n, c, chi, g0)`
+  disponibles (les opérateurs de dérivation sont refusés hors EDP) ;
 - `formula` (alias `champ`) cible aussi des champs : le taux s'ajoute à la diffusion, la
   production et la demi-vie intégrées du champ, sans `laplacian` ;
 - `kernel lenia` accepte `radius`, `core`, `rank`, `beta`, `growth`, `mu`, `sigma` ;
@@ -518,9 +519,10 @@ system "Lenia" kernel lenia dt 0.1 on field State radius 13 core polynomial rank
 - `initial Champ = expression` (systèmes `edp`/`field`, `formula`/`champ` et `kernel`
   seulement) donne la condition initiale évaluée case par case au pas 1 ;
 - les taux sont recopiés tels quels dans le `.nbd2` (`model.equationSystems`). Exemples
-  complets : `scripts/systems_demo.ni`, `scripts/champ_formule.ni`, et les modèles portés
-  `scripts/lenia.ni` et `scripts/smoothlife.ni` (vérifiés par `verify_systems.py`,
-  `verify_champ.py` et `verify_kernels.py`).
+  complets : `scripts/systems_demo.ni`, `scripts/champ_formule.ni`, `scripts/dictyostelium_pde.ni`
+  et `scripts/dictyostelium_hybrid.ni`, et les modèles portés `scripts/lenia.ni` et
+  `scripts/smoothlife.ni` (vérifiés par `verify_systems.py`, `verify_champ.py`,
+  `verify_kernels.py` et `verify_dictyostelium.py`).
 
 ## 8. Peupler la grille
 
@@ -545,10 +547,11 @@ premier pas fait `set PROP rand(...)` (voir `scripts/turing.ni`).
 
 Le prototype couvre le cœur du langage, pas son pourtour. Ne sont pas implémentés :
 
-- `IL2 in near` (valeur d'un champ chez un voisin) — écrivez la formule au niveau
-  mécanique ;
+- `IL2 in near` (valeur d'un champ chez un voisin) — utilisez `IL2 at (dx, dy)` ou une
+  formule brute ;
 - l'import de motif dans `# start` (`from "glider.rle"`) ;
-- les actions autres que `pause`, `capture`, `set`, `set(P, nom, valeur)`, `add … in square` ;
+- les actions autres que `pause`, `capture`, `set`, `add CHAMP delta`,
+  `set(P, nom, valeur)`, `add … in square` ;
 - les attributs de champ `wall` et `torus` ;
 - la variante mécanique des systèmes d'équations (`system 0 kind …`) : seule la forme
   naturelle de `# systems` est acceptée ;

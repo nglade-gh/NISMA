@@ -321,12 +321,24 @@ system "SmoothLife" kernel smoothlife dt 0.1 on field Life inner 3 outer 9 birth
 |---|---|
 | `system "Nom" ode … on agent Agent` | cible un agent concret ; chaque état est une propriété numérique de l'agent |
 | `system "Nom" ode … on variables` | cible des variables globales déclarées dans `# variables` et numériques |
-| `system "Nom" edp … on field Champ` / `on fields A, B` | nature EDP (`field` accepté en alias) : cible un ou plusieurs champs ; chaque champ ciblé a exactement une équation, avec `laplacian` disponible |
+| `system "Nom" edp … on field Champ` / `on fields A, B` | nature EDP (`field` accepté en alias) : cible un ou plusieurs champs ; chaque champ ciblé a exactement une équation ; opérateurs spatiaux disponibles : `laplacian(C)`, `gradx(C)`, `grady(C)` et `chemotaxis(N, C, chi, g0)` |
 | `system "Nom" formula … on field Champ` / `on fields A, B` | nature Champ (`champ` accepté en alias) : même cible, mais le taux s'ajoute à la diffusion, la production et la demi-vie intégrées du champ ; `laplacian` n'est pas disponible |
 | `system "Nom" kernel lenia …` | noyau Lenia : `radius`, `core polynomial\|exponential\|rectangular`, `rank`, `beta`, `growth gaussian\|polynomial\|rectangular`, `mu`, `sigma` |
 | `system "Nom" kernel smoothlife …` | noyau SmoothLife : `inner`, `outer`, `birth b1 b2`, `survival s1 s2`, `alpha an am` |
 | `euler`, `method euler`, `dt N`, `substeps N` | méthode (seule `euler` acceptée), pas de temps (défaut 1.0), sous-pas (défaut 1) |
 | `initial Champ = expression` | condition initiale évaluée case par case au pas 1, pour un système `field`/`edp`, `formula`/`champ` ou `kernel` ; interdite pour `ode` ; clé JSON `initial` omise si vide |
+
+**Opérateurs spatiaux (EDP seulement).** Outre `laplacian champ` (laplacien à cinq points,
+pas de grille 1, parois du champ respectées), le moteur expose `gradx(champ)` et
+`grady(champ)` (différences centrées, composante normale nulle sur une paroi fermée) et
+`chemotaxis(densité, attractif, chi, g0)`, qui calcule
+`-div(n · chi · grad(c) / sqrt(1 + (|grad(c)|/g0)^2))` en volumes finis décentrés amont
+(flux nul sur une paroi fermée ; le champ `n` doit être ciblé par un système et les deux
+premiers arguments sont des champs). Exemple : `d(n)/dt = D_n * laplacian(n) +
+chemotaxis(n, cAMP, chi, g0)`. Ces opérateurs sont refusés dans une EDO, un système Champ
+ou un noyau. Le notebook 14 (Dictyostelium) est porté par
+`scripts/dictyostelium_pde.ni` (EDP continue) et `scripts/dictyostelium_hybrid.ni`
+(EDP cAMP/réfractoriness + amibes discrètes) ; voir `verify_dictyostelium.py`.
 
 Défauts des noyaux : Lenia `radius 13`, `core polynomial`, `rank 1`, `beta [1.0]`,
 `growth gaussian`, `mu 0.15`, `sigma 0.015` ; SmoothLife `inner 3`, `outer 9`,
@@ -551,7 +563,9 @@ neighbour Virus -> Debris when finds Virus; set IL2 0
 | `finds nothing` | aucun voisin occupé |
 | `finds only Cell, Virus` | aucun type hors de ceux-là |
 | `IL2 > 1` | champ sur la cellule courante |
-| `IL2 in near > 0.2` | champ chez un voisin |
+| `IL2 at (1, 0) > 0.2` | champ chez un voisin, à l'offset `(dx, dy)` (−1..1) |
+| `IL2 at (1, 0) > IL2` | comparaison de deux champs (voisin vs case courante ; `at (dx, dy)` admis des deux côtés) |
+| `IL2 in near > 0.2` | champ chez un voisin (non compilé, voir §9ter) |
 | `age > 10` | âge de l'agent |
 | `at step 10` | numéro de pas |
 | `get(P, seuil) > 1` | variable globale déclarée dans `# variables` |
@@ -567,9 +581,12 @@ neighbour Virus -> Debris when finds Virus; set IL2 0
 Les comptages portent sur les huit voisins, la case centrale n'est jamais comptée.
 `finds only` s'appuie sur `hasOnly` de NetBioDyn.
 
-Une propriété d'agent se lit dans une condition de comportement, sur la case de l'agent
-(`masse >= 30`) ou sur une case voisine avec `at (dx, dy)` : `valeur at (0, 1) is true`.
-Les offsets sont bornés à −1..1 ; `in near` et `at (dx, dy)` ne se combinent pas. Le
+Une propriété d'agent ou un champ se lit dans une condition de comportement, sur la case
+de l'agent (`masse >= 30`, `IL2 > 0.2`) ou sur une case voisine avec `at (dx, dy)` :
+`valeur at (0, 1) is true`, `IL2 at (1, 0) > 0.2`. Un champ peut aussi être comparé à un
+autre champ : `IL2 at (1, 0) > IL2` (à droite, `at (dx, dy)` est admis) devient
+`field(id, 1, 0) > field(id)` ; c'est ce qui permet d'écrire la chimiotaxie dans le langage
+naturel sans formule brute. Les offsets sont bornés à −1..1 ; `in near` et `at (dx, dy)` ne se combinent pas. Le
 décalage suit l'indexation de NetBioDyn, qui enroule sur la grille : sur un modèle non
 torique (parois fermées, attribut `walls`), la condition doit borner `x`/`y` avant de
 lire un voisin (`x > 0 and valeur at (-1, 1) is false`). `x`, `y` et `z` ne sont admis
@@ -598,6 +615,8 @@ déplacer l'agent du comportement.
 | `set masse masse / 2` | expression numérique sur la propriété : `get("masse")/2` |
 | `set valeur rand("bool", "bernoulli", 0.4)` | tirage aléatoire (cf. ci-dessous) |
 | `move right`, `move left`, `move up`, `move down` | déplace l'agent d'une case |
+| `set CHAMP valeur` | fixe le champ `CHAMP` sur la case courante (`SetField(id, 0, 0, valeur)`) |
+| `add CHAMP delta` | ajoute `delta` au champ `CHAMP` sur la case courante (`AddField(id, 0, 0, delta)`) |
 | `set(P, nom, valeur)` | écrit une variable globale (cf. §6) |
 
 - `set PROP VALEUR` n'accepte qu'un littéral du type de la propriété, une expression
@@ -1053,7 +1072,7 @@ d'emploi. Deux scripts compilent et ont été vérifiés :
 
 ### Écarts assumés avec le texte ci-dessus
 
-- `IL2 in near` n'est pas compilé : la formule équivalente existe, la forme naturelle
+- `IL2 in near` n'est pas compilé (les offsets `at (dx, dy)` et les comparaisons de champs le sont) : la formule équivalente existe, la forme naturelle
   attend son tour.
 - Le niveau mécanique (§14) est spécifié mais pas encore compilé ; c'est lui qui portera
   la garantie de complétude, et son test est la conversion des 44 modèles de référence.

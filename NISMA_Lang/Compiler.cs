@@ -1286,6 +1286,7 @@ public sealed class Compiler
         PeriodCond period => $"step % {period.Period} == 0",
         MeasureCond measure => MeasureFormula(measure, line, cellContext),
         PropertyCond property => PropertyFormula(property, line, cellContext),
+        FieldCompareCond compare => FieldCompareFormula(compare, line, cellContext),
         GlobalCond global => GlobalFormula(global, line),
         LabelStateCond labelState => LabelStateFormula(labelState, line, cellContext),
         _ => throw new ScriptException(line, "condition non compilable"),
@@ -1371,13 +1372,38 @@ public sealed class Compiler
     private string PropertyFormula(PropertyCond property, int line, bool cellContext)
     {
         if (!cellContext) throw new ScriptException(line,
-            $"propriété d'agent « {property.Name} » : lue dans la condition d'un comportement, pas dans celle d'un modificateur");
+            $"« {property.Name} » : lu dans la condition d'un comportement, pas dans celle d'un modificateur");
+        // champ lu à la case courante ou à un décalage : C at (1, 0) > 0.1
+        if (_fieldIds.TryGetValue(property.Name, out var fieldId))
+        {
+            if (property.Dx is int fdx && property.Dy is int fdy)
+                return $"field({fieldId}, {fdx}, {fdy}){property.Op}{property.Value}";
+            return $"field({fieldId}){property.Op}{property.Value}";
+        }
         if (!_propertyDefaults.ContainsKey(property.Name))
             throw new ScriptException(line,
                 $"« {property.Name} » n'est ni un champ, ni une propriété d'agent, ni age, ni step");
         if (property.Dx is int dx && property.Dy is int dy)
             return $"get(\"{property.Name}\", {dx}, {dy}){property.Op}{property.Value}";
         return $"get(\"{property.Name}\"){property.Op}{property.Value}";
+    }
+
+    /// <summary>Comparaison de deux champs : field(id[, dx, dy]) op field(otherId).</summary>
+    private string FieldCompareFormula(FieldCompareCond compare, int line, bool cellContext)
+    {
+        if (!cellContext) throw new ScriptException(line,
+            $"« {compare.Name} » : lu dans la condition d'un comportement, pas dans celle d'un modificateur");
+        if (!_fieldIds.TryGetValue(compare.Name, out var left))
+            throw new ScriptException(line, $"« {compare.Name} » n'est pas un champ");
+        if (!_fieldIds.TryGetValue(compare.OtherName, out var right))
+            throw new ScriptException(line, $"« {compare.OtherName} » n'est pas un champ");
+        var leftText = compare.Dx is int dx && compare.Dy is int dy
+            ? $"field({left}, {dx}, {dy})"
+            : $"field({left})";
+        var rightText = compare.OtherDx is int odx && compare.OtherDy is int ody
+            ? $"field({right}, {odx}, {ody})"
+            : $"field({right})";
+        return $"{leftText}{compare.Op}{rightText}";
     }
 
 
@@ -1868,6 +1894,13 @@ public sealed class Compiler
                 throw new ScriptException(line,
                     $"« {tokens[1].Text} » n'est ni un champ, ni une propriété d'agent");
             return $"SetField({fieldId}, 0, 0, {Number(Parse(tokens[2].Text, line))})";
+        }
+
+        // add FIELD DELTA : ajoute delta au champ sur la cellule courante
+        if (tokens[0].Is("add") && tokens.Count == 3 && _fieldIds.ContainsKey(tokens[1].Text))
+        {
+            var fieldId = _fieldIds[tokens[1].Text];
+            return $"AddField({fieldId}, 0, 0, {Number(Parse(tokens[2].Text, line))})";
         }
 
         // add N Agent in square (x1,y1)-(x2,y2)

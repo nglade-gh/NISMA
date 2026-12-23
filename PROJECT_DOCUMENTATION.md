@@ -396,8 +396,10 @@ scripts ; les scripts, tutoriels et exemples de la documentation sont désormais
 - Grammaire et compilation dans `NISMA_Lang` (`Syntax`, `Lexer`, `Parser`, `Compiler`),
   coloration/autocomplétion dans l'atelier. Exemples `scripts/systems_demo.ni`,
   `scripts/champ_formule.ni`, `scripts/lenia.ni`, `scripts/smoothlife.ni`,
-  `scripts/turing_spots.ni` ; tests `verify_systems.py`, `verify_champ.py`,
-  `verify_kernels.py` et `verify_turing_spots.py` ; documentation
+  `scripts/turing_spots.ni`, `scripts/dictyostelium_pde.ni` (EDP continue, opérateur
+  `chemotaxis`) et `scripts/dictyostelium_hybrid.ni` (EDP + amibes discrètes) ; tests
+  `verify_systems.py`, `verify_champ.py`, `verify_kernels.py`, `verify_turing_spots.py` et
+  `verify_dictyostelium.py` ; documentation
   `LANGAGE.md`, `GUIDE.md`, `GLOSSAIRE.md`. Les `.nbd2` d'exemple sont rangés dans
   `NetBioDyn_Models/`.
 

@@ -2031,6 +2031,31 @@ public sealed class Parser
                 return new PropertyCond(name, comparison, literal, dx, dy);
             }
 
+            // champ comparé à un autre champ : C at (1, 0) > C, ou C >= D (le membre de
+            // droite est lu sur la case courante) ; le compilateur vérifie qu'il s'agit de champs.
+            if (Peek.Kind == TokKind.Word)
+            {
+                if (near)
+                    throw new ScriptException(_line, "« in near » n'est pas encore implémenté pour comparer deux champs");
+                var other = Peek.Text;
+                _pos++;
+                int? odx = null;
+                int? ody = null;
+                if (!AtEnd && Peek.Is("at"))
+                {
+                    _pos++;
+                    if (AtEnd || !Peek.Is("(")) throw new ScriptException(_line, "attendu « ( » après « at »");
+                    _pos++;
+                    odx = ReadOffset("at (dx, dy)");
+                    if (AtEnd || !Peek.Is(",")) throw new ScriptException(_line, "attendu « , » dans « at (dx, dy) »");
+                    _pos++;
+                    ody = ReadOffset("at (dx, dy)");
+                    if (AtEnd || !Peek.Is(")")) throw new ScriptException(_line, "attendu « ) » dans « at (dx, dy) »");
+                    _pos++;
+                }
+                return new FieldCompareCond(name, comparison, dx, dy, other, odx, ody);
+            }
+
             var constant = ExpectNumber(_tokens, _pos, _line);
             _pos++;
             if (dx is not null)

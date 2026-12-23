@@ -101,6 +101,12 @@ public sealed record PeriodCond(int Period) : Cond;
 public sealed record MeasureCond(string Name, string Op, double Value, bool Near) : Cond;
 
 /// <summary>
+/// Comparaison de deux champs : <c>C at (1, 0) &gt; C</c> ou <c>C &gt;= D</c>. Le champ de
+/// gauche peut porter un décalage (-1 à 1) ; le champ de droite est lu sur la case courante.
+/// </summary>
+public sealed record FieldCompareCond(string Name, string Op, int? Dx, int? Dy, string OtherName, int? OtherDx = null, int? OtherDy = null) : Cond;
+
+/// <summary>
 /// Propriété d'agent comparée : <c>masse &gt;= 30</c>, <c>etat is "a"</c>,
 /// <c>valeur at (0, 1) is true</c>. <paramref name="Dx"/> et <paramref name="Dy"/> sont nuls
 /// pour la propriété de l'agent de la case courante, sinon le décalage lu par
