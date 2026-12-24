@@ -498,7 +498,9 @@ at step 300: deactivate growth
 Actions : celles des comportements (`set PROP VALEUR`, `move right|left|up|down`, cf. §8bis),
 plus `pause`, `capture`, `stop`, `activate BLOC`, `deactivate BLOC`, `activate self` /
 `deactivate self`, `activate @label` / `deactivate @label [without @sous_label, …]` (cf. §10bis),
-et `set(P, NOM, VALEUR)` pour modifier une variable globale. La condition de modificateur
+`set(P, NOM, VALEUR)` pour modifier une variable globale, et les actions de dessin
+(`add … in/on/at …`, `erase …`, `set field …`, `add field …`, `erase field …`,
+`fill field …`, `clear field …`, cf. §8ter). La condition de modificateur
 accepte aussi `@label is active|inactive|partially active` (tests d'état, cf. §10bis). Une action par
 ligne ; deux actions sur la même ligne se séparent par `;` (comme dans un comportement).
 Un modificateur n'a pas de case à lui : une condition de modificateur ne lit pas de
@@ -636,6 +638,66 @@ déplacer l'agent du comportement.
   les conditions se recouvrent se partagent la probabilité (`p`), ce qui rend un programme
   non déterministe : écrire des conditions disjointes (par exemple un état dans une
   propriété texte) quand on veut un automate déterministe.
+
+## 8ter. Dessin en méta-actions : agents et champs
+
+Dans un modificateur, les actions de dessin reprennent les gestes de la barre de dessin de
+NetBioDyn. Elles s'exécutent au début du pas où la condition du modificateur est vraie, sur
+la grille courante ; elles sont refusées dans une action de comportement. Le compilateur les
+traduit dans le langage harmonisé de NF (`AddAgent`, `EraseAgent`, `SetField`, `AddField`,
+`EraseField`, `FillField`).
+
+### Formes d'agents
+
+```
+add 20 Cell in square (10,10)-(20,20)        # AddAgent(rect, 0, id, 20, 10, 10, 20, 20)
+add 10 Cell in rect (10,10)-(20,20) outline  # contour seul → …, 20, 20, false
+add 5 Cell in circle (50,50) 8               # disque ; ajouter outline pour l'anneau
+add 10 Cell on line (5,5)-(40,20)            # AddAgent(line, …)
+add Cell at (50,50)                          # AddAgent(point, …)
+erase Cell in rect (10,10)-(20,20) outline   # EraseAgent(rect, 0, id, …, false)
+erase Cell in circle (50,50) 8               # EraseAgent(circle, 0, id, …)
+erase Cell on line (5,5)-(40,20)
+erase Cell at (50,50)
+erase Cell everywhere                         # EraseAgent(world, 0, id)
+erase all Cell                                # synonyme
+erase agents in square (10,10)-(20,20)        # tous les types
+```
+
+`add N …` tire jusqu'à `N` positions parmi les cases vides de la forme (tirage sans remise,
+comme `AddAgent`). `square` est synonyme de `rect` ; `disc` de `circle`. Sans `N`, `add Agent …`
+dépose un seul agent (pour `point` uniquement). Les coordonnées sont absolues et hors grille
+elles sont perdues.
+
+### Champs : peindre, remplir, exclure
+
+```
+set field Champ rect (3,3)-(14,14) force 0.8 hardness 0.4 outline exclude all
+add field Champ circle (20,20) 5 force 0.2 exclude Wall
+erase field Champ line (2,2)-(30,10) size 3 hardness 0.8
+set field all world force 0.5                    # tous les champs, toute la grille
+erase field Champ                                # vide tout le champ (monde)
+erase field all                                  # vide tous les champs
+fill field Lime at (12,12) force 0.7 effect add exclude all
+```
+
+- Verbes : `set` remplace (`SetField`), `add` ajoute (`AddField`), `erase` gomme
+  (`EraseField`, ramène vers 0 selon le poids), `fill` remplit en 4-connexité depuis un clic
+  (`FillField`). `erase field CHAMP` sans forme vide le champ entier ; `erase field all` et
+  `clear field …` / `clear fields` vident tous les champs ou un champ.
+- Cible : un nom de champ déclaré dans `# model`, ou `all` pour tous les champs (comme la
+  sélection multiple Ctrl de l'explorateur).
+- Formes : `rect (x1,y1)-(x2,y2)`, `circle (x,y) rayon`, `line (x1,y1)-(x2,y2)`,
+  `point (x,y)`, `world`. `point` et `line` acceptent `size N` (diamètre de la brosse ronde,
+  défaut 1) ; une ligne est la suite des cellules Bresenham tamponnées, donc continue même en
+  biais à `size 1`. `rect`, `circle` et `world` acceptent `outline` (ou `fill false`) ;
+  `fill true` est le défaut.
+- Options : `force 0..1` (défaut 1), `hardness 0..1` (défaut 1 ; 1 = poids 1 partout, 0 = nul
+  au bord et maximum au centre), `exclude all | none | AGENT` (défaut `none`). Pour
+  `fill field` : `force`, `effect replace | add` (défaut `replace`) et `exclude`. Une case
+  d'agent exclu est un **masque strict** : ni peinte ni traversée par le remplissage.
+- Le dessin de champ n'a de sens que dans un modificateur : un comportement n'a pas de grille
+  globale à peindre et le compilateur refuse ces verbes dans `actions`.
 
 ## 9. start — état initial
 
@@ -932,7 +994,8 @@ Règles :
   rend la complétude possible. Ces textes sont **évalués par le simulateur**, pas par NISMA :
   le compilateur les recopie sans les interpréter, et ne refuse donc aucune fonction.
   Les noms d'actions sont ceux du langage harmonisé de NF : `AddAgent`/`EraseAgent` (formes
-  `rect`, `circle`, `line`, `point`, `world`), `AddSensor`/`EraseSensor`, `AddProduct(agent, dx, dy)`
+  `rect`, `circle`, `line`, `point`, `world`), `SetField`/`AddField`/`EraseField` (formes,
+  `force=`, `hardness=`, `size=`, `fill=`, `exclude=`) et `FillField`, `AddSensor`/`EraseSensor`, `AddProduct(agent, dx, dy)`
   ou `AddProduct(agent, N)`, `Set(B|M|F|S|G|X, id, ON|OFF)`, `SetBoundary`, `WriteExport`, etc.
   Les anciens noms (`AddRect`, `Add`, `Unuse`, `Within`…) sont refusés par NF.
 - Les clés récentes `executionBlocks`, `measures`, `geometries`, `exports` et `variables`

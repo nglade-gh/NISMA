@@ -239,6 +239,9 @@ comportement, où le validateur les refuse), dans le langage harmonisé de NF :
 
 - agents : `AddAgent(rect|circle|line|point|world, id, agent, N…[, fill])`,
   `EraseAgent(rect|circle|line|point|world, id, [agent,] …[, fill])` ;
+- champs : `SetField(rect|circle|line|point|world, champ, …)` (remplacer), `AddField(...)`
+  (ajouter), `EraseField(...)` (gommer), `FillField(champ, x, y, …)` (remplir), avec options
+  nommées `force=`, `hardness=`, `size=`, `fill=`, `effect=`, `exclude=` ;
 - capteurs : `AddSensor(rect|circle|line|point|world, id, sensor, N…[, fill])`,
   `EraseSensor(rect|circle|line|point|world, id, [sensor,] …[, fill])` ;
 - divers : `Pause()`, `Capture()`, `RunOneStep()`, `Rewind()`, `Restart()`,
@@ -404,6 +407,19 @@ scripts ; les scripts, tutoriels et exemples de la documentation sont désormais
   et `verify_magnetic_mechanical.py` ; documentation
   `LANGAGE.md`, `GUIDE.md`, `GLOSSAIRE.md`. Les `.nbd2` d'exemple sont rangés dans
   `NetBioDyn_Models/`.
+
+### 2.13 Dessin des agents et des champs en méta-actions (2026-12-24)
+
+Le compilateur NISMA reconnaît les actions naturelles de dessin dans `# modifiers` et les
+traduit vers les méta-actions NF (`AddAgent`, `EraseAgent`, `SetField`, `AddField`,
+`EraseField`, `FillField`). Les formes d'agents acceptent `square`/`rect`/`circle`/`line`/
+`point` et `outline` (`fill=false`) ; les champs acceptent `rect`, `circle`, `line`, `point`,
+`world`, les options nommées `force`, `hardness`, `size`, `fill`, `effect`, `exclude`, et la
+cible `all` pour tous les champs. Ces actions sont refusées dans un comportement (elles ne
+sont valides que dans un modificateur). Détail de la syntaxe : `LANGAGE.md` §8ter ; code :
+`NISMA_Lang/Compiler.cs`, méthodes `TryCompileDrawingAction`, `CompileFieldDrawingAction` et
+`TryCompileAgentDrawingAction`. Un script de contrôle compile vers les chaînes d'actions
+canoniques ; le passage dans le moteur NF est à vérifier dans le lot de portage.
 
 ## 3. Les exemples
 

@@ -143,10 +143,34 @@ l'ensemble nommé par un label (`Set(B|M|F|S|G|X, id, ON)` pour chaque membre ; 
 Exemple : `- at step 100: activate @init`. Symétrique : `deactivate`.
 
 ### `add`
-Action d'un modificateur : dépose des agents dans un rectangle.
-Syntaxe : `add N AGENT in square (x1,y1)-(x2,y2)`.
-Exemple : `- every 5 steps: add 3 Food in square (5,5)-(15,15)`.
-Dans le `.nbd2`, elle est compilée en `AddAgent(rect, 0, agent, N, x1, y1, x2, y2)`.
+Action d'un modificateur : dépose des agents dans une forme, ou ajoute une contribution à un
+champ.
+Syntaxes : `add N AGENT in square|rect|circle (…) [outline]`, `add N AGENT on line (…)-(…)`,
+`add AGENT at (x,y)`, et pour les champs `add field CHAMP rect|circle|line|point|world …`
+(options `force`, `hardness`, `size`, `fill/outline`, `exclude`).
+Exemples : `- every 5 steps: add 3 Food in square (5,5)-(15,15)` ;
+`- at step 2: add field Signal circle (25,25) 5 force 0.3 exclude all`.
+Dans le `.nbd2`, `add … in square` est compilé en `AddAgent(rect, 0, agent, N, x1, y1, x2, y2)`
+et `add field …` en `AddField(forme, champ, …, force=…, …)`.
+
+### `erase`
+Action d'un modificateur : efface des agents ou gomme/remplit un champ.
+Agents : `erase AGENT in rect|circle … [outline]`, `erase AGENT on line …`,
+`erase AGENT at (x,y)`, `erase all AGENT`, `erase agents in …` (tous les types).
+Champs : `erase field CHAMP rect|circle|line|point|world … [options]` (gomme avec le profil
+de poids), `erase field CHAMP` ou `erase field all` (vide un champ ou tous les champs).
+Dans le `.nbd2` : `EraseAgent(…)` ou `EraseField(…)`.
+
+### `fill`
+Action d'un modificateur de champ : `fill field CHAMP at (x,y) [force 0..1] [effect replace|add]
+[exclude all|none|AGENT]`. Remplissage 4-connexe depuis la case cliquée ; les agents exclus
+sont des murs. Compilé en `FillField(champ, x, y, …)`.
+
+### `field` (dans `set field`, `add field`, `erase field`, `fill field`)
+Désigne une action de dessin de champ réservée aux modificateurs ; le champ est un nom déclaré
+ou `all`. Les options suivent la forme : `force 0..1`, `hardness 0..1`, `size N` (point et
+line), `outline` / `fill true|false` (rect, circle, world), `effect replace|add` (fill),
+`exclude all|none|AGENT`. Voir `LANGAGE.md` §8ter.
 
 ### `after`
 Sortie d'état après une durée : `dies after 6 steps`. Se combine avec `stays` pour exprimer

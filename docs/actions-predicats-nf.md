@@ -40,8 +40,11 @@ dans `formula`/`actions`; **absent** = ni l'un ni l'autre (aucun cas restant).
 | `Set(M\|F\|S\|G\|X, id, ON\|OFF)` | — | mécanique |
 | `SetBoundary(A\|B\|F, [id,] L\|R\|U\|D, N\|T\|D[, valeur])` | — | mécanique |
 | `SetGeometryBoundary(G, id, champ, mode[, valeur])` | — | mécanique |
-| `AddAgent(rect, id, grain, N, x1, y1, x2, y2)` | `add N AGENT in square (x1,y1)-(x2,y2)` | naturel pour `rect` ; `circle`, `line`, `point`, `world`, `fill false` : mécanique |
-| `EraseAgent(rect\|circle\|line\|point\|world, …)` | — | mécanique |
+| `AddAgent(rect, id, grain, N, x1, y1, x2, y2)` | `add N AGENT in square (x1,y1)-(x2,y2) [outline]` | naturel ; `outline` = `fill false` |
+| `AddAgent(circle\|line\|point, …)` | `add N AGENT in circle …`, `add N AGENT on line …`, `add AGENT at (x,y)` | naturel |
+| `EraseAgent(rect\|circle\|line\|point, …)` | `erase AGENT in rect|circle … [outline]`, `on line`, `at (x,y)` ; `erase all AGENT`, `erase agents in …` | naturel |
+| `EraseAgent(world, id, grain)` | `erase AGENT`, `erase AGENT everywhere`, `erase all AGENT` | naturel |
+| `SetField(shape, champ, …)` / `AddField(shape, …)` / `EraseField(shape, …)` / `FillField(champ, x, y, …)` (méta-actions, modificateur) | `set|add|erase field CHAMP forme … options`, `fill field CHAMP at (x,y) …`, `erase field all`, `clear field CHAMP` | naturel (voir `LANGAGE.md` §8ter) |
 | `AddSensor`, `EraseSensor`, `SelectSensor`, `CopySensor`, `CutSensor`, `EraseSelectionSensor`, `FlushSelectionSensor`, `UnselectSensor`, `PasteSensor`, `PasteAndFlushSensor`, `AsAgent` | — | mécanique |
 | Commandes de grille (`Show`, `Hide`, `Select`, `Cut`, `Copy`, `EraseSelection`, `Paste`, `FlushSelection`, `Unselect`, `PasteAndFlush`, `Rotate`, `FlipX`, `FlipY`, `AllowToricSelection`, `AllowOverwriting`) | — | mécanique |
 
@@ -100,9 +103,11 @@ Rappels de sémantique NF que le traducteur NISMA respecte :
 Liste fermée, chacune écrivable dès aujourd'hui en `formula "…"` / `actions "…"` (§14) :
 
 1. `copy`/`transfer`/`add`/`sub` de propriétés entre adresses, et `set` sur `product(n)`/`created(n)`.
-2. `AddProduct`, `Remove`, `AddField`, `ClearField`, `SetField` hors du cas `set CHAMP valeur`.
-3. Les formes `AddAgent`/`EraseAgent` autres que `rect` (`circle`, `line`, `point`, `world`),
-   et le drapeau `fill false`.
+2. `AddProduct`, `Remove`, et les actions de cellule `AddField`/`ClearField`/`SetField` hors du cas
+   `set CHAMP valeur` (les méta-actions de champ `SetField`/`AddField`/`EraseField`/`FillField`
+   sont, elles, couvertes par le naturel §8ter).
+3. Les méta-actions de forme `AddAgent`/`EraseAgent` sont couvertes par le naturel (formes,
+   `outline`) ; les options `size`/`hardness` des agents n'existent pas.
 4. Toutes les méta-actions de capteurs et de grille (`Select`, `Copy`, `Cut`, `Paste`,
    `SetBoundary`, …), `WriteExport`, `Pause(durée)`, `RunOneStep`, `RunNStep`, `Rewind`, `Restart`.
 5. `Set(M|F|S|G|X, id, ON|OFF)` par identifiant isolé.

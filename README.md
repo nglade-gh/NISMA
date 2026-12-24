@@ -362,6 +362,35 @@ deactivate self`) ; `verify_turing.py` contrôle `Set(M, 0, OFF)`.
 - Documentation : `LANGAGE.md` (§ `# systems`, noyaux, conditions initiales), `GUIDE.md`,
   `GLOSSAIRE.md`.
 
+### 2.19 Dessin des agents et des champs en méta-actions (2026-12-24)
+
+Le langage naturel des modificateurs couvre maintenant les gestes de dessin de NetBioDyn,
+compilés vers le langage harmonisé de NF :
+
+- **Agents** : `add N AGENT in square|rect|circle (…) [outline]`, `add N AGENT on line
+  (x1,y1)-(x2,y2)`, `add AGENT at (x,y)`, `erase AGENT …`, `erase all AGENT`,
+  `erase agents in …` (tous les types). `outline` émet `fill=false` ; `square` = `rect`,
+  `disc` = `circle`.
+- **Champs** : `set field CHAMP rect|circle|line|point|world …`, `add field CHAMP …`,
+  `erase field CHAMP …`, `fill field CHAMP at (x,y) …`, `erase field CHAMP` /
+  `erase field all` / `clear field CHAMP` / `clear fields`.
+  Le champ est un nom déclaré ou `all` (tous les champs). Formes : `rect (x1,y1)-(x2,y2)`,
+  `circle (x,y) rayon`, `line (x1,y1)-(x2,y2)`, `point (x,y)`, `world`.
+  Options : `force 0..1`, `hardness 0..1`, `size N` (point/line), `outline` / `fill
+  true|false` (rect/circle/world), `effect replace|add` (fill), `exclude all|none|AGENT`.
+- **Compilation** : `SetField(rect, 0, 2, 2, 10, 10, force=0.8, hardness=0.5, fill=false,
+  exclude=All)`, `FillField(1, 12, 12, force=0.5, effect=Add, exclude=All)`,
+  `EraseField(world, All)`, `AddAgent(rect, 0, 0, 5, 1, 1, 4, 4, false)`,
+  `EraseAgent(world, 0, 0)`. Toutes ces formes sont refusées dans une action de comportement :
+  ce sont des méta-actions de modificateur.
+- **Documentation** : `LANGAGE.md` §8ter, `GUIDE.md`, `GLOSSAIRE.md`,
+  `docs/actions-predicats-nf.md`. `NISMA_Lang/Compiler.cs` porte
+  `TryCompileDrawingAction`, `CompileFieldDrawingAction` et `TryCompileAgentDrawingAction`.
+
+Vérification : `dotnet build NISMA.sln` (0 erreur, 0 avertissement) et compilation d'un script
+de test couvrant les verbes/options vers un `.nbd2` aux actions canoniques ci-dessus ; le
+chargement dans le moteur NF reste à contrôler dans le lot de portage (voir `CONTINUATION.md`).
+
 ## 3. Modèle objet
 
 ### 3.1 `Agent` — entité active

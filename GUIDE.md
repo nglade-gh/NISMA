@@ -378,10 +378,16 @@ neighbour Virus -> Debris when finds Virus
 pas une probabilité de groupe. Une règle qui porte son propre `p` l'emporte.
 
 Les actions suivent `;` et s'exécutent quand la règle se déclenche : `pause`, `capture`,
-`set CHAMP VALEUR` (sur la cellule courante), `set(P, NOM, VALEUR)` (variable globale),
-`add N AGENT in square (x1,y1)-(x2,y2)`.
-Le compilateur écrit ces actions dans le langage harmonisé de NetBioDyn Forever
-(`add … in square` devient `AddAgent(rect, 0, agent, N, x1, y1, x2, y2)`).
+`set CHAMP VALEUR` (sur la cellule courante), `set(P, NOM, VALEUR)` (variable globale).
+Dans un modificateur, les actions de dessin complètent les formes d'agents et de champs :
+`add N AGENT in square (x1,y1)-(x2,y2) [outline]`, `add … in circle (x,y) R`, `add … on line`,
+`add AGENT at (x,y)`, `erase AGENT …`, et pour les champs `set field CHAMP rect …`,
+`add field CHAMP circle …`, `erase field CHAMP line … size 3`, `fill field CHAMP at (x,y)
+force 0.7 effect add exclude all`, `erase field all`. Voir `LANGAGE.md` §8ter pour la
+grammaire complète et les options (`force`, `hardness`, `size`, `fill/outline`, `effect`,
+`exclude`). Le compilateur écrit ces actions dans le langage harmonisé de NetBioDyn Forever
+(`add … in square` devient `AddAgent(rect, 0, agent, N, x1, y1, x2, y2)` ; `set field …`
+devient `SetField(rect, …)`).
 
 Les modificateurs sont des actions globales, hors de toute cellule :
 
@@ -391,6 +397,8 @@ every 10 steps: add 5 Food in square (2,2)-(10,10)
 at step 30: capture
 when IL2 < 0.01 everywhere: pause
 when get(P, fini) is true everywhere: deactivate machine ; deactivate self
+at step 1: fill field Signal at (12,12) force 0.8 exclude all
+at step 2: erase field Signal line (2,2)-(30,30) size 3 hardness 0.8
 ```
 
 `every N steps` devient `step % N == 0`, `at step N` devient `step == N` : le fichier

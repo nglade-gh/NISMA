@@ -1766,6 +1766,515 @@ public sealed class Compiler
         return string.Join("; ", members.Select(member => $"Set({member.Code}, {member.Id}, {toggle})"));
     }
 
+    /// <summary>
+    /// Actions de dessin au niveau naturel : formes d'agents (`add/erase N Agent in rect|circle...`) et
+    /// méta-actions de champ (`set/add/erase/fill field ...`) avec leurs options (force, hardness, size,
+    /// fill/outline, effect, exclude). Renvoie false quand la ligne n'est pas une action de dessin, pour
+    /// laisser les actions de cellule et les autres méta-actions suivre leur chemin.
+    /// </summary>
+    private bool TryCompileDrawingAction(List<Lexer.Tok> tokens, int line, int? modifierId, out string result)
+    {
+        result = "";
+        if (tokens.Count < 2) return false;
+        if (tokens[0].Is("clear") && tokens[1].Is("fields"))
+        {
+            if (modifierId is null) throw new ScriptException(line,
+                "clear fields est une méta-action : elle n'a de sens que dans un modificateur");
+            if (tokens.Count != 2) throw new ScriptException(line, "attendu : clear fields");
+            result = "EraseField(world, All)";
+            return true;
+        }
+        if ((tokens[0].Is("set") || tokens[0].Is("add") || tokens[0].Is("erase") ||
+             tokens[0].Is("fill") || tokens[0].Is("clear")) && tokens[1].Is("field"))
+        {
+            result = CompileFieldDrawingAction(tokens, line, modifierId);
+            return true;
+        }
+        if (tokens[0].Is("add") || tokens[0].Is("erase"))
+            return TryCompileAgentDrawingAction(tokens, line, modifierId, out result);
+        return false;
+    }
+
+    private string CompileFieldDrawingAction(List<Lexer.Tok> tokens, int line, int? modifierId)
+    {
+        if (modifierId is null) throw new ScriptException(line,
+            "le dessin de champ est une méta-action : elle n'a de sens que dans un modificateur");
+        var verb = tokens[0].Text;
+        var index = 2;
+
+        int ReadInt(string what)
+        {
+            if (index >= tokens.Count || tokens[index].Kind != Lexer.TokKind.Number ||
+                tokens[index].Number != Math.Floor(tokens[index].Number))
+                throw new ScriptException(line,
+                    $"entier attendu pour {what}, trouvé « {(index < tokens.Count ? tokens[index].Text : "fin de ligne")} »");
+            var value = (int)tokens[index].Number;
+            index++;
+            return value;
+        }
+
+        void Expect(string text)
+        {
+            if (index >= tokens.Count || tokens[index].Text != text)
+                throw new ScriptException(line,
+                    $"attendu « {text} », trouvé « {(index < tokens.Count ? tokens[index].Text : "fin de ligne")} »");
+            index++;
+        }
+
+        (int x, int y) ReadPair()
+        {
+            Expect("(");
+            var x = ReadInt("x");
+            Expect(",");
+            var y = ReadInt("y");
+            Expect(")");
+            return (x, y);
+        }
+
+        string ReadFieldTarget()
+        {
+            if (index >= tokens.Count)
+                throw new ScriptException(line, "nom de champ attendu (ou all)");
+            var token = tokens[index++];
+            if (token.Kind == Lexer.TokKind.Word && token.Text.Equals("all", StringComparison.OrdinalIgnoreCase))
+                return "All";
+            if (token.Kind == Lexer.TokKind.Word && _fieldIds.TryGetValue(token.Text, out var id))
+                return id.ToString();
+            throw new ScriptException(line, $"champ inconnu « {token.Text} » (déclarez-le dans # model)");
+        }
+
+        double ReadUnit(string option)
+        {
+            if (index >= tokens.Count || tokens[index].Kind != Lexer.TokKind.Number)
+                throw new ScriptException(line, $"nombre attendu pour {option}");
+            var value = tokens[index++].Number;
+            if (value < 0 || value > 1)
+                throw new ScriptException(line, $"{option} doit être entre 0 et 1 : reçu {Number(value)}");
+            return value;
+        }
+
+        string ReadExclude()
+        {
+            if (index >= tokens.Count)
+                throw new ScriptException(line, "exclude attend all, none ou un nom d'agent");
+            var token = tokens[index++];
+            if (token.Kind == Lexer.TokKind.Word && token.Text.Equals("all", StringComparison.OrdinalIgnoreCase))
+                return "All";
+            if (token.Kind == Lexer.TokKind.Word && token.Text.Equals("none", StringComparison.OrdinalIgnoreCase))
+                return "None";
+            if (token.Kind == Lexer.TokKind.Number && token.Number == Math.Floor(token.Number))
+                return ((int)token.Number).ToString();
+            if (token.Kind == Lexer.TokKind.Word)
+                return ConcreteGrain(token.Text, line).Id.ToString();
+            throw new ScriptException(line, $"exclude invalide « {token.Text} » (all, none ou un nom d'agent)");
+        }
+
+        string ReadShape(ref int x1, ref int y1, ref int x2, ref int y2)
+        {
+            if (index >= tokens.Count || tokens[index].Kind != Lexer.TokKind.Word)
+                throw new ScriptException(line, "forme attendue : rect, circle, line, point ou world");
+            var word = tokens[index++].Text.ToLowerInvariant();
+            switch (word)
+            {
+                case "world":
+                    return "world";
+                case "rect":
+                case "rectangle":
+                case "square":
+                {
+                    var a = ReadPair();
+                    Expect("-");
+                    var b = ReadPair();
+                    x1 = a.x; y1 = a.y; x2 = b.x; y2 = b.y;
+                    return "rect";
+                }
+                case "line":
+                {
+                    var a = ReadPair();
+                    Expect("-");
+                    var b = ReadPair();
+                    x1 = a.x; y1 = a.y; x2 = b.x; y2 = b.y;
+                    return "line";
+                }
+                case "circle":
+                case "disc":
+                {
+                    var center = ReadPair();
+                    x1 = center.x; y1 = center.y;
+                    x2 = ReadInt("rayon");
+                    return "circle";
+                }
+                case "point":
+                {
+                    var p = ReadPair();
+                    x1 = p.x; y1 = p.y;
+                    return "point";
+                }
+                default:
+                    throw new ScriptException(line,
+                        $"forme inconnue « {word} » (rect, circle, line, point ou world)");
+            }
+        }
+
+        List<string> ReadOptions(string? shape, bool erase)
+        {
+            var options = new List<string>();
+            while (index < tokens.Count)
+            {
+                if (tokens[index].Kind != Lexer.TokKind.Word)
+                    throw new ScriptException(line, $"option de dessin attendue, trouvé « {tokens[index].Text} »");
+                var key = tokens[index++].Text.ToLowerInvariant();
+                switch (key)
+                {
+                    case "outline":
+                        if (shape is not ("rect" or "circle" or "world"))
+                            throw new ScriptException(line, "outline n'est valable que pour rect, circle ou world");
+                        options.Add("fill=false");
+                        break;
+                    case "fill":
+                    {
+                        if (shape is not ("rect" or "circle" or "world"))
+                            throw new ScriptException(line, "fill n'est valable que pour rect, circle ou world");
+                        if (index >= tokens.Count || tokens[index].Kind != Lexer.TokKind.Word ||
+                            (tokens[index].Text != "true" && tokens[index].Text != "false"))
+                            throw new ScriptException(line, "fill attend true ou false");
+                        options.Add("fill=" + tokens[index++].Text);
+                        break;
+                    }
+                    case "force":
+                        if (erase) throw new ScriptException(line, "force n'a pas de sens avec erase field");
+                        options.Add("force=" + Number(ReadUnit("force")));
+                        break;
+                    case "hardness":
+                        if (shape is null) throw new ScriptException(line, "hardness n'est pas valable pour fill field");
+                        options.Add("hardness=" + Number(ReadUnit("hardness")));
+                        break;
+                    case "size":
+                    {
+                        if (shape is not ("point" or "line"))
+                            throw new ScriptException(line, "size n'est valable que pour point ou line");
+                        var size = ReadInt("size");
+                        if (size < 1) throw new ScriptException(line, "size doit être au moins 1");
+                        options.Add("size=" + size);
+                        break;
+                    }
+                    case "effect":
+                    {
+                        if (shape is not null)
+                            throw new ScriptException(line, "effect n'est valable que pour fill field (set/add field choisit l'effet par le verbe)");
+                        if (index >= tokens.Count || tokens[index].Kind != Lexer.TokKind.Word)
+                            throw new ScriptException(line, "effect attend replace ou add");
+                        var effect = tokens[index++].Text.ToLowerInvariant();
+                        if (effect is not ("replace" or "add"))
+                            throw new ScriptException(line, "effect attend replace ou add");
+                        options.Add("effect=" + (effect == "add" ? "Add" : "Replace"));
+                        break;
+                    }
+                    case "exclude":
+                        options.Add("exclude=" + ReadExclude());
+                        break;
+                    default:
+                        throw new ScriptException(line,
+                            $"option inconnue « {key} » (force, hardness, size, fill, outline, effect, exclude)");
+                }
+            }
+            return options;
+        }
+
+        if (verb == "clear")
+        {
+            var target = ReadFieldTarget();
+            if (index != tokens.Count) throw new ScriptException(line, "attendu : clear field CHAMP (ou all)");
+            return $"EraseField(world, {target})";
+        }
+
+        var field = ReadFieldTarget();
+
+        if (verb == "fill")
+        {
+            if (index >= tokens.Count || !tokens[index].Is("at"))
+                throw new ScriptException(line, "attendu « fill field CHAMP at (x, y) »");
+            index++;
+            var point = ReadPair();
+            var opts = ReadOptions(null, false);
+            var args = new List<string> { field, point.x.ToString(), point.y.ToString() };
+            args.AddRange(opts);
+            return $"FillField({string.Join(", ", args)})";
+        }
+
+        var actionName = verb switch
+        {
+            "set" => "SetField",
+            "add" => "AddField",
+            "erase" => "EraseField",
+            _ => throw new ScriptException(line, $"verbe de dessin inconnu « {verb} »"),
+        };
+        var erase = verb == "erase";
+        int x1 = 0, y1 = 0, x2 = 0, y2 = 0;
+        string paintShape;
+        if (erase && (index >= tokens.Count ||
+                      !(tokens[index].Kind == Lexer.TokKind.Word &&
+                        (tokens[index].Text is "rect" or "rectangle" or "square" or "circle" or "disc" or
+                            "line" or "point" or "world"))))
+        {
+            paintShape = "world";
+        }
+        else
+        {
+            paintShape = ReadShape(ref x1, ref y1, ref x2, ref y2);
+        }
+        var paintOptions = ReadOptions(paintShape, erase);
+        var paintArgs = new List<string> { paintShape, field };
+        switch (paintShape)
+        {
+            case "rect":
+            case "line":
+                paintArgs.Add(x1.ToString());
+                paintArgs.Add(y1.ToString());
+                paintArgs.Add(x2.ToString());
+                paintArgs.Add(y2.ToString());
+                break;
+            case "circle":
+                paintArgs.Add(x1.ToString());
+                paintArgs.Add(y1.ToString());
+                paintArgs.Add(x2.ToString());
+                break;
+            case "point":
+                paintArgs.Add(x1.ToString());
+                paintArgs.Add(y1.ToString());
+                break;
+        }
+        paintArgs.AddRange(paintOptions);
+        return $"{actionName}({string.Join(", ", paintArgs)})";
+    }
+
+    /// <summary>
+    /// Formes d'agents au niveau naturel : `add N Agent in square|rect|circle ... [outline]`,
+    /// `add N Agent on line ...`, `add Agent at (x, y)`, et les effacements correspondants.
+    /// </summary>
+    private bool TryCompileAgentDrawingAction(List<Lexer.Tok> tokens, int line, int? modifierId, out string result)
+    {
+        result = "";
+        var adding = tokens[0].Is("add");
+        var index = 1;
+        if (index >= tokens.Count) return false;
+
+        int ReadInt(string what)
+        {
+            if (index >= tokens.Count || tokens[index].Kind != Lexer.TokKind.Number ||
+                tokens[index].Number != Math.Floor(tokens[index].Number))
+                throw new ScriptException(line,
+                    $"entier attendu pour {what}, trouvé « {(index < tokens.Count ? tokens[index].Text : "fin de ligne")} »");
+            var value = (int)tokens[index].Number;
+            index++;
+            return value;
+        }
+
+        void Expect(string text)
+        {
+            if (index >= tokens.Count || tokens[index].Text != text)
+                throw new ScriptException(line,
+                    $"attendu « {text} », trouvé « {(index < tokens.Count ? tokens[index].Text : "fin de ligne")} »");
+            index++;
+        }
+
+        (int x, int y) ReadPair()
+        {
+            Expect("(");
+            var x = ReadInt("x");
+            Expect(",");
+            var y = ReadInt("y");
+            Expect(")");
+            return (x, y);
+        }
+
+        if (adding)
+        {
+            var count = 1;
+            if (index < tokens.Count && tokens[index].Kind == Lexer.TokKind.Number)
+                count = ReadInt("nombre d'agents");
+            if (index >= tokens.Count || tokens[index].Kind != Lexer.TokKind.Word) return false;
+            var grainName = tokens[index].Text;
+            // le verbe add est aussi celui des actions de cellule (`add CHAMP delta`) : sans
+            // préposition de forme, on laisse la main aux autres actions
+            if (index + 1 >= tokens.Count) return false;
+            var prep = tokens[index + 1].Text;
+            if (prep is not ("in" or "on" or "at")) return false;
+            if (modifierId is null) throw new ScriptException(line,
+                "add Agent ... est une méta-action : elle n'a de sens que dans un modificateur");
+            var grain = ConcreteGrain(grainName, line);
+            index += 2;
+            if (prep == "at")
+            {
+                if (count != 1) throw new ScriptException(line, "add Agent at (x, y) n'accepte qu'un agent");
+                var p = ReadPair();
+                if (index != tokens.Count) throw new ScriptException(line, "argument en trop dans add Agent at (x, y)");
+                result = $"AddAgent(point, 0, {grain.Id}, {p.x}, {p.y})";
+                return true;
+            }
+            if (index >= tokens.Count || tokens[index].Kind != Lexer.TokKind.Word)
+                throw new ScriptException(line, "forme attendue après add N Agent in/on");
+            var shapeWord = tokens[index++].Text.ToLowerInvariant();
+            if (prep == "on")
+            {
+                if (shapeWord != "line")
+                    throw new ScriptException(line, "attendu : add N Agent on line (x1,y1)-(x2,y2)");
+                var a = ReadPair(); Expect("-"); var b = ReadPair();
+                if (index != tokens.Count) throw new ScriptException(line, "argument en trop après la ligne");
+                result = $"AddAgent(line, 0, {grain.Id}, {count}, {a.x}, {a.y}, {b.x}, {b.y})";
+                return true;
+            }
+            var fill = true;
+            int x1 = 0, y1 = 0, x2 = 0, y2 = 0;
+            if (shapeWord is "rect" or "rectangle" or "square")
+            {
+                var a = ReadPair(); Expect("-"); var b = ReadPair();
+                x1 = a.x; y1 = a.y; x2 = b.x; y2 = b.y;
+            }
+            else if (shapeWord is "circle" or "disc")
+            {
+                var c = ReadPair();
+                x1 = c.x; y1 = c.y; x2 = ReadInt("rayon");
+            }
+            else
+            {
+                throw new ScriptException(line,
+                    $"forme inconnue « {shapeWord} » (square, rect, circle, line, point)");
+            }
+            if (index < tokens.Count && tokens[index].Is("outline"))
+            {
+                fill = false;
+                index++;
+            }
+            if (index != tokens.Count) throw new ScriptException(line, "argument en trop après la forme");
+            result = shapeWord is "circle" or "disc"
+                ? $"AddAgent(circle, 0, {grain.Id}, {count}, {x1}, {y1}, {x2}{(fill ? "" : ", false")})"
+                : $"AddAgent(rect, 0, {grain.Id}, {count}, {x1}, {y1}, {x2}, {y2}{(fill ? "" : ", false")})";
+            return true;
+        }
+
+        // erase ...
+        if (tokens.Count < 2) return false;
+        if (modifierId is null) throw new ScriptException(line,
+            "erase Agent ... est une méta-action : elle n'a de sens que dans un modificateur");
+        if (tokens[index].Is("all"))
+        {
+            index++;
+            if (index >= tokens.Count || tokens[index].Kind != Lexer.TokKind.Word)
+                throw new ScriptException(line, "attendu : erase all Agent");
+            var grain = ConcreteGrain(tokens[index++].Text, line);
+            if (index != tokens.Count) throw new ScriptException(line, "argument en trop dans erase all Agent");
+            result = $"EraseAgent(world, 0, {grain.Id})";
+            return true;
+        }
+        var allTypes = false;
+        if (tokens[index].Is("agents"))
+        {
+            allTypes = true;
+            index++;
+        }
+        if (index >= tokens.Count) throw new ScriptException(line,
+            "attendu : erase Agent [in forme] ou erase all Agent");
+        if (allTypes)
+        {
+            // erase agents in rect ... : tous les types
+            if (!tokens[index].Is("in") && !tokens[index].Is("on") && !tokens[index].Is("at"))
+                throw new ScriptException(line, "attendu : erase agents in rect|circle|line|at (x,y)");
+            var prep = tokens[index++].Text;
+            if (prep == "at")
+            {
+                var p = ReadPair();
+                if (index != tokens.Count) throw new ScriptException(line, "argument en trop");
+                result = $"EraseAgent(point, 0, {p.x}, {p.y})";
+                return true;
+            }
+            if (index >= tokens.Count || tokens[index].Kind != Lexer.TokKind.Word)
+                throw new ScriptException(line, "forme attendue");
+            var shapeWord = tokens[index++].Text.ToLowerInvariant();
+            if (prep == "on")
+            {
+                if (shapeWord != "line") throw new ScriptException(line, "attendu : erase agents on line ...");
+                var a = ReadPair(); Expect("-"); var b = ReadPair();
+                if (index != tokens.Count) throw new ScriptException(line, "argument en trop");
+                result = $"EraseAgent(line, 0, {a.x}, {a.y}, {b.x}, {b.y})";
+                return true;
+            }
+            var fill = true;
+            int x1 = 0, y1 = 0, x2 = 0, y2 = 0;
+            if (shapeWord is "rect" or "rectangle" or "square")
+            {
+                var a = ReadPair(); Expect("-"); var b = ReadPair();
+                x1 = a.x; y1 = a.y; x2 = b.x; y2 = b.y;
+            }
+            else if (shapeWord is "circle" or "disc")
+            {
+                var c = ReadPair(); x1 = c.x; y1 = c.y; x2 = ReadInt("rayon");
+            }
+            else throw new ScriptException(line, "forme inconnue (rect, circle, line, point)");
+            if (index < tokens.Count && tokens[index].Is("outline")) { fill = false; index++; }
+            if (index != tokens.Count) throw new ScriptException(line, "argument en trop");
+            result = shapeWord is "circle" or "disc"
+                ? $"EraseAgent(circle, 0, {x1}, {y1}, {x2}{(fill ? "" : ", false")})"
+                : $"EraseAgent(rect, 0, {x1}, {y1}, {x2}, {y2}{(fill ? "" : ", false")})";
+            return true;
+        }
+        if (tokens[index].Kind != Lexer.TokKind.Word) return false;
+        var targetName = tokens[index].Text;
+        if (index + 1 >= tokens.Count)
+        {
+            var grain = ConcreteGrain(targetName, line);
+            result = $"EraseAgent(world, 0, {grain.Id})";
+            return true;
+        }
+        var next = tokens[index + 1].Text;
+        if (next == "everywhere")
+        {
+            var grain = ConcreteGrain(targetName, line);
+            if (index + 2 != tokens.Count) throw new ScriptException(line, "argument en trop");
+            result = $"EraseAgent(world, 0, {grain.Id})";
+            return true;
+        }
+        if (next is not ("in" or "on" or "at")) return false;
+        var target = ConcreteGrain(targetName, line);
+        index += 2;
+        if (next == "at")
+        {
+            var p = ReadPair();
+            if (index != tokens.Count) throw new ScriptException(line, "argument en trop");
+            result = $"EraseAgent(point, 0, {target.Id}, {p.x}, {p.y})";
+            return true;
+        }
+        if (index >= tokens.Count || tokens[index].Kind != Lexer.TokKind.Word)
+            throw new ScriptException(line, "forme attendue");
+        var eraseShape = tokens[index++].Text.ToLowerInvariant();
+        if (next == "on")
+        {
+            if (eraseShape != "line") throw new ScriptException(line, "attendu : erase Agent on line ...");
+            var a = ReadPair(); Expect("-"); var b = ReadPair();
+            if (index != tokens.Count) throw new ScriptException(line, "argument en trop");
+            result = $"EraseAgent(line, 0, {target.Id}, {a.x}, {a.y}, {b.x}, {b.y})";
+            return true;
+        }
+        var eraseFill = true;
+        int ex1 = 0, ey1 = 0, ex2 = 0, ey2 = 0;
+        if (eraseShape is "rect" or "rectangle" or "square")
+        {
+            var a = ReadPair(); Expect("-"); var b = ReadPair();
+            ex1 = a.x; ey1 = a.y; ex2 = b.x; ey2 = b.y;
+        }
+        else if (eraseShape is "circle" or "disc")
+        {
+            var c = ReadPair(); ex1 = c.x; ey1 = c.y; ex2 = ReadInt("rayon");
+        }
+        else throw new ScriptException(line, "forme inconnue (rect, circle, line, point)");
+        if (index < tokens.Count && tokens[index].Is("outline")) { eraseFill = false; index++; }
+        if (index != tokens.Count) throw new ScriptException(line, "argument en trop");
+        result = eraseShape is "circle" or "disc"
+            ? $"EraseAgent(circle, 0, {target.Id}, {ex1}, {ey1}, {ex2}{(eraseFill ? "" : ", false")})"
+            : $"EraseAgent(rect, 0, {target.Id}, {ex1}, {ey1}, {ex2}, {ey2}{(eraseFill ? "" : ", false")})";
+        return true;
+    }
+
     private string CompileAction(string text, int line, int? subjectGrainId = null, bool neighbourRule = false,
         int? modifierId = null)
     {
@@ -1779,6 +2288,10 @@ public sealed class Compiler
                 _ => throw new ScriptException(line, $"action inconnue « {tokens[0].Text} »"),
             };
         }
+
+        // dessin naturel des agents et des champs (méta-actions de formes, remplissage, exclusion)
+        if (TryCompileDrawingAction(tokens, line, modifierId, out var drawingAction))
+            return drawingAction;
 
         // move right|left|up|down : déplace l'agent du comportement d'une case (parois toriques)
         if (tokens[0].Is("move"))
