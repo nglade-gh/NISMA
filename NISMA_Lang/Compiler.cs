@@ -1919,6 +1919,14 @@ public sealed class Compiler
         List<string> ReadOptions(string? shape, bool erase)
         {
             var options = new List<string>();
+            // NF refuses any option given twice (fill and outline are the same option): catch it
+            // here so the natural language cannot produce a .nbd2 the engine rejects.
+            var seen = new HashSet<string>();
+            void Once(string key)
+            {
+                if (!seen.Add(key))
+                    throw new ScriptException(line, $"option « {key} » donnée deux fois");
+            }
             while (index < tokens.Count)
             {
                 if (tokens[index].Kind != Lexer.TokKind.Word)
@@ -1929,6 +1937,7 @@ public sealed class Compiler
                     case "outline":
                         if (shape is not ("rect" or "circle" or "world"))
                             throw new ScriptException(line, "outline n'est valable que pour rect, circle ou world");
+                        Once("fill");
                         options.Add("fill=false");
                         break;
                     case "fill":
@@ -1938,21 +1947,25 @@ public sealed class Compiler
                         if (index >= tokens.Count || tokens[index].Kind != Lexer.TokKind.Word ||
                             (tokens[index].Text != "true" && tokens[index].Text != "false"))
                             throw new ScriptException(line, "fill attend true ou false");
+                        Once("fill");
                         options.Add("fill=" + tokens[index++].Text);
                         break;
                     }
                     case "force":
                         if (erase) throw new ScriptException(line, "force n'a pas de sens avec erase field");
+                        Once("force");
                         options.Add("force=" + Number(ReadUnit("force")));
                         break;
                     case "hardness":
                         if (shape is null) throw new ScriptException(line, "hardness n'est pas valable pour fill field");
+                        Once("hardness");
                         options.Add("hardness=" + Number(ReadUnit("hardness")));
                         break;
                     case "size":
                     {
                         if (shape is not ("point" or "line"))
                             throw new ScriptException(line, "size n'est valable que pour point ou line");
+                        Once("size");
                         var size = ReadInt("size");
                         if (size < 1) throw new ScriptException(line, "size doit être au moins 1");
                         options.Add("size=" + size);
@@ -1967,10 +1980,12 @@ public sealed class Compiler
                         var effect = tokens[index++].Text.ToLowerInvariant();
                         if (effect is not ("replace" or "add"))
                             throw new ScriptException(line, "effect attend replace ou add");
+                        Once("effect");
                         options.Add("effect=" + (effect == "add" ? "Add" : "Replace"));
                         break;
                     }
                     case "exclude":
+                        Once("exclude");
                         options.Add("exclude=" + ReadExclude());
                         break;
                     default:

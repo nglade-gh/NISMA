@@ -665,8 +665,8 @@ erase agents in square (10,10)-(20,20)        # tous les types
 ```
 
 `add N …` tire jusqu'à `N` positions parmi les cases vides de la forme (tirage sans remise,
-comme `AddAgent`). `square` est synonyme de `rect` ; `disc` de `circle`. Sans `N`, `add Agent …`
-dépose un seul agent (pour `point` uniquement). Les coordonnées sont absolues et hors grille
+comme `AddAgent`). `square` est synonyme de `rect` ; `disc` de `circle`. Sans `N`, `add Agent …` dépose un seul agent
+(forme `point`, ou une seule case tirée dans `rect`/`circle`/`line`). Les coordonnées sont absolues et hors grille
 elles sont perdues.
 
 ### Champs : peindre, remplir, exclure

@@ -387,9 +387,10 @@ compilés vers le langage harmonisé de NF :
   `docs/actions-predicats-nf.md`. `NISMA_Lang/Compiler.cs` porte
   `TryCompileDrawingAction`, `CompileFieldDrawingAction` et `TryCompileAgentDrawingAction`.
 
-Vérification : `dotnet build NISMA.sln` (0 erreur, 0 avertissement) et compilation d'un script
-de test couvrant les verbes/options vers un `.nbd2` aux actions canoniques ci-dessus ; le
-chargement dans le moteur NF reste à contrôler dans le lot de portage (voir `CONTINUATION.md`).
+Vérification : `dotnet build NISMA.sln` (0 erreur, 0 avertissement), compilation couverte par
+`NISMA_Lang/tests/verify_dessin.py` (options dupliquées refusées) et chargement + exécution du
+`.nbd2` dans le moteur NF (parsing, exclusion, `oneStep()`, valeurs de champ contrôlées) ;
+voir `CONTINUATION.md`.
 
 ## 3. Modèle objet
 

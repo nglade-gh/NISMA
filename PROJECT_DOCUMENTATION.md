@@ -418,8 +418,9 @@ traduit vers les méta-actions NF (`AddAgent`, `EraseAgent`, `SetField`, `AddFie
 cible `all` pour tous les champs. Ces actions sont refusées dans un comportement (elles ne
 sont valides que dans un modificateur). Détail de la syntaxe : `LANGAGE.md` §8ter ; code :
 `NISMA_Lang/Compiler.cs`, méthodes `TryCompileDrawingAction`, `CompileFieldDrawingAction` et
-`TryCompileAgentDrawingAction`. Un script de contrôle compile vers les chaînes d'actions
-canoniques ; le passage dans le moteur NF est à vérifier dans le lot de portage.
+`TryCompileAgentDrawingAction`. Un script de contrôle (`NISMA_Lang/tests/verify_dessin.py`) compile vers les chaînes d'actions
+canoniques ; le `.nbd2` produit a été chargé et exécuté dans le moteur NF (parsing, exclusion,
+valeurs de champ après `oneStep()`).
 
 ## 3. Les exemples
 
