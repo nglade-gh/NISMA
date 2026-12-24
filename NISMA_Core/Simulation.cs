@@ -129,6 +129,17 @@ public class Asset3d
 /// <summary>
 /// Top-level simulation description (environment parameters).
 /// </summary>
+public class FieldInitialCells
+{
+    /// <summary>Identifiant du champ ciblé.</summary>
+    [JsonPropertyName("fieldId")]
+    public int FieldId { get; set; }
+
+    /// <summary>Cases peintes, indexées par y * width + x.</summary>
+    [JsonPropertyName("cells")]
+    public Dictionary<int, float>? Cells { get; set; }
+}
+
 public class Simulation
 {
     /// <summary>
@@ -176,6 +187,14 @@ public class Simulation
     [JsonPropertyName("seed")]
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
     public long? Seed { get; set; }
+
+    /// <summary>
+    /// Raster initial dessiné des champs, produit par l'éditeur Centyllion et appliqué après
+    /// les formules initiales. Optionnel, omis quand vide ; les scripts NISMA ne l'émettent pas.
+    /// </summary>
+    [JsonPropertyName("fieldInitial")]
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
+    public List<FieldInitialCells>? FieldInitial { get; set; }
 
     public Simulation()
     {

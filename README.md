@@ -448,6 +448,17 @@ Les collections `executionBlocks`, `fields`, `modifiers`, `measures`, `geometrie
 `NISMA_Core/ModelElements.cs` ; les variables globales au §2.12 et dans
 `NISMA_Core/GlobalVariable.cs`.
 
+### 3.6 Raster initial dessiné des champs (`simulation.fieldInitial`)
+
+L'éditeur Centyllion peut enregistrer, pour un champ, les valeurs peintes à la main dans le
+modèle : `simulation.fieldInitial` est une liste optionnelle d'objets
+`{ "fieldId": 0, "cells": { "<index>": <valeur> } }`, où `index = y * width + x` et la valeur
+est bornée à `[minField, 1]`. Le raster est appliqué **après** les formules `initial` des
+systèmes d'équations au premier pas, conservé par le rewind et visible au pas 0. Il est omis
+quand il est vide ; les scripts NISMA ne l'émettent pas, mais le type `FieldInitialCells` et la
+propriété `Simulation.FieldInitial` existent dans `NISMA_Core/Simulation.cs`. Les valeurs
+peintes en état « Courant » ne sont pas dans le fichier.
+
 ### 3.5 `GlobalVariable` — variable globale typée
 
 | Propriété | Type | Obligatoire | Remarque |
