@@ -25,23 +25,35 @@ def main():
     hybrid = json.load(open(sys.argv[1], encoding="utf-8"))
     hm = hybrid["model"]
     hs = hybrid["simulation"]
-    check(len(hs["agents"]) == 10000, "hybride : grille 100x100")
-    check(hs["agents"].count(0) == 3000, "hybride : 3000 amibes")
-    check([f["name"] for f in hm["fields"]] == ["cAMP", "Refr", "Pace"], "hybride : trois champs")
+    check(len(hs["agents"]) == 6400, "hybride : grille 80x80")
+    check(hs["agents"].count(0) == 1920, "hybride : 1920 amibes")
+    check([f["name"] for f in hm["fields"]] == ["cAMP"], "hybride : un champ cAMP")
     check(all(f["speed"] == 0 and f["halfLife"] == 0 for f in hm["fields"]),
-          "hybride : diffusion intégrée coupée au profit de l'EDP")
-    hs_sys = hm["equationSystems"][0]
-    check(hs_sys["kind"] == "field", "hybride : nature EDP")
-    check(hs_sys["target"] == {"kind": "field", "fields": [0, 1, 2]}, "hybride : cible cAMP, Refr, Pace")
-    check(hs_sys["dt"] == 0.025 and hs_sys["substeps"] == 2, "hybride : dt 0.025, 2 sous-pas")
-    rates = {e["state"]: e["rate"] for e in hs_sys["equations"]}
-    check("laplacian(cAMP)" in rates["cAMP"], "hybride : diffusion de cAMP")
-    check("agent(x, y)" in rates["cAMP"] and "agent(x, y)" in rates["Refr"],
-          "hybride : la densité locale est l'occupation des amibes")
-    check(rates["Pace"] == "0", "hybride : champ pacemaker constant")
-    check(hs_sys["initial"]["cAMP"] == "0" and hs_sys["initial"]["Refr"] == "0.125",
-          "hybride : conditions initiales cAMP et réfractoriness")
-    check("< 9" in hs_sys["initial"]["Pace"], "hybride : deux disques pacemakers")
+          "hybride : diffusion et demi-vie intégrées coupées au profit de l'EDP")
+    props = {p["name"]: p["default"] for p in hm["grains"][0]["properties"]}
+    check(props == {"act": "-1.3", "rep": "-0.6"}, f"hybride : propriétés FHN act/rep, trouvé {props}")
+    check(len(hm["equationSystems"]) == 2, "hybride : deux systèmes (EDP cAMP + ODE des amibes)")
+
+    field_sys, ode_sys = hm["equationSystems"]
+    check(field_sys["kind"] == "field" and field_sys["target"] == {"kind": "field", "fields": [0]},
+          "hybride : EDP ciblant cAMP")
+    check(field_sys["dt"] == 0.05 and field_sys["substeps"] == 8, "hybride : EDP dt 0.05, 8 sous-pas")
+    frate = field_sys["equations"][0]["rate"]
+    check(field_sys["equations"][0]["state"] == "cAMP" and "laplacian(cAMP)" in frate,
+          "hybride : diffusion de cAMP")
+    check("agent(x, y)" in frate and 'get("act")' in frate,
+          "hybride : sécrétion localisée par l'occupation et l'état actif de l'amibe")
+    check(field_sys["initial"]["cAMP"] == "0", "hybride : condition initiale cAMP")
+
+    check(ode_sys["kind"] == "ode", "hybride : second système de nature ODE")
+    check(ode_sys["target"] == {"kind": "agent", "grain": 0, "properties": ["act", "rep"]},
+          "hybride : ODE ciblant act et rep de l'amibe")
+    check(ode_sys["dt"] == 0.05 and ode_sys["substeps"] == 8, "hybride : ODE dt 0.05, 8 sous-pas")
+    orates = {e["state"]: e["rate"] for e in ode_sys["equations"]}
+    check("field(0)" in orates["act"] and "ln(1 + field(0) / 0.00001)" in orates["act"],
+          "hybride : entrée logarithmique du cAMP extracellulaire I(S)")
+    check("rand" in orates["act"], "hybride : bruit sur l'activateur")
+    check("act - 0.5 * rep + 1" in orates["rep"], "hybride : répresseur couplé à l'activateur")
 
     behaviours = hm["behaviours"]
     check(len(behaviours) == 4, "hybride : quatre règles de chimiotaxie")
@@ -75,7 +87,7 @@ def main():
           "EDP : terme de chimiotactisme avec l'opérateur chemotaxis")
     check(sys_pde["initial"]["n"] == "0.3", "EDP : densité initiale 0.3")
     check(len(pm.get("behaviours", [])) == 0, "EDP : aucun comportement")
-    print("dictyostelium : hybride (EDP + 3000 amibes) et référence EDP continue validés")
+    print("dictyostelium : hybride (FHN par amibe + cAMP extracellulaire) et référence EDP continue validés")
 
 
 if __name__ == "__main__":

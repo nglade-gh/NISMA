@@ -338,7 +338,8 @@ premiers arguments sont des champs). Exemple : `d(n)/dt = D_n * laplacian(n) +
 chemotaxis(n, cAMP, chi, g0)`. Ces opérateurs sont refusés dans une EDO, un système Champ
 ou un noyau. Le notebook 14 (Dictyostelium) est porté par
 `scripts/dictyostelium_pde.ni` (EDP continue) et `scripts/dictyostelium_hybrid.ni`
-(EDP cAMP/réfractoriness + amibes discrètes) ; voir `verify_dictyostelium.py`.
+(oscillateur FHN `act`/`rep` par amibe + champ `cAMP` diffusant avec sécrétion pulsatile ;
+voir `docs/dictyostelium-modele-hybride.md`) ; test `verify_dictyostelium.py`.
 
 Défauts des noyaux : Lenia `radius 13`, `core polynomial`, `rank 1`, `beta [1.0]`,
 `growth gaussian`, `mu 0.15`, `sigma 0.015` ; SmoothLife `inner 3`, `outer 9`,

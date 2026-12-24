@@ -528,7 +528,8 @@ system "Lenia" kernel lenia dt 0.1 on field State radius 13 core polynomial rank
   seulement) donne la condition initiale évaluée case par case au pas 1 ;
 - les taux sont recopiés tels quels dans le `.nbd2` (`model.equationSystems`). Exemples
   complets : `scripts/systems_demo.ni`, `scripts/champ_formule.ni`, `scripts/dictyostelium_pde.ni`
-  et `scripts/dictyostelium_hybrid.ni`, les modèles portés `scripts/lenia.ni` et
+  et `scripts/dictyostelium_hybrid.ni` (oscillateur excitable par amibe, doc
+  `docs/dictyostelium-modele-hybride.md`), les modèles portés `scripts/lenia.ni` et
   `scripts/smoothlife.ni`, et les exemples magnétiques et mécaniques `scripts/ising_domains.ni`,
   `scripts/xy_spins.ni`, `scripts/lattice_gas.ni` et `scripts/membrane_wave.ni` (vérifiés par
   `verify_systems.py`, `verify_champ.py`, `verify_kernels.py`, `verify_dictyostelium.py` et
