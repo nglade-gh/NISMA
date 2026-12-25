@@ -396,6 +396,19 @@ Vérification : `dotnet build NISMA.sln` (0 erreur, 0 avertissement), compilatio
 `.nbd2` dans le moteur NF (parsing, exclusion, `oneStep()`, valeurs de champ contrôlées) ;
 voir `CONTINUATION.md`.
 
+### 2.20 Modèles de champs purs sans agent (2026-12-25)
+
+Le compilateur n'exige plus au moins un agent : la vérification `aucun agent déclaré : une
+simulation doit avoir au moins un agent` est supprimée. Un modèle qui ne déclare que des
+champs et des systèmes d'équations (`field`, `formula`, `kernel`, `edp`) compile avec
+`0 agent(s)` ; `# start` n'est pas requis ; les conditions qui référencent un agent
+(`finds`, comportements, réactions, actions d'agent) continuent d'émettre leurs erreurs
+habituelles. Les modèles `.nbd2` sans `grains` chargent et s'exécutent dans le moteur NF
+(vérifié sur `Texte_vivant.nbd2`, `Texte_vivant_auto.nbd2`, `Texte_sans_masque.nbd2`).
+Les scripts de champs purs (`texte_vivant*.ni`, `texte_sans_masque.ni`, `smoothlife.ni`,
+`lenia.ni`, `turing_spots.ni`, `champ_formule.ni`, `dictyostelium_pde.ni`) ne déclarent
+plus l'agent factice `Cell`. Documentation : `LANGAGE.md` § `# declare`.
+
 ## 3. Modèle objet
 
 ### 3.1 `Agent` — entité active

@@ -205,7 +205,7 @@ field IFN diff 0.2 life 6 dirs 4 opacity 60
 | `grid L H` | taille de la grille |
 | `update parallel\|sequential` | plan de mise à jour |
 | `seed N` | graine aléatoire |
-| `agent NOM [COULEUR]` | agent concret, couleur facultative |
+| `agent NOM [COULEUR]` | agent concret, couleur facultative (facultatif : un modèle de champs purs n'en déclare aucun) |
 | `agent NOM with T1, masse 20` | tags et propriétés d'un agent sans parent |
 | `property NOM VALEUR` | propriété numérique (`double`) d'un agent, avec sa valeur par défaut |
 | `property NOM TYPE VALEUR` | propriété typée : `uint`, `int`, `bool`, `double`, `positiveDouble`, `string`, `vector2`, `vector3`, `matrix2` ou `matrix3` |
@@ -214,6 +214,13 @@ field IFN diff 0.2 life 6 dirs 4 opacity 60
 | `agent NOM is PARENT with T1 without T2` | héritage partiel : reçoit les caractères du parent sauf ceux listés |
 | `tag NOM` | caractéristique énumérée |
 | `field NOM [COULEUR] diff D life L dirs 4\|8` | champ |
+
+**Modèles sans agent.** Aucune déclaration `agent` n'est requise lorsqu'un modèle ne
+contient que des champs et des systèmes d'équations (`field`, `formula`, `kernel`, `edp`)
+sans agents placés ni comportements : `# start` est alors inutile. Les scripts
+`texte_vivant.ni`, `texte_vivant_auto.ni`, `texte_sans_masque.ni`, `smoothlife.ni`,
+`lenia.ni`, `turing_spots.ni`, `champ_formule.ni` et `dictyostelium_pde.ni` ne déclarent
+plus d'agent factice.
 
 Le mot `is` est le seul opérateur d'héritage : le symbole `<`, utilisé par les versions
 antérieures du prototype, est refusé avec un message qui rappelle la forme attendue. `is`

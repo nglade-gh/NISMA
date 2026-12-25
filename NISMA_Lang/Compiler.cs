@@ -432,9 +432,6 @@ public sealed class Compiler
             _grains.Add(grain);
         }
 
-        if (root.Grains.Count == 0)
-            throw new ScriptException(0, "aucun agent déclaré : une simulation doit avoir au moins un agent");
-
         if (modelName is not null) root.Name = modelName;
         if (modelDescription is not null) root.Description = modelDescription;
         if (_sequential) root.UpdatePlan = NISMA_Core.Model.SequentialUpdatePlan;

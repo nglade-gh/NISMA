@@ -13,7 +13,6 @@
 model "Texte vivant auto-entretenu — Joyeux Noël" description "Support bistable réaction-diffusion auto-entretenu portant « Joyeux Noël », animé par un Brusselator oscillant ; sans masque figé"
 grid 200 31
 seed 1
-agent Cell [Lime]
 field Texte [Gold] diff 0 life 0
 field Mot [White] diff 0 life 0
 field V [DodgerBlue] diff 0 life 0

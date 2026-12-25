@@ -116,8 +116,7 @@ forme) plutôt qu'un noyau Lenia pur.
 `NISMA/scripts/texte_sans_masque.ni` (généré par `scripts/gen_texte_sans_masque.py`)
 répond à la contrainte « ni masque, ni agent » : il n'y a **que deux champs**
 (`Texte`, affiché, et `V`, inhibiteur), tous deux dynamiques, et **aucun agent placé**
-(le type `Cell` déclaré vide est la seule exigence formelle de NISMA ; toutes les cases
-sont à −1). Un seul système EDP :
+(aucun type d'agent n'est déclaré et toutes les cases sont à −1). Un seul système EDP :
 
 $$
 \begin{aligned}

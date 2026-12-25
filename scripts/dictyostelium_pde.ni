@@ -7,7 +7,6 @@ model "Dictyostelium — EDP continue" description "Référence EDP continue : c
 grid 100 100
 update parallel
 seed 1
-agent Cell [Lime]
 field cAMP [HotPink] diff 0 life 0
 field Refr [DodgerBlue] diff 0 life 0
 field n [Green] diff 0 life 0

@@ -6,7 +6,6 @@
 model "Champ : onde glissante" description "Formule de champ promue en système d'équations de nature Champ"
 grid 40 40
 seed 1
-agent Cell [Lime]
 field Wave [Orange] diff 0.2 life 10
 
 # systems

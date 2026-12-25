@@ -1,11 +1,9 @@
 // SmoothLife (continuous game of life) — portage sur le système d'équations (noyau smoothlife).
 // Modèle porté depuis le prototype SmoothLife_demo.nbd2.
-// L'agent déclaré est un support vide : NISMA exige au moins un type d'agent ; aucun n'est placé.
 # declare
 model "SmoothLife (continuous game of life)" description "SmoothLife (Rafler 2011) — champ scalaire continu, noyau disque/anneau, transition sigmoïde ; système d'équations (noyau SmoothLife)"
 grid 40 40
 seed 1
-agent Cell [Lime]
 field State [Lime] diff 0 life 0
 
 # systems

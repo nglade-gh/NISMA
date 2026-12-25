@@ -1,11 +1,9 @@
 // Lenia (continuous artificial life) — portage sur le système d'équations (noyau lenia).
 // Modèle porté depuis le prototype Lenia_demo.nbd2.
-// L'agent déclaré est un support vide : NISMA exige au moins un type d'agent ; aucun n'est placé.
 # declare
 model "Lenia (continuous artificial life)" description "Lenia (Bert Chan 2019) — champ scalaire continu [0,1], noyau radial normalisé, fonction de croissance gaussienne, intégration dt=0.1 (Orbium-like, R=13) ; système d'équations (noyau Lenia)"
 grid 48 48
 seed 1
-agent Cell [Lime]
 field State [Lime] diff 0 life 0
 
 # systems

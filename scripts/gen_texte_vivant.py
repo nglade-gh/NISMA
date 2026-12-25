@@ -70,7 +70,6 @@ script = f'''// Texte vivant — « Joyeux Noël » confiné dans un champ réac
 model "Texte vivant — Joyeux Noël" description "Brusselator oscillant confiné par un masque « Joyeux Noël » : lettres persistantes et fluctuations internes visibles"
 grid {grid_w} {grid_h}
 seed 1
-agent Cell [Lime]
 field Texte [Gold] diff 0 life 0
 field Mot [White] diff 0 life 0
 field V [DodgerBlue] diff 0 life 0

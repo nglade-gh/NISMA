@@ -23,6 +23,7 @@ def main():
     sim = data["simulation"]
     check(len(sim["agents"]) == 6200 and all(a == -1 for a in sim["agents"]),
           "grille 200x31 sans aucun agent placé")
+    check(model.get("grains", []) == [], "aucun type d'agent déclaré dans le modèle")
     check([f["name"] for f in model["fields"]] == ["Texte", "V"],
           "deux champs seulement (Texte, V), aucun champ masque")
     check(len(model.get("behaviours", [])) == 0, "aucun comportement")

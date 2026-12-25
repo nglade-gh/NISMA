@@ -69,7 +69,6 @@ script = f'''// Texte auto-entretenu sans masque ni agent — « Joyeux Noël »
 model "Texte auto-entretenu sans masque — Joyeux Noël" description "Deux champs réaction-diffusion seulement : « Joyeux Noël » est un domaine oscillant auto-entretenu, sans masque ni agent"
 grid {grid_w} {grid_h}
 seed 1
-agent Cell [Lime]
 field Texte [Gold] diff 0 life 0
 field V [DodgerBlue] diff 0 life 0
 

@@ -2,12 +2,10 @@
 // Réaction-diffusion à deux champs U et V, intégrée par un système `field` (Euler explicite).
 // Modèle de Schnakenberg a=0.1, b=0.9, Du=5e-4, Dv=1e-2, variables normalisées /5 pour rester
 // dans [0,1] : U = u/5, V = v/5. Du = 0.5, Dv = 10, dt = 0.02, 100×100 torique.
-// L'agent déclaré est un support vide : NISMA exige au moins un type d'agent ; aucun n'est placé.
 # declare
 model "Turing (spots stationnaires)" description "Réaction-diffusion de Turing (Schnakenberg normalisé) — deux champs U et V, grille 100×100, dt 0.02 ; formation de spots stationnaires"
 grid 100 100
 seed 1
-agent Cell [Lime]
 field U [DodgerBlue] diff 0 life 0
 field V [Crimson] diff 0 life 0
 
