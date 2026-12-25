@@ -1,0 +1,75 @@
+# Texte vivant — « Joyeux Noël » en champ réaction-diffusion
+
+`NISMA/scripts/texte_vivant.ni` (généré par `NISMA/scripts/gen_texte_vivant.py`) produit
+`NetBioDyn_Models/Texte_vivant.nbd2` : un champ continu où le texte **« Joyeux Noël »** reste
+lisible en permanence tout en présentant des **fluctuations internes visibles** (ondes et
+variations de luminosité dans les traits des lettres).
+
+## Principe
+
+Trois champs sur une grille 200 × 31 :
+
+| Champ | Rôle |
+|---|---|
+| `Texte` (id 0, affiché) | activité $U$ du Brusselator, visible dans le masque, 0 hors du masque |
+| `Mot` (id 1) | masque statique du texte (pixels 5×7, échelle 3, 1134 cellules) |
+| `V` (id 2) | inhibiteur $V$ du Brusselator |
+
+Deux systèmes d'équations :
+
+1. **Masque** (`edp`, `dt 1`) : `initial Mot` contient le bitmap du texte sous forme de runs
+   `(y == … && (x >= … && x <= …))`, puis `d(Mot)/dt = 0` : le masque ne bouge jamais.
+2. **Brusselator confiné** (`edp`, `dt 0.2`, 2 sous-pas) sur `Texte` et `V` :
+
+$$
+\begin{aligned}
+\frac{\partial U}{\partial t} &= 0.03\,\nabla^2 U
+  + M\,\bigl(a(x,y) - 3.5\,U + 10\,U^2 V\bigr) - (1-M)\,3U, \\
+\frac{\partial V}{\partial t} &= 0.01\,\nabla^2 V
+  + M\,\bigl(0.25\,U - U^2 V\bigr) - (1-M)\,3V,
+\end{aligned}
+$$
+
+avec $M = \text{Mot}$ et $a(x,y) = 0.65 + 0.04\sin(0.25x + 0.2y)$. Les lettres sont donc un
+milieu oscillant de Brusselator (Prigogine & Lefever, *J. Chem. Phys.* **48**, 1695, 1968)
+en régime supercritique ($b = 2.5 > 1 + a^2$) ; le terme de puits $(1-M)3U$ garde le fond
+noir. La modulation spatiale de $a$ décale les phases et casse la synchronisation : des
+ondes et motifs internes parcourent chaque lettre sans effacer sa forme.
+
+## Paramètres retenus
+
+- constantes de Brusselator : $a = 0.65$, $b = 2.5$ (soit $b+1 = 3.5$ et $0.1b = 0.25$ avec
+  l'inhibiteur mis à l'échelle $v = 10V$ pour rester dans $[0,1]$) ;
+- diffusion : $D_U = 0.03$, $D_V = 0.01$ (faible, pour que les traits de 3 cases restent
+  dynamiques) ; puits hors masque : $-3U$, $-3V$ ;
+- conditions initiales dans le masque : $U = 0.65 + 0.05\sin(0.4x + 0.3y)$,
+  $V = 0.385 + 0.03\cos(0.4x + 0.3y)$ ;
+- pas : `dt 0.2`, 2 sous-pas par pas de simulation ; Euler explicite stable
+  ($D_U\,dt = 0.006$).
+
+Pour changer le texte : modifier `TEXT` (et au besoin `SCALE`) dans
+`NISMA/scripts/gen_texte_vivant.py`, relancer le générateur puis compiler avec
+`NISMA_Lang`.
+
+## Vérification dans le moteur NF (24 décembre 2026)
+
+Test JVM éphémère sur `NetBioDyn_Models/Texte_vivant.nbd2` (supprimé après contrôle) :
+
+- diagnostic du modèle : vide ;
+- 220 pas : le masque garde ses 1134 cellules ; moyenne lumineuse **à l'intérieur du texte
+  entre 0.340 et 0.672** (fluctuation temporelle visible de 0.33), **fond hors texte
+  ≤ 0.0012** ; la valeur minimale d'une cellule du texte reste **0.221** (aucune lettre ne
+  disparaît) ; écart-type spatial maximal dans le texte **0.330** ; changement moyen par
+  pas encore **0.0077** au pas 220 (activité non éteinte) ;
+- contrôle de structure : `NISMA_Lang/tests/verify_texte_vivant.py` (OK) ;
+- aperçu au pas 100 : « Joyeux Noël » lisible, variations internes nettes.
+
+## Limites
+
+- Le texte reste à sa place : ce sont les fluctuations internes (et non la translation des
+  lettres) qui l'animent. Un déplacement global demanderait une advection supplémentaire
+  (à ajouter dans le taux avec `gradx`/`grady`).
+- Le rendu est pixélisé (police 5×7 à l'échelle 3) ; la lisibilité vient du contraste
+  texte/fond et non d'une police vectorielle.
+- L'affichage normal teinte le champ `Texte` proportionnellement à sa valeur ; activer
+  **Render** (palette) ou augmenter l'opacité met les fluctuations en évidence.
