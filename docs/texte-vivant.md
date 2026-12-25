@@ -73,3 +73,39 @@ Test JVM éphémère sur `NetBioDyn_Models/Texte_vivant.nbd2` (supprimé après 
   texte/fond et non d'une police vectorielle.
 - L'affichage normal teinte le champ `Texte` proportionnellement à sa valeur ; activer
   **Render** (palette) ou augmenter l'opacité met les fluctuations en évidence.
+
+
+## Variante auto-entretenue sans masque figé (`Texte_vivant_auto.nbd2`)
+
+`NISMA/scripts/texte_vivant_auto.ni` (généré par `scripts/gen_texte_vivant_auto.py`) est
+la variante où le support n'est **plus figé** : `Mot` évolue par une réaction-diffusion
+bistable auto-entretenue
+
+$$
+\frac{\partial M}{\partial t} = 0.02\,\nabla^2 M
+  + M(1-M)(M-0.42),
+$$
+
+initialisée par le masque de « Joyeux Noël ». Les états 0 et 1 sont deux phases stables ;
+le texte se maintient par sa propre dynamique et **se répare** : une cellule retirée du
+masque est recombée (0 → 0,997 en 200 pas). Le champ affiché `Texte` reste le Brusselator
+oscillant confiné dans le support `Mot` (mêmes paramètres que la version masquée).
+
+Vérification dans le moteur NF (test JVM éphémère supprimé) :
+
+- 300 pas : aire du support **exactement 1134** cellules, IoU avec le masque initial ≥ **1.0**
+  à chaque pas (la forme ne dérive pas) ; moyenne lumineuse dans le texte **0.261–0.644**,
+  fond **≤ 0.0026** ; valeur minimale dans une cellule du texte **0.175** ; écart-type
+  spatial maximal **0.263** ; changement moyen encore **0.00235/pas** au pas 300 ;
+- test de cicatrisation : retrait d'une cellule du support au pas 1 → **0.997** après 200 pas ;
+- structure : `NISMA_Lang/tests/verify_texte_vivant_auto.py` (OK) ; aperçu au pas 100 lisible.
+
+### Ce que donne le noyau Lenia seul sur le texte
+
+Le noyau `lenia` de NF (croissance gaussienne/polynôme, rayons 4 à 8, plusieurs μ, σ,
+β = 1) a été essayé sur le masque binaire du texte (scan JVM éphémère, 96 jeux de paramètres,
+80 pas) : le meilleur compromis plafonne autour d'un **IoU ≈ 0,40** avec 15–20 % du fond
+occupé — les lettres se dissolvent en amas et halos, car une créature de Lenia est un motif
+compact (Orbium, etc.) et non un réseau de traits arbitraires. C'est pourquoi la variante
+auto-entretenue utilise un support bistable réaction-diffusion (qui conserve et répare la
+forme) plutôt qu'un noyau Lenia pur.
