@@ -109,3 +109,40 @@ occupé — les lettres se dissolvent en amas et halos, car une créature de Len
 compact (Orbium, etc.) et non un réseau de traits arbitraires. C'est pourquoi la variante
 auto-entretenue utilise un support bistable réaction-diffusion (qui conserve et répare la
 forme) plutôt qu'un noyau Lenia pur.
+
+
+## Version sans masque ni agent (`Texte_sans_masque.nbd2`)
+
+`NISMA/scripts/texte_sans_masque.ni` (généré par `scripts/gen_texte_sans_masque.py`)
+répond à la contrainte « ni masque, ni agent » : il n'y a **que deux champs**
+(`Texte`, affiché, et `V`, inhibiteur), tous deux dynamiques, et **aucun agent placé**
+(le type `Cell` déclaré vide est la seule exigence formelle de NISMA ; toutes les cases
+sont à −1). Un seul système EDP :
+
+$$
+\begin{aligned}
+\frac{\partial U}{\partial t} &= 0.008\,\nabla^2 U
+  + \frac{0.65\,U^2}{U^2 + 0.08^2} - 3.5\,U + 10\,U^2 V, \\
+\frac{\partial V}{\partial t} &= 0.005\,\nabla^2 V + 0.25\,U - U^2 V.
+\end{aligned}
+$$
+
+C'est un Brusselator dont le terme d'apport constant $a$ est remplacé par une autocatalyse
+seuillée $a\,U^2/(U^2+K^2)$ : l'état $U=V=0$ est **stable** (le fond reste noir) tandis
+que la phase haute est un **cycle limite** ($a=0.65$, $b=2.5>1+a^2$, $K=0.08$). Le texte
+initial n'est donc plus soutenu par un masque : il est lui-même un **domaine oscillant
+localisé** qui se maintient et fluctue par sa propre réaction-diffusion.
+
+Vérification moteur NF (test JVM éphémère supprimé) :
+
+- diagnostic vide ; 300 pas ; 0 agent sur la grille ; un seul système EDP à deux champs ;
+- moyenne dans le texte **0.274–0.615**, fond **≤ 3·10⁻⁴**, écart-type spatial max
+  **0.380**, changement moyen **0.0127/pas** encore au pas 300 ;
+- à 300 pas : aire 1018 / 1134 cellules initiales (89,8 %) et IoU **0.898** avec le texte
+  de départ ; aperçu au pas 100 : « Joyeux Noël » lisible avec variations internes ;
+- structure : `verify_texte_sans_masque.py` (OK).
+
+Limites : le domaine oscille mais ne se déplace pas globalement ; une cellule effacée
+ponctuellement n'est pas recolonisée (seuil d'autocatalyse trop haut pour la diffusion
+seule), contrairement à la variante à support bistable ; l'aire perd environ 10 % en
+300 pas (léger amincissement des traits).

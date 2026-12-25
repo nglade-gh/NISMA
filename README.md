@@ -359,8 +359,9 @@ deactivate self`) ; `verify_turing.py` contrôle `Set(M, 0, OFF)`.
   `NISMA_Lang/tests/verify_champ.py`, `NISMA_Lang/tests/verify_kernels.py`,
   `NISMA_Lang/tests/verify_turing_spots.py`, `NISMA_Lang/tests/verify_dictyostelium.py`,
   `NISMA_Lang/tests/verify_magnetic_mechanical.py`, `NISMA_Lang/tests/verify_texte_vivant.py`
-  et `NISMA_Lang/tests/verify_texte_vivant_auto.py` (exemples `scripts/texte_vivant.ni` et
-  `scripts/texte_vivant_auto.ni`, générés par `scripts/gen_texte_vivant*.py`, doc
+  et `NISMA_Lang/tests/verify_texte_vivant_auto.py` et `verify_texte_sans_masque.py`
+  (exemples `scripts/texte_vivant.ni`, `scripts/texte_vivant_auto.ni` et
+  `scripts/texte_sans_masque.ni`, générés par `scripts/gen_texte*.py`, doc
   `docs/texte-vivant.md`). Les `.nbd2` d'exemple sont rangés dans `NetBioDyn_Models/`.
 - Documentation : `LANGAGE.md` (§ `# systems`, noyaux, conditions initiales), `GUIDE.md`,
   `GLOSSAIRE.md`.
