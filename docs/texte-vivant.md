@@ -145,3 +145,33 @@ Limites : le domaine oscille mais ne se déplace pas globalement ; une cellule e
 ponctuellement n'est pas recolonisée (seuil d'autocatalyse trop haut pour la diffusion
 seule), contrairement à la variante à support bistable ; l'aire perd environ 10 % en
 300 pas (léger amincissement des traits).
+
+
+## Version avec amorçage puis relâche (`Texte_amorce.nbd2`)
+
+`NISMA/scripts/texte_amorce.ni` (généré par `scripts/gen_texte_amorce.py`) sépare le
+**forçage initial** de la **dynamique autonome**. Quatre champs sans agent : `Texte` et `V`
+(Brusselator affiché), `Mot` (support) et `Amorce` (pochoir temporaire).
+
+- **Premiers pas** : `Mot` démarre à 0,5 partout (aucune forme). Pendant `step < 40`,
+  `d(Mot)/dt` reçoit le terme de forçage `8*(Amorce - Mot)` qui écrit le texte, tandis que
+  `Amorce` porte le pochoir initial.
+- **Relâche** : dès le pas 40, le terme de forçage s'éteint
+  (`((step < 40) ? … : 0)`) et l'équation du pochoir le vide (`d(Amorce)/dt = -2*Amorce`).
+  Il ne reste alors aucun masque actif : `Mot` est maintenu par sa propre réaction-diffusion
+  bistable `0.02*laplacian(Mot) + Mot(1-Mot)(Mot-0.42)`, et le Brusselator `Texte/V` continue
+  d'osciller à l'intérieur des lettres (`Mot` module réaction et puits extérieur).
+
+Vérification moteur NF (test JVM éphémère supprimé) :
+
+- au pas 1, `Mot` vaut encore 0,5 partout ; le forçage écrit le texte (moyenne intérieure
+  0,997, extérieure < 0,001 dès le pas 2) ;
+- au pas 40 puis au pas 300 : aire du support **1134/1134** et IoU **1,0** avec le texte ;
+- pochoir résiduel après le pas 50 : **≤ 1,3·10⁻⁵** (il a disparu) ;
+- Brusselator toujours actif au pas 300 : moyenne dans le texte 0,277–0,334, fond
+  ≤ 0,0026, écart-type spatial max 0,232, changement moyen 0,00248/pas ; aperçu lisible ;
+- structure : `verify_texte_amorce.py` (OK).
+
+Le maintien repose sur une règle locale de voisinage (laplacien 3×3 + croissance bistable),
+du même esprit qu'un noyau de CA continu, et non sur un noyau Lenia : un balayage Lenia sur
+les traits du texte les dissout (IoU max ≈ 0,40).
