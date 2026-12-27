@@ -551,6 +551,7 @@
   // correspond plus et ne doit plus pouvoir être envoyée ni enregistrée sous ce nom.
 
   function loadSourceText(text, label) {
+    closeCompletion();
     source.value = text;
     errorLine = 0;
     lastNbd2 = null;
@@ -617,17 +618,59 @@
   // ---------------------------------------------------------------- événements
 
   source.addEventListener('input', function () {
+    lastTabInfo = null;
+    if (completionOpen) refreshCompletion();
     alignClosingLabel();
     render();
     save();
     updateSendState();
   });
-  source.addEventListener('scroll', syncScroll);
+  source.addEventListener('scroll', function () {
+    syncScroll();
+    if (completionOpen) positionCompletion(completionActiveContext);
+  });
+  source.addEventListener('mousedown', function () {
+    lastTabInfo = null;
+    closeCompletion();
+  });
 
   source.addEventListener('keydown', function (event) {
+    if (completionOpen) {
+      if (event.key === 'ArrowDown') {
+        event.preventDefault();
+        setCompletionActive(completionActiveIndex + 1);
+        return;
+      }
+      if (event.key === 'ArrowUp') {
+        event.preventDefault();
+        setCompletionActive(completionActiveIndex - 1);
+        return;
+      }
+      if (event.key === 'Enter' || (event.key === 'Tab' && !event.shiftKey)) {
+        event.preventDefault();
+        acceptCompletion(completionActiveIndex);
+        return;
+      }
+      if (event.key === 'Escape' || (event.key === 'Tab' && event.shiftKey)) {
+        event.preventDefault();
+        closeCompletion();
+        return;
+      }
+    }
+
+    if ((event.ctrlKey || event.metaKey) && (event.key === ' ' || event.code === 'Space')) {
+      event.preventDefault();
+      lastTabInfo = null;
+      openCompletion();
+      return;
+    }
+
+    if (event.key !== 'Tab') lastTabInfo = null;
+
     if (event.key === 'Tab') {
       event.preventDefault();
       if (event.shiftKey) {
+        lastTabInfo = null;
         var start = source.selectionStart;
         var end = source.selectionEnd;
         var lineStart = source.value.lastIndexOf('\n', start - 1) + 1;
@@ -639,9 +682,34 @@
           source.selectionStart = source.selectionEnd = start - removed[0].length;
           render();
           save();
+          updateSendState();
         }
       } else {
+        var now = Date.now();
+        var selStart = source.selectionStart;
+        var selEnd = source.selectionEnd;
+        if (selStart === selEnd && lastTabInfo &&
+            now - lastTabInfo.at <= 350 &&
+            lastTabInfo.before === selStart - 2 &&
+            lastTabInfo.after === selStart &&
+            source.value.slice(lastTabInfo.before, lastTabInfo.after) === '  ') {
+          source.value = source.value.slice(0, lastTabInfo.before) +
+            source.value.slice(lastTabInfo.after);
+          source.selectionStart = source.selectionEnd = lastTabInfo.before;
+          lastTabInfo = null;
+          render();
+          save();
+          updateSendState();
+          openCompletion();
+          return;
+        }
+        var beforeContext = completionContext();
+        var canComplete = !!(beforeContext && beforeContext.prefix.length > 0);
+        var collapsed = selStart === selEnd;
         insertAtCursor('  ');
+        lastTabInfo = collapsed && canComplete
+          ? { at: now, before: selStart, after: selStart + 2 }
+          : null;
       }
       return;
     }
@@ -715,9 +783,382 @@
     source.selectionStart = source.selectionEnd = start + text.length;
     render();
     save();
+    updateSendState();
   }
 
-  compileBtn.addEventListener('click', compile);
+  // ---------------------------------------------------------------- autocomplétion
+
+  var completionEl = document.getElementById('completion');
+  var completionList = document.getElementById('completion-list');
+  var completionBaseItems = null;
+  var completionOpen = false;
+  var completionActiveItems = [];
+  var completionActiveContext = null;
+  var completionActiveIndex = 0;
+  var lastTabInfo = null;
+  var completionCanvas = null;
+  var completionFont = '';
+
+  var COMPLETION_SECTIONS = [
+    '# declare', '# variables', '# measures', '# geometries', '# exports',
+    '# modifiers', '# model', '# process', '# systems', '# solvers', '# start'
+  ];
+
+  var COMPLETION_SNIPPETS = [
+    'model "modele" description ""',
+    'grid 50 50',
+    'seed 42',
+    'update parallel',
+    'agent Cell [Lime]',
+    'abstract Parent is Cell',
+    'tag Active',
+    'property mass 1',
+    'field State [Gold] diff 0 life 0',
+    'variable seuil double 0',
+    'Birth: Cell spawns when finds 3 Cell',
+    'Death: Cell dies when finds Cell < 2 or finds Cell > 3',
+    'system "Nom" edp euler dt 0.1 substeps 2 on field Champ',
+    'system "Nom" ode euler dt 0.1 on agent Cell',
+    'system "Nom" formula euler dt 1 on field Champ',
+    'system "Nom" kernel lenia dt 0.1 on field State radius 13 core polynomial rank 1 beta 1 mu 0.15 sigma 0.015',
+    'initial Champ = 0',
+    'd(Champ)/dt = 0.1 * laplacian(Champ)',
+    'every 10 steps: add 5 Cell in square (2,2)-(5,5)',
+    'when step > 10 everywhere: set(P, seuil, 1)',
+    '100 Cell random'
+  ];
+
+  var COMPLETION_FUNCTIONS = [
+    'abs', 'acos', 'age', 'ageAt', 'and', 'asNumeric', 'asin', 'atan', 'ceil',
+    'chemotaxis', 'cos', 'count', 'det', 'extract', 'field', 'floor', 'get',
+    'gradx', 'grady', 'hasAllOf', 'hasAnyOf', 'hasExactly', 'hasOnly', 'insert',
+    'inverse', 'laplacian', 'length', 'ln', 'log', 'max', 'min', 'not', 'onAgent',
+    'or', 'rand', 'round', 'set', 'sin', 'subStr', 'tan', 'transpose', 'xor'
+  ];
+
+  var COMPLETION_CONSTANTS = [
+    'x', 'y', 'z', 'current', 'step', 'pi', 'e', 'true', 'false'
+  ];
+
+  var COMPLETION_KIND_ORDER = {
+    'section': 0,
+    'agent': 1,
+    'champ': 1,
+    'variable': 1,
+    'tag': 1,
+    'propriété': 1,
+    'label': 1,
+    'mot-clé': 2,
+    'constante': 3,
+    'extrait': 4,
+    'fonction': 5
+  };
+
+  function getBaseCompletionItems() {
+    if (completionBaseItems) return completionBaseItems;
+    var items = [];
+    var seen = {};
+
+    function add(label, insert, kind, cursor) {
+      var key = kind + '\u0000' + label;
+      if (seen[key]) return;
+      seen[key] = true;
+      items.push({
+        label: label,
+        insert: insert,
+        kind: kind,
+        cursor: cursor == null ? insert.length : cursor,
+        rank: COMPLETION_KIND_ORDER[kind] || 9
+      });
+    }
+
+    COMPLETION_SECTIONS.forEach(function (section) { add(section, section, 'section'); });
+
+    Object.keys(KEYWORDS).sort().forEach(function (keyword) {
+      add(keyword, keyword, 'mot-clé');
+    });
+
+    COMPLETION_CONSTANTS.forEach(function (constant) {
+      add(constant, constant, 'constante');
+    });
+
+    COMPLETION_SNIPPETS.forEach(function (snippet) {
+      add(snippet, snippet, 'extrait');
+    });
+
+    COMPLETION_FUNCTIONS.forEach(function (fn) {
+      add(fn + '()', fn + '()', 'fonction', fn.length + 1);
+    });
+
+    completionBaseItems = items;
+    return items;
+  }
+
+  function extractDeclaredCompletions(text) {
+    var items = [];
+    var seen = {};
+    var lines = text.split('\n');
+
+    function add(name, kind) {
+      var key = kind + '\u0000' + name;
+      if (seen[key]) return;
+      seen[key] = true;
+      items.push({
+        label: name,
+        insert: name,
+        kind: kind,
+        cursor: name.length,
+        rank: COMPLETION_KIND_ORDER[kind] || 1
+      });
+    }
+
+    for (var i = 0; i < lines.length; i++) {
+      var line = lines[i].replace(/\/\/.*$/, '').trim();
+      if (!line) continue;
+      line = line.replace(/^[-*]\s+/, '');
+      var match;
+      if ((match = /^agent\s+([A-Za-z_\u00C0-\u024F][A-Za-z0-9_\u00C0-\u024F]*)\b/.exec(line)))
+        add(match[1], 'agent');
+      else if ((match = /^abstract\s+([A-Za-z_\u00C0-\u024F][A-Za-z0-9_\u00C0-\u024F]*)\b/.exec(line)))
+        add(match[1], 'agent');
+      else if ((match = /^field\s+([A-Za-z_\u00C0-\u024F][A-Za-z0-9_\u00C0-\u024F]*)\b/.exec(line)))
+        add(match[1], 'champ');
+      else if ((match = /^variable\s+([A-Za-z_\u00C0-\u024F][A-Za-z0-9_\u00C0-\u024F]*)\b/.exec(line)))
+        add(match[1], 'variable');
+      else if ((match = /^tag\s+([A-Za-z_\u00C0-\u024F][A-Za-z0-9_\u00C0-\u024F]*)\b/.exec(line)))
+        add(match[1], 'tag');
+      else if ((match = /^property\s+([A-Za-z_\u00C0-\u024F][A-Za-z0-9_\u00C0-\u024F]*)\b/.exec(line)))
+        add(match[1], 'propriété');
+      else if ((match = /^@(?!end_)([A-Za-z_][A-Za-z0-9_]*)/.exec(line)))
+        add('@' + match[1], 'label');
+    }
+    return items;
+  }
+
+  function currentSectionBefore(pos) {
+    var lines = source.value.slice(0, pos).split('\n');
+    for (var i = lines.length - 1; i >= 0; i--) {
+      var match = /^\s*#\s+([A-Za-z_][A-Za-z0-9_]*)/.exec(lines[i]);
+      if (match) return match[1];
+    }
+    return '';
+  }
+
+  function completionContext() {
+    if (!completionEl) return null;
+    if (source.selectionStart !== source.selectionEnd) return null;
+    var pos = source.selectionStart;
+    var value = source.value;
+    var lineStart = value.lastIndexOf('\n', pos - 1) + 1;
+    var lineBefore = value.slice(lineStart, pos);
+    if (lineBefore.indexOf('//') >= 0) return null;
+
+    if (/^\s*#[\w -]*$/.test(lineBefore)) {
+      var leading = /^\s*/.exec(lineBefore)[0].length;
+      var trimmed = lineBefore.slice(leading);
+      return {
+        start: lineStart + leading,
+        end: pos,
+        prefix: trimmed,
+        sectionsOnly: true,
+        section: currentSectionBefore(lineStart)
+      };
+    }
+
+    var match = /([A-Za-z_\u00C0-\u024F][A-Za-z0-9_\u00C0-\u024F]*)$/.exec(lineBefore);
+    if (match) {
+      return {
+        start: lineStart + match.index,
+        end: pos,
+        prefix: match[1],
+        sectionsOnly: false,
+        section: currentSectionBefore(pos)
+      };
+    }
+    return {
+      start: pos,
+      end: pos,
+      prefix: '',
+      sectionsOnly: false,
+      section: currentSectionBefore(pos)
+    };
+  }
+
+  function completionCandidates(context) {
+    var prefix = context.prefix.toLowerCase();
+    var items = [];
+    var seen = {};
+
+    function push(item) {
+      var key = item.kind + '\u0000' + item.label;
+      if (seen[key]) return;
+      seen[key] = true;
+      items.push(item);
+    }
+
+    if (context.sectionsOnly) {
+      getBaseCompletionItems().forEach(function (item) {
+        if (item.kind !== 'section') return;
+        if (prefix && item.label.toLowerCase().indexOf(prefix) !== 0) return;
+        push(item);
+      });
+    } else {
+      extractDeclaredCompletions(source.value).forEach(function (item) {
+        if (prefix && item.label.toLowerCase().indexOf(prefix) !== 0) return;
+        // Dans # declare, les noms déjà déclarés restent utiles ; ailleurs ils passent devant.
+        if (context.section === 'declare' && prefix.length === 0) item.rank = 2;
+        push(item);
+      });
+      getBaseCompletionItems().forEach(function (item) {
+        if (item.kind === 'section') return;
+        if (prefix && item.label.toLowerCase().indexOf(prefix) !== 0) return;
+        push(item);
+      });
+    }
+
+    items.sort(function (a, b) {
+      if (a.rank !== b.rank) return a.rank - b.rank;
+      if (a.label.length !== b.label.length) return a.label.length - b.label.length;
+      return a.label.localeCompare(b.label);
+    });
+    return items.slice(0, 200);
+  }
+
+  function closeCompletion() {
+    if (!completionEl) return;
+    completionOpen = false;
+    completionActiveItems = [];
+    completionActiveContext = null;
+    completionActiveIndex = 0;
+    completionList.innerHTML = '';
+    completionEl.hidden = true;
+    completionEl.setAttribute('aria-hidden', 'true');
+  }
+
+  function setCompletionActive(index) {
+    if (!completionActiveItems.length) return;
+    var count = completionActiveItems.length;
+    index = ((index % count) + count) % count;
+    completionActiveIndex = index;
+    var children = completionList.children;
+    for (var i = 0; i < children.length; i++) {
+      var active = i === index;
+      children[i].classList.toggle('active', active);
+      children[i].setAttribute('aria-selected', active ? 'true' : 'false');
+    }
+    if (children[index]) children[index].scrollIntoView({ block: 'nearest' });
+  }
+
+  function measureCompletionCharWidth() {
+    var style = window.getComputedStyle(source);
+    var font = style.fontSize + ' ' + style.fontFamily;
+    if (!completionCanvas) completionCanvas = document.createElement('canvas');
+    if (font !== completionFont) {
+      completionFont = font;
+      completionCanvas.font = font;
+    }
+    return completionCanvas.getContext('2d').measureText('MMMMMMMMMM').width / 10;
+  }
+
+  function positionCompletion(context) {
+    if (!context || !completionEl) return;
+    var style = window.getComputedStyle(source);
+    var padLeft = parseFloat(style.paddingLeft) || 14;
+    var padTop = parseFloat(style.paddingTop) || 10;
+    var lineHeight = parseFloat(style.lineHeight) || 21;
+    var before = source.value.slice(0, context.end);
+    var lines = before.split('\n');
+    var line = lines.length - 1;
+    var col = lines[line].length;
+    var charWidth = measureCompletionCharWidth();
+    var x = padLeft + col * charWidth - source.scrollLeft;
+    var y = padTop + (line + 1) * lineHeight - source.scrollTop;
+    var host = source.parentNode;
+    var maxX = Math.max(4, host.clientWidth - completionEl.offsetWidth - 4);
+    var maxY = Math.max(4, host.clientHeight - completionEl.offsetHeight - 4);
+    var top = y > maxY ? y - completionEl.offsetHeight - lineHeight : y;
+    completionEl.style.left = Math.max(4, Math.min(x, maxX)) + 'px';
+    completionEl.style.top = Math.max(4, Math.min(top, maxY)) + 'px';
+  }
+
+  function renderCompletion(context) {
+    if (!completionEl) return;
+    var items = completionCandidates(context);
+    if (!items.length) { closeCompletion(); return; }
+    completionActiveItems = items;
+    completionActiveContext = context;
+    completionActiveIndex = 0;
+    completionList.innerHTML = '';
+    for (var i = 0; i < items.length; i++) {
+      (function (item, index) {
+        var button = document.createElement('button');
+        button.type = 'button';
+        button.className = 'completion-item';
+        button.setAttribute('role', 'option');
+        button.setAttribute('data-index', String(index));
+        var label = document.createElement('span');
+        label.className = 'completion-label';
+        label.textContent = item.label;
+        var kind = document.createElement('span');
+        kind.className = 'completion-kind';
+        kind.textContent = item.kind;
+        button.appendChild(label);
+        button.appendChild(kind);
+        button.addEventListener('mousedown', function (event) {
+          event.preventDefault();
+          acceptCompletion(index);
+        });
+        completionList.appendChild(button);
+      })(items[i], i);
+    }
+    completionEl.hidden = false;
+    completionEl.setAttribute('aria-hidden', 'false');
+    completionOpen = true;
+    setCompletionActive(0);
+    positionCompletion(context);
+  }
+
+  function openCompletion() {
+    var context = completionContext();
+    if (!context) return;
+    renderCompletion(context);
+  }
+
+  function refreshCompletion() {
+    if (!completionOpen) return;
+    var context = completionContext();
+    if (!context) { closeCompletion(); return; }
+    renderCompletion(context);
+  }
+
+  function acceptCompletion(index) {
+    var item = completionActiveItems[index == null ? completionActiveIndex : index];
+    if (!item) return;
+    var context = completionContext();
+    if (!context) { closeCompletion(); return; }
+    var value = source.value;
+    var replacement = item.insert;
+    var caret = context.start + (item.cursor == null ? replacement.length : item.cursor);
+    closeCompletion();
+    lastTabInfo = null;
+    source.value = value.slice(0, context.start) + replacement + value.slice(context.end);
+    source.selectionStart = source.selectionEnd = caret;
+    render();
+    save();
+    updateSendState();
+    source.focus();
+  }
+
+  if (completionEl) {
+    document.addEventListener('mousedown', function (event) {
+      if (!completionOpen) return;
+      if (completionEl.contains(event.target) || event.target === source) return;
+      closeCompletion();
+    });
+    window.addEventListener('resize', function () { if (completionOpen) closeCompletion(); });
+  }
+
+    compileBtn.addEventListener('click', compile);
   downloadBtn.addEventListener('click', saveAs);
   loadBtn.addEventListener('click', function () { fileInput.click(); });
   fileInput.addEventListener('change', function () {
@@ -938,6 +1379,7 @@
   }
 
   function useScript(code) {
+    closeCompletion();
     source.value = code.replace(/\s+$/, '') + '\n';
     render();
     save();

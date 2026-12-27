@@ -409,6 +409,20 @@ Les scripts de champs purs (`texte_vivant*.ni`, `texte_sans_masque.ni`, `smoothl
 `lenia.ni`, `turing_spots.ni`, `champ_formule.ni`, `dictyostelium_pde.ni`) ne déclarent
 plus l'agent factice `Cell`. Documentation : `LANGAGE.md` § `# declare`.
 
+### 2.21 Autocomplétion de l'atelier NISMA (2026-12-25)
+
+L'éditeur `NISMA_Ide` propose une autocomplétion lexicale et contextuelle, sans dépendance
+et sans changement de service : `Tab` puis `Tab` rapidement sur un mot (ou `Ctrl+Espace`)
+ouvre une liste au curseur. Suggestions : sections `#…`, mots-clés, constantes, fonctions,
+extraits de lignes, et noms déclarés dans le buffer courant (agents, champs, variables, tags,
+propriétés, labels `@nom`). `↑`/`↓` naviguent, `Tab`/`Entrée` insèrent, `Échap` ferme ; le
+style `- ` des déclarations et l'indentation sont conservés. Les commentaires `//` et les
+sections `#` sont reconnus pour filtrer. Fichiers : `NISMA_Ide/wwwroot/index.html`
+(`#completion`), `app.css`, `app.js` (voir `NISMA_Ide/README.md`). Fonctionne en mode
+service et en export statique. Vérifié au navigateur (Chromium) : double `Tab` sur `ag` →
+liste, `# dec` → `# declare`, `ca` avec `field cAMP` déclaré → `cAMP` (`champ`) en tête,
+`Ctrl+Espace`, flèches et `Entrée`.
+
 ## 3. Modèle objet
 
 ### 3.1 `Agent` — entité active

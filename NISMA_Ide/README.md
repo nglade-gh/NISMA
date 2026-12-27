@@ -48,6 +48,14 @@ du répertoire parent. L'origine autorisée pour la session liée se règle par
 - **Indentation des labels** : `Entrée` après une ligne d'ouverture `@nom` (hors `@end_`)
   ajoute deux espaces ; les lignes suivantes gardent l'indentation courante ; `Maj+Tab`
   retire jusqu'à deux espaces en tête de ligne. Les scripts sans label ne sont pas concernés.
+- **Autocomplétion** : `Tab` puis `Tab` rapidement sur un mot (ou `Ctrl+Espace`) ouvre une
+  liste de suggestions au curseur. Elle propose les sections (`# declare`, `# systems`…), les
+  mots-clés, constantes, fonctions, extraits de lignes prêts à l'emploi, et les noms déclarés
+  dans le buffer courant : agents, champs, variables, tags, propriétés et labels `@nom`.
+  `↑`/`↓` choisissent, `Tab` ou `Entrée` insère, `Échap` ferme ; cliquer sur une entrée
+  l'insère aussi. Si la ligne commence par `- `, le tiret est conservé. L'autocomplétion est
+  entièrement côté navigateur : elle fonctionne en mode service comme en export statique,
+  sans modifier le compilateur.
 - **Compilation** par `Ctrl+Entrée` ou le bouton ; le résultat s'affiche en trois onglets :
   résumé chiffré, `.nbd2` complet, problèmes.
 - **Erreurs situées** : la ligne fautive est surlignée dans la marge et dans le texte, le
@@ -266,7 +274,8 @@ Tant que l'étape 1 n'est pas faite, la vue graphique serait un éditeur de text
   inconnu n'est pas souligné ; c'est le compilateur qui le signale.
 - Une seule erreur est rapportée : le compilateur s'arrête à la première, ce qui est
   cohérent avec sa règle « aucun fichier en cas d'erreur ».
-- Pas d'autocomplétion ni de navigation dans le code. Utile, mais après stabilisation de
-  la grammaire.
+- L'autocomplétion est lexicale et fondée sur les déclarations lues dans le buffer, pas sur
+  l'arbre du compilateur : elle ne vérifie pas qu'un mot-clé est autorisé à la position
+  exacte ni les types ; la compilation reste la référence. Pas de navigation dans le code.
 - Pas de tests d'interface automatisés : l'API est testée par `curl`, l'interface a été
   vérifiée dans un navigateur réel (rendu, compilation, erreur située, onglets).
