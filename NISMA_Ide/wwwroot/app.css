@@ -298,6 +298,92 @@ main {
 
 .tab.active { display: block; }
 
+#tab-assistant.active {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 12px 14px;
+  overflow: hidden;
+}
+
+.assistant-log {
+  flex: 1;
+  min-height: 120px;
+  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.assistant-msg {
+  padding: 8px 10px;
+  border-radius: 8px;
+  border: 1px solid var(--line);
+  white-space: pre-wrap;
+  word-break: break-word;
+  font-size: 13px;
+  line-height: 1.45;
+}
+
+.assistant-msg.user {
+  align-self: flex-end;
+  max-width: 90%;
+  background: #eef2ff;
+  border-color: #dbe4ff;
+}
+
+.assistant-msg.assistant {
+  align-self: flex-start;
+  max-width: 95%;
+  background: #f7f8fa;
+}
+
+.assistant-msg.error {
+  align-self: stretch;
+  background: #fdf3f3;
+  border-color: #f1c9c9;
+  color: #b91c1c;
+}
+
+.assistant-form {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding-top: 8px;
+  border-top: 1px solid var(--line);
+}
+
+.assistant-form textarea {
+  width: 100%;
+  min-height: 64px;
+  resize: vertical;
+  padding: 6px 8px;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  font: 13px/1.45 var(--mono);
+  color: var(--ink);
+  background: var(--panel);
+}
+
+.assistant-context {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--dim);
+  font-size: 12px;
+}
+
+.assistant-actions {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 8px;
+}
+
+.assistant-actions .status {
+  margin-right: auto;
+}
+
 .tab pre {
   margin: 0;
   font: 12px/1.5 var(--mono);

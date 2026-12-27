@@ -1,5 +1,7 @@
 using System.Collections.Concurrent;
+using System.Net.Http.Headers;
 using System.Security.Cryptography;
+using System.Text;
 using System.Text.Json;
 using System.Text.Json.Serialization;
 using Microsoft.Extensions.Configuration;
@@ -93,6 +95,12 @@ public static class Program
             });
         });
 
+        var assistantAvailable = false;
+#if NISMA_ASSISTANT
+        var assistantSettings = ResolveAssistantSettings(app.Configuration);
+        assistantAvailable = assistantSettings.Enabled;
+#endif
+
         // Configuration de la session liée à NetBioDyn : mode service et origines NF
         // autorisées à recevoir un modèle (le mode statique n'a pas cette route).
         app.MapGet("/api/session-config", () =>
@@ -102,6 +110,7 @@ public static class Program
             {
                 mode = "service",
                 allowedReturnOrigins = allowedOrigins,
+                assistant = assistantAvailable,
                 about = new
                 {
                     name = about.Name,
@@ -258,9 +267,259 @@ public static class Program
             }
         });
 
+#if NISMA_ASSISTANT
+        // Version standalone personnelle : endpoint IA optionnel, désactivé si URL/modèle absents.
+        // La construction publique (NismaAssistant=false, valeur par défaut) n'embarque pas ces routes.
+        app.MapGet("/api/assistant/config", () => Results.Ok(new
+        {
+            available = assistantSettings.Enabled,
+            model = assistantSettings.Enabled ? assistantSettings.Model : null,
+        }));
+
+        app.MapPost("/api/assistant", async (HttpContext context) =>
+        {
+            if (!AssistantOriginAllowed(context, allowedOrigins))
+                return Results.Json(new { ok = false, error = "origine non autorisée" }, statusCode: 403);
+            if (!AssistantRateAllowed(context))
+                return Results.Json(new { ok = false, error = "trop de demandes, réessayez plus tard" }, statusCode: 429);
+            if (!assistantSettings.Enabled)
+                return Results.Json(new { ok = false, error = "assistant non configuré" }, statusCode: 503);
+            if (context.Request.ContentLength is > AssistantMaxBodyChars)
+                return Results.Json(new { ok = false, error = "requête trop volumineuse" }, statusCode: 413);
+
+            AssistantRequest? request;
+            try
+            {
+                var body = await new StreamReader(context.Request.Body, Encoding.UTF8).ReadToEndAsync(context.RequestAborted);
+                if (body.Length > AssistantMaxBodyChars)
+                    return Results.Json(new { ok = false, error = "requête trop volumineuse" }, statusCode: 413);
+                request = JsonSerializer.Deserialize<AssistantRequest>(body, AssistantJsonOptions);
+            }
+            catch (Exception)
+            {
+                return Results.Json(new { ok = false, error = "JSON invalide" }, statusCode: 400);
+            }
+
+            var validation = ValidateAssistantRequest(request);
+            if (validation is not null)
+                return Results.Json(new { ok = false, error = validation }, statusCode: 400);
+
+            var upstreamMessages = new List<object>();
+            upstreamMessages.Add(new { role = "system", content = AssistantSystemPrompt });
+            var contextText = BuildAssistantContext(request!);
+            if (contextText.Length > 0)
+                upstreamMessages.Add(new { role = "system", content = contextText });
+            foreach (var message in request!.Messages!)
+                upstreamMessages.Add(new { role = message.Role, content = message.Content });
+
+            var endpoint = assistantSettings.Url.TrimEnd('/') + "/chat/completions";
+            using var messageRequest = new HttpRequestMessage(HttpMethod.Post, endpoint);
+            messageRequest.Headers.Accept.Add(new MediaTypeWithQualityHeaderValue("application/json"));
+            if (assistantSettings.ApiKey.Length > 0)
+                messageRequest.Headers.Authorization = new AuthenticationHeaderValue("Bearer", assistantSettings.ApiKey);
+            var payload = new
+            {
+                model = assistantSettings.Model,
+                messages = upstreamMessages,
+                temperature = 0.2,
+                max_tokens = assistantSettings.MaxTokens,
+                stream = false,
+            };
+            messageRequest.Content = new StringContent(JsonSerializer.Serialize(payload), Encoding.UTF8, "application/json");
+
+            using var timeout = CancellationTokenSource.CreateLinkedTokenSource(context.RequestAborted);
+            timeout.CancelAfter(TimeSpan.FromSeconds(assistantSettings.TimeoutSeconds));
+            HttpResponseMessage response;
+            try
+            {
+                response = await AssistantHttp.SendAsync(messageRequest, timeout.Token);
+            }
+            catch (OperationCanceledException)
+            {
+                return Results.Json(new { ok = false, error = "délai du service IA dépassé" }, statusCode: 504);
+            }
+            catch (HttpRequestException error)
+            {
+                app.Logger.LogWarning("Assistant IA injoignable : {Message}", error.Message);
+                return Results.Json(new { ok = false, error = "service IA injoignable" }, statusCode: 502);
+            }
+
+            using (response)
+            {
+                if (!response.IsSuccessStatusCode)
+                {
+                    app.Logger.LogWarning("Assistant IA : HTTP {Status}", (int)response.StatusCode);
+                    return Results.Json(new
+                    {
+                        ok = false,
+                        error = "service IA indisponible (HTTP " + (int)response.StatusCode + ")",
+                    }, statusCode: 502);
+                }
+                try
+                {
+                    var raw = await response.Content.ReadAsStringAsync(timeout.Token);
+                    using var document = JsonDocument.Parse(raw);
+                    string? reply = null;
+                    if (document.RootElement.TryGetProperty("choices", out var choices) &&
+                        choices.ValueKind == JsonValueKind.Array && choices.GetArrayLength() > 0 &&
+                        choices[0].TryGetProperty("message", out var message) &&
+                        message.TryGetProperty("content", out var content) &&
+                        content.ValueKind == JsonValueKind.String)
+                        reply = content.GetString();
+                    if (string.IsNullOrWhiteSpace(reply))
+                        return Results.Json(new { ok = false, error = "réponse IA vide ou invalide" }, statusCode: 502);
+                    if (reply.Length > AssistantMaxReplyChars) reply = reply[..AssistantMaxReplyChars];
+                    return Results.Ok(new { ok = true, reply, model = assistantSettings.Model });
+                }
+                catch (JsonException)
+                {
+                    return Results.Json(new { ok = false, error = "réponse IA illisible" }, statusCode: 502);
+                }
+                catch (OperationCanceledException)
+                {
+                    return Results.Json(new { ok = false, error = "délai du service IA dépassé" }, statusCode: 504);
+                }
+            }
+        });
+#endif
+
         app.Run();
         return 0;
     }
+
+#if NISMA_ASSISTANT
+    private const int AssistantMaxBodyChars = 400_000;
+    private const int AssistantMaxMessages = 40;
+    private const int AssistantMaxMessageChars = 20_000;
+    private const int AssistantMaxTotalChars = 120_000;
+    private const int AssistantMaxScriptChars = 80_000;
+    private const int AssistantMaxSelectionChars = 10_000;
+    private const int AssistantMaxErrorChars = 4_000;
+    private const int AssistantMaxReplyChars = 100_000;
+
+    private static readonly JsonSerializerOptions AssistantJsonOptions = new() { PropertyNameCaseInsensitive = true };
+    private static readonly HttpClient AssistantHttp = new();
+    private static readonly ConcurrentDictionary<string, Queue<DateTime>> AssistantRate = new();
+
+    private static readonly string AssistantSystemPrompt = string.Join("\n", new[]
+    {
+        "Tu es l'assistant de code de NISMA (NetBioDyn Instructions for Simulation and Model Authoring).",
+        "Tu aides à écrire, comprendre et corriger des scripts NISMA (.ni) destinés à NetBioDyn Forever.",
+        "Réponds dans la langue de l'utilisateur (français par défaut), de façon concise et concrète.",
+        "Donne le code proposé dans un bloc ```ni ...```, en respectant la syntaxe NISMA : sections",
+        "# declare, # variables, # measures, # geometries, # exports, # modifiers, # model, # process,",
+        "# start, # systems ; déclarations agent/abstract/field/variable/tag/property ; systèmes",
+        "ode/edp/formula/kernel avec initial et d(...)/dt ; actions et méta-actions de dessin de champs.",
+        "N'invente pas de commande : le compilateur NISMA reste la référence et rapporte les erreurs.",
+        "Ne prétends pas avoir compilé ou exécuté le script.",
+    });
+
+    private sealed record AssistantSettings(bool Enabled, string Url, string Model, string ApiKey, int TimeoutSeconds, int MaxTokens);
+
+    private sealed record AssistantMessage(string? Role, string? Content);
+
+    private sealed record AssistantRequest(
+        List<AssistantMessage>? Messages,
+        string? Script,
+        string? Selection,
+        string? CompileError);
+
+    private static string AssistantConfigValue(IConfiguration configuration, string key, string env)
+    {
+        var value = configuration[key];
+        if (!string.IsNullOrWhiteSpace(value)) return value.Trim();
+        return (Environment.GetEnvironmentVariable(env) ?? "").Trim();
+    }
+
+    private static AssistantSettings ResolveAssistantSettings(IConfiguration configuration)
+    {
+        var url = AssistantConfigValue(configuration, "Nisma:Assistant:Url", "NISMA_ASSISTANT_URL");
+        var model = AssistantConfigValue(configuration, "Nisma:Assistant:Model", "NISMA_ASSISTANT_MODEL");
+        var apiKey = AssistantConfigValue(configuration, "Nisma:Assistant:ApiKey", "NISMA_ASSISTANT_API_KEY");
+        var enabledText = AssistantConfigValue(configuration, "Nisma:Assistant:Enabled", "NISMA_ASSISTANT_ENABLED").ToLowerInvariant();
+        var timeout = ParseInt(AssistantConfigValue(configuration, "Nisma:Assistant:TimeoutSeconds", "NISMA_ASSISTANT_TIMEOUT_SECONDS"), 60, 5, 300);
+        var maxTokens = ParseInt(AssistantConfigValue(configuration, "Nisma:Assistant:MaxTokens", "NISMA_ASSISTANT_MAX_TOKENS"), 1200, 64, 8000);
+        var uriValid = Uri.TryCreate(url, UriKind.Absolute, out var uri) && (uri.Scheme == Uri.UriSchemeHttp || uri.Scheme == Uri.UriSchemeHttps);
+        var enabled = uriValid && model.Length > 0;
+        if (enabledText is "false" or "0" or "no" or "off" or "non") enabled = false;
+        return new AssistantSettings(enabled, url, model, apiKey, timeout, maxTokens);
+    }
+
+    private static int ParseInt(string raw, int fallback, int min, int max)
+    {
+        if (!int.TryParse(raw, out var value)) return fallback;
+        return Math.Clamp(value, min, max);
+    }
+
+    private static string? ValidateAssistantRequest(AssistantRequest? request)
+    {
+        if (request?.Messages is null || request.Messages.Count == 0) return "messages manquants";
+        if (request.Messages.Count > AssistantMaxMessages) return "trop de messages";
+        var total = 0;
+        foreach (var message in request.Messages)
+        {
+            if (message is null || (message.Role != "user" && message.Role != "assistant"))
+                return "rôle de message invalide";
+            var content = (message.Content ?? "").Trim();
+            if (content.Length == 0) return "message vide";
+            if (content.Length > AssistantMaxMessageChars) return "message trop long";
+            total += content.Length;
+            if (total > AssistantMaxTotalChars) return "conversation trop longue";
+        }
+        if (request.Messages[^1].Role != "user") return "dernier message invalide";
+        return null;
+    }
+
+    private static string BuildAssistantContext(AssistantRequest request)
+    {
+        var parts = new List<string>();
+        var script = (request.Script ?? "").Trim();
+        if (script.Length > AssistantMaxScriptChars)
+            script = script[..AssistantMaxScriptChars] + "\n// [script tronqué]";
+        if (script.Length > 0) parts.Add("Script NISMA courant :\n```ni\n" + script + "\n```");
+        var selection = (request.Selection ?? "").Trim();
+        if (selection.Length > AssistantMaxSelectionChars)
+            selection = selection[..AssistantMaxSelectionChars] + "\n// [sélection tronquée]";
+        if (selection.Length > 0) parts.Add("Sélection courante :\n```ni\n" + selection + "\n```");
+        var error = (request.CompileError ?? "").Trim();
+        if (error.Length > AssistantMaxErrorChars) error = error[..AssistantMaxErrorChars];
+        if (error.Length > 0) parts.Add("Dernière erreur de compilation :\n" + error);
+        return string.Join("\n\n", parts);
+    }
+
+    private static bool AssistantOriginAllowed(HttpContext context, HashSet<string> allowedOrigins)
+    {
+        var raw = context.Request.Headers.Origin.ToString();
+        if (string.IsNullOrWhiteSpace(raw)) return true;
+        var origin = NormalizeOrigin(raw);
+        if (allowedOrigins.Contains(origin)) return true;
+        var host = context.Request.Host.Value;
+        if (host.Length == 0) return false;
+        var forwarded = context.Request.Headers["X-Forwarded-Host"].ToString();
+        if (forwarded.Length > 0) host = forwarded.Split(',')[0].Trim();
+        var proto = context.Request.Headers["X-Forwarded-Proto"].ToString();
+        if (proto.Length > 0)
+        {
+            if (string.Equals(origin, NormalizeOrigin(proto.Split(',')[0].Trim() + "://" + host), StringComparison.OrdinalIgnoreCase))
+                return true;
+        }
+        return string.Equals(origin, NormalizeOrigin(context.Request.Scheme + "://" + host), StringComparison.OrdinalIgnoreCase);
+    }
+
+    private static bool AssistantRateAllowed(HttpContext context, int max = 20, int windowSeconds = 300)
+    {
+        var key = context.Connection.RemoteIpAddress?.ToString() ?? "unknown";
+        var now = DateTime.UtcNow;
+        var queue = AssistantRate.GetOrAdd(key, _ => new Queue<DateTime>());
+        lock (queue)
+        {
+            while (queue.Count > 0 && (now - queue.Peek()).TotalSeconds > windowSeconds) queue.Dequeue();
+            if (queue.Count >= max) return false;
+            queue.Enqueue(now);
+            return true;
+        }
+    }
+#endif
 
     public sealed record CompileRequest(string Script);
 

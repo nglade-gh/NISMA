@@ -67,6 +67,7 @@
   var sessionBanner = document.getElementById('session-banner');
 
   var errorLine = 0;
+  var lastErrorMessage = '';
   var lastNbd2 = null;
   var lastName = 'modele.nbd2';
   var busy = false;
@@ -254,6 +255,7 @@
           updateSendState();
           downloadBtn.disabled = false;
           errorLine = 0;
+          lastErrorMessage = '';
           render();
           showProblems([]);
           showSummary(data.summary, data.notes);
@@ -270,6 +272,7 @@
           updateSendState();
           downloadBtn.disabled = true;
           errorLine = data.error.line || 0;
+          lastErrorMessage = (errorLine > 0 ? 'ligne ' + errorLine + ' : ' : '') + data.error.message;
           render();
           showProblems([{ line: data.error.line || 0, message: data.error.message }]);
           setStatus('erreur ligne ' + (data.error.line || '?'), 'bad');
@@ -278,6 +281,7 @@
       })
       .catch(function (error) {
         setStatus(staticMode ? 'compilateur statique indisponible' : 'serveur injoignable', 'bad');
+        lastErrorMessage = String(error);
         showProblems([{ line: 0, message: String(error) }]);
         activateTab('problems');
       })
@@ -554,6 +558,7 @@
     closeCompletion();
     source.value = text;
     errorLine = 0;
+    lastErrorMessage = '';
     lastNbd2 = null;
     compiledSource = null;
     lastSummary = null;
@@ -1485,6 +1490,118 @@
 
   if (aboutButton) aboutButton.addEventListener('click', openAbout);
 
+  // ---------------------------------------------------------------- assistant IA
+
+  var assistantTabButton = document.getElementById('assistant-tab-button');
+  var assistantTab = document.getElementById('tab-assistant');
+  var assistantLog = document.getElementById('assistant-log');
+  var assistantForm = document.getElementById('assistant-form');
+  var assistantInput = document.getElementById('assistant-input');
+  var assistantIncludeScript = document.getElementById('assistant-include-script');
+  var assistantStatus = document.getElementById('assistant-status');
+  var assistantSendBtn = document.getElementById('assistant-send');
+  var assistantClearBtn = document.getElementById('assistant-clear');
+  var assistantAvailable = false;
+  var assistantBusy = false;
+  var assistantHistory = [];
+  var assistantPlaceholder = assistantLog ? assistantLog.innerHTML : '';
+
+  function showAssistant(config) {
+    assistantAvailable = true;
+    if (assistantTabButton) assistantTabButton.hidden = false;
+    if (assistantTab) assistantTab.hidden = false;
+    if (assistantStatus) assistantStatus.textContent = config && config.model ? 'modèle : ' + config.model : '';
+  }
+
+  function loadAssistantConfig() {
+    if (staticMode || !assistantTabButton || !assistantTab) return;
+    if (!sessionConfig || sessionConfig.assistant !== true) return;
+    fetch('api/assistant/config', { cache: 'no-store' })
+      .then(function (response) {
+        if (!response.ok) throw new Error('absent');
+        return response.json();
+      })
+      .then(function (config) {
+        if (!config || !config.available) return;
+        showAssistant(config);
+      })
+      .catch(function () { /* construction publique ou assistant désactivé */ });
+  }
+
+  function appendAssistantBubble(kind, text) {
+    if (!assistantLog) return;
+    var empty = assistantLog.querySelector('.empty');
+    if (empty) empty.remove();
+    var bubble = document.createElement('div');
+    bubble.className = 'assistant-msg ' + kind;
+    bubble.textContent = text;
+    assistantLog.appendChild(bubble);
+    assistantLog.scrollTop = assistantLog.scrollHeight;
+  }
+
+  function sendAssistant() {
+    if (!assistantAvailable || assistantBusy || !assistantInput) return;
+    var text = assistantInput.value.trim();
+    if (!text) return;
+    assistantBusy = true;
+    if (assistantSendBtn) assistantSendBtn.disabled = true;
+    if (assistantStatus) assistantStatus.textContent = 'réflexion…';
+    appendAssistantBubble('user', text);
+    assistantHistory.push({ role: 'user', content: text });
+    assistantInput.value = '';
+    var selection = '';
+    if (source.selectionStart !== source.selectionEnd)
+      selection = source.value.slice(source.selectionStart, source.selectionEnd);
+    var payload = {
+      messages: assistantHistory.slice(-12),
+      script: assistantIncludeScript && assistantIncludeScript.checked ? source.value : '',
+      selection: selection,
+      compileError: lastErrorMessage || ''
+    };
+    fetch('api/assistant', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(payload)
+    })
+      .then(function (response) {
+        return response.json().catch(function () {
+          return { ok: false, error: 'HTTP ' + response.status };
+        });
+      })
+      .then(function (data) {
+        if (!data || !data.ok) throw new Error((data && data.error) || 'erreur');
+        var reply = data.reply || '';
+        appendAssistantBubble('assistant', reply);
+        assistantHistory.push({ role: 'assistant', content: reply });
+        if (assistantStatus) assistantStatus.textContent = data.model ? 'modèle : ' + data.model : '';
+      })
+      .catch(function (error) {
+        appendAssistantBubble('error', 'Échec : ' + error.message);
+        if (assistantStatus) assistantStatus.textContent = 'échec';
+      })
+      .finally(function () {
+        assistantBusy = false;
+        if (assistantSendBtn) assistantSendBtn.disabled = false;
+      });
+  }
+
+  if (assistantForm) assistantForm.addEventListener('submit', function (event) {
+    event.preventDefault();
+    sendAssistant();
+  });
+  if (assistantInput) assistantInput.addEventListener('keydown', function (event) {
+    if ((event.ctrlKey || event.metaKey) && event.key === 'Enter') {
+      event.preventDefault();
+      sendAssistant();
+    }
+  });
+  if (assistantClearBtn) assistantClearBtn.addEventListener('click', function () {
+    assistantHistory = [];
+    if (assistantLog) assistantLog.innerHTML = assistantPlaceholder;
+    if (assistantStatus) assistantStatus.textContent = '';
+    if (assistantInput) assistantInput.focus();
+  });
+
   function loadSessionConfig() {
     // Export statique : nisma-config.json est posé à côté de index.html. Service : api/session-config.
     return fetch('nisma-config.json', { cache: 'no-store' })
@@ -1511,5 +1628,5 @@
   loadSessionConfig()
     .then(function (config) { sessionConfig = config; })
     .catch(function () { sessionConfig = { mode: 'service', allowedReturnOrigins: [] }; })
-    .then(function () { startSession(); });
+    .then(function () { startSession(); loadAssistantConfig(); });
 })();

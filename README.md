@@ -423,6 +423,22 @@ service et en export statique. Vérifié au navigateur (Chromium) : double `Tab`
 liste, `# dec` → `# declare`, `ca` avec `field cAMP` déclaré → `cAMP` (`champ`) en tête,
 `Ctrl+Espace`, flèches et `Entrée`.
 
+### 2.22 Endpoint IA de l'atelier — construction standalone (2026-12-27)
+
+Deux constructions NISMA : publique (`NismaAssistant=false`, défaut) sans aucun endpoint
+`/api/assistant*` et sans onglet Assistant, pour VirtuLab/La Forge ; standalone personnelle
+(`-p:NismaAssistant=true`) avec endpoint optionnel actif seulement si `NISMA_ASSISTANT_URL`
+et `NISMA_ASSISTANT_MODEL` sont configurés (`NISMA_ASSISTANT_API_KEY` optionnelle, jamais
+exposée). Routes : `GET /api/assistant/config` (`{available, model}`) et
+`POST /api/assistant` (proxy OpenAI-compatible `/chat/completions`, prompt système NISMA,
+contexte script/sélection/erreur, limites de taille, origine et débit). L'interface ajoute
+un onglet **Assistant** (visible seulement si disponible) avec historique de dialogue et
+case « Joindre le script courant ». `session-config.assistant` signale la disponibilité sans
+404 en construction publique. Un NISMA standalone peut se relier à un NF personnel via
+`NISMA_ALLOWED_RETURN_ORIGINS`/`Nisma:AllowedReturnOrigins` et `nisma.json` (§6.2 de
+`INSTALL.md`). Fichiers : `NISMA_Ide/Program.cs`, `NISMA_Ide.csproj`,
+`wwwroot/index.html`, `app.css`, `app.js`, `NISMA_Ide/README.md`.
+
 ## 3. Modèle objet
 
 ### 3.1 `Agent` — entité active

@@ -84,6 +84,53 @@ du répertoire parent. L'origine autorisée pour la session liée se règle par
   contenant le binaire et la date dans le fichier de l'assemblage ; si git est absent, le
   commit est annoncé « inconnu » plutôt qu'inventé.
 
+## Assistant IA (construction standalone uniquement)
+
+NISMA a deux constructions distinctes :
+
+- **publique / VirtuLab** (valeur par défaut, `NismaAssistant=false`) : aucun endpoint
+  `/api/assistant*` n'est compilé ; l'onglet **Assistant** reste masqué côté interface.
+  C'est la version destinée à VirtuLab reliée à NetBioDyn Forever sur La Forge Éducation.
+- **standalone personnelle** (`dotnet build NISMA.sln -c Release -p:NismaAssistant=true`) :
+  l'endpoint IA est compilé mais reste **optionnel** ; il n'est actif que si un service
+  compatible OpenAI est configuré côté serveur. Sans configuration,
+  `/api/assistant/config` renvoie `{available:false}` et l'onglet reste masqué.
+
+Variables d'environnement (ou section `Nisma:Assistant:*` dans `appsettings.json`, sans
+commiter de secret) :
+
+| Variable | Rôle |
+|---|---|
+| `NISMA_ASSISTANT_URL` | URL de base compatible OpenAI, ex. `https://api.openai.com/v1` ou `http://127.0.0.1:11434/v1` (Ollama) |
+| `NISMA_ASSISTANT_MODEL` | nom du modèle |
+| `NISMA_ASSISTANT_API_KEY` | clé envoyée en `Authorization: Bearer` (optionnelle pour un modèle local) |
+| `NISMA_ASSISTANT_ENABLED` | `false` pour désactiver explicitement |
+| `NISMA_ASSISTANT_TIMEOUT_SECONDS` | délai maximal, défaut 60 s |
+| `NISMA_ASSISTANT_MAX_TOKENS` | plafond de réponse, défaut 1200 |
+
+Endpoints (uniquement si compilés et configurés) :
+
+- `GET /api/assistant/config` → `{available, model}` (aucune clé, aucune URL amont) ;
+- `POST /api/assistant` avec `{messages:[{role:"user"|"assistant",content}], script?, selection?, compileError?}`
+  → `{ok:true, reply, model}` ou `{ok:false, error}`. Le service ajoute un prompt système
+  NISMA, joint le script/sélection/dernière erreur, appelle `<URL>/chat/completions` avec
+  la clé côté serveur et ne la transmet jamais au navigateur.
+
+Sécurité : POST limité aux origines de même origine ou à `Nisma:AllowedReturnOrigins`
+(origines NF autorisées), 20 requêtes par 5 minutes et par IP, corps limité à 400 000
+caractères, 40 messages max, script tronqué à 80 000 caractères ; les réponses d'erreur ne
+révèlent ni la clé ni le corps amont. L'interface (`onglet Assistant`) n'apparaît que si
+`session-config.assistant` vaut `true` et que `/api/assistant/config` répond `available:true`.
+Elle permet de dialoguer avec le modèle, joint le script courant (option cochée), la
+sélection et la dernière erreur de compilation, et n'écrit jamais seule dans l'éditeur.
+`Ctrl+Entrée` envoie le message.
+
+Lien avec un NetBioDyn personnel : ajouter l'origine exacte du NF personnel (même machine ou
+non, ex. `http://localhost:8081` ou `https://mon-nf.example`) dans
+`NISMA_ALLOWED_RETURN_ORIGINS` (ou `Nisma:AllowedReturnOrigins`) au démarrage de NISMA, et
+déclarer l'URL publique de NISMA dans le `nisma.json` du NF personnel (barre finale
+comprise). L'export statique (`publish_static.sh`) n'embarque pas l'assistant.
+
 ## Session liée à NetBioDyn
 
 NISMA reste utilisable seul, sans paramètre : c'est le mode autonome (étudiants, URL nue). Quand

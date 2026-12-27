@@ -40,6 +40,7 @@
         <button data-tab="summary" class="active">Résumé</button>
         <button data-tab="json">.nbd2</button>
         <button data-tab="problems">Problèmes <span id="problemCount" class="badge hidden">0</span></button>
+        <button data-tab="assistant" id="assistant-tab-button" hidden>Assistant</button>
         <button data-tab="help">Aide</button>
       </nav>
 
@@ -51,6 +52,24 @@
       </div>
       <div class="tab" id="tab-problems">
         <ul id="problems"></ul>
+      </div>
+      <div class="tab" id="tab-assistant" hidden>
+        <div class="assistant-log" id="assistant-log">
+          <p class="empty">Posez une question sur le script courant.</p>
+        </div>
+        <form class="assistant-form" id="assistant-form">
+          <label class="assistant-context">
+            <input type="checkbox" id="assistant-include-script" checked> Joindre le script courant
+          </label>
+          <textarea id="assistant-input" rows="3"
+                    placeholder="Demandez une explication ou une correction…"
+                    aria-label="Message à l'assistant"></textarea>
+          <div class="assistant-actions">
+            <span id="assistant-status" class="status"></span>
+            <button type="button" id="assistant-clear">Vider</button>
+            <button type="submit" id="assistant-send" class="primary">Envoyer</button>
+          </div>
+        </form>
       </div>
       <div class="tab" id="tab-help">
         <div class="doc-bar">

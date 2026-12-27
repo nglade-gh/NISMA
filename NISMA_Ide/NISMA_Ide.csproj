@@ -5,6 +5,12 @@
     <ImplicitUsings>enable</ImplicitUsings>
     <RootNamespace>NISMA_Ide</RootNamespace>
     <AssemblyName>nisma-ide</AssemblyName>
+    <!-- Deux constructions : publique (défaut, aucun endpoint IA) et standalone personnelle
+         (-p:NismaAssistant=true, endpoint IA optionnel selon NISMA_ASSISTANT_URL/MODEL). -->
+    <NismaAssistant Condition="'$(NismaAssistant)' == ''">false</NismaAssistant>
+  </PropertyGroup>
+  <PropertyGroup Condition="'$(NismaAssistant)' == 'true'">
+    <DefineConstants>$(DefineConstants);NISMA_ASSISTANT</DefineConstants>
   </PropertyGroup>
   <ItemGroup>
     <ProjectReference Include="..\NISMA_Lang\NISMA_Lang.csproj" />
