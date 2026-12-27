@@ -346,7 +346,8 @@ deactivate self`) ; `verify_turing.py` contrôle `Set(M, 0, OFF)`.
   (`equationSystems`, `kind`, `target`, `equations`, `kernel`, `initial` omis si vide) ;
   les champs cibles sont référencés par leur id, les états ODE par le nom de propriété ou de
   variable. Les expressions sont transmises telles quelles, la validation sémantique reste
-  dans NF.
+  dans NF ; les variables globales de `# variables` y sont lisibles par leur nom nu
+  (`Du * laplacian(U)` dans `scripts/turing_spots.ni`) ou par `get(P, nom)`.
 - `Syntax.cs`, `Lexer.cs`, `Parser.cs`, `Compiler.cs` : lexèmes et grammaire de la section,
   construction de l'AST puis sérialisation JSON ; `NISMA_Ide/wwwroot/app.js` : coloration et
   autocomplétion. Exemples `scripts/systems_demo.ni`, `scripts/champ_formule.ni`, modèles portés `scripts/lenia.ni`,

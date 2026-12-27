@@ -526,8 +526,11 @@ system "Lenia" kernel lenia dt 0.1 on field State radius 13 core polynomial rank
   `alpha an am` ;
 - `initial Champ = expression` (systèmes `edp`/`field`, `formula`/`champ` et `kernel`
   seulement) donne la condition initiale évaluée case par case au pas 1 ;
-- les taux sont recopiés tels quels dans le `.nbd2` (`model.equationSystems`). Exemples
-  complets : `scripts/systems_demo.ni`, `scripts/champ_formule.ni`, `scripts/dictyostelium_pde.ni`
+- les taux sont recopiés tels quels dans le `.nbd2` (`model.equationSystems`) ; les variables
+  globales déclarées dans `# variables` y sont lisibles par leur nom nu (`Du * laplacian(U)`) ou
+  avec `get(P, Du)`, les noms `x`, `y`, `z`, `step` et `current` restant réservés au moteur.
+  Exemples complets : `scripts/systems_demo.ni`, `scripts/champ_formule.ni`,
+  `scripts/turing_spots.ni` (variables `Du` et `Dv`), `scripts/dictyostelium_pde.ni`
   et `scripts/dictyostelium_hybrid.ni` (oscillateur excitable par amibe, doc
   `docs/dictyostelium-modele-hybride.md`), les modèles portés `scripts/lenia.ni` et
   `scripts/smoothlife.ni`, et les exemples magnétiques et mécaniques `scripts/ising_domains.ni`,

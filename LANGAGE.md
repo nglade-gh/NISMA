@@ -335,6 +335,13 @@ system "SmoothLife" kernel smoothlife dt 0.1 on field Life inner 3 outer 9 birth
 | `euler`, `method euler`, `dt N`, `substeps N` | méthode (seule `euler` acceptée), pas de temps (défaut 1.0), sous-pas (défaut 1) |
 | `initial Champ = expression` | condition initiale évaluée case par case au pas 1, pour un système `field`/`edp`, `formula`/`champ` ou `kernel` ; interdite pour `ode` ; clé JSON `initial` omise si vide |
 
+Les taux et les conditions initiales peuvent lire les **variables globales** déclarées dans
+`# variables` par leur nom nu ou avec `get(P, NOM)` : avec `variable Du double 0.5` et
+`variable Dv double 10`, on écrit par exemple `d(U)/dt = Du * laplacian(U) + 0.02 - U + 25 * U * U * V`.
+Le moteur NetBioDyn transforme le nom nu en `get(P, "Du")` ; les noms `x`, `y`, `z`, `step` et
+`current` restent réservés aux coordonnées de la case, au numéro de pas et à la valeur courante du
+champ. Exemple complet : `scripts/turing_spots.ni` (variables `Du` et `Dv`).
+
 **Opérateurs spatiaux (EDP seulement).** Outre `laplacian champ` (laplacien à cinq points,
 pas de grille 1, parois du champ respectées), le moteur expose `gradx(champ)` et
 `grady(champ)` (différences centrées, composante normale nulle sur une paroi fermée) et

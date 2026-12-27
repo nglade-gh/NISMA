@@ -9,9 +9,13 @@ seed 1
 field U [DodgerBlue] diff 0 life 0
 field V [Crimson] diff 0 life 0
 
+# variables
+variable Du double 0.5
+variable Dv double 10
+
 # systems
 system "Turing (Schnakenberg)" field euler dt 0.02 on fields U, V
   initial U = 0.2 + 0.01 * sin(0.37 * x + 0.51 * y + 0.3) * cos(0.29 * x - 0.43 * y)
   initial V = 0.18 + 0.01 * sin(0.73 * x + 0.17 * y + 0.3) * sin(0.53 * x - 0.61 * y)
-  d(U)/dt = 0.5 * laplacian(U) + 0.02 - U + 25 * U * U * V
-  d(V)/dt = 10 * laplacian(V) + 0.18 - 25 * U * U * V
+  d(U)/dt = Du * laplacian(U) + 0.02 - U + 25 * U * U * V
+  d(V)/dt = Dv * laplacian(V) + 0.18 - 25 * U * U * V

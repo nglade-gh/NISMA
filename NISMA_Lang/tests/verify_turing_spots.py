@@ -46,10 +46,13 @@ def main():
     check(set(system["initial"]) == {"U", "V"}, "conditions initiales de U et V")
     rates = {eq["state"]: eq["rate"] for eq in system["equations"]}
     check(set(rates) == {"U", "V"}, "une équation par champ attendue")
-    check("laplacian(U)" in rates["U"] and "+ 0.02 - U + 25 * U * U * V" in rates["U"],
-          "réaction-diffusion de Schnakenberg pour U")
-    check("laplacian(V)" in rates["V"] and "+ 0.18 - 25 * U * U * V" in rates["V"],
-          "réaction-diffusion de Schnakenberg pour V")
+    check(rates["U"].startswith("Du * laplacian(U)") and "+ 0.02 - U + 25 * U * U * V" in rates["U"],
+          "réaction-diffusion de Schnakenberg pour U avec Du global")
+    check(rates["V"].startswith("Dv * laplacian(V)") and "+ 0.18 - 25 * U * U * V" in rates["V"],
+          "réaction-diffusion de Schnakenberg pour V avec Dv global")
+    variables = {v["name"]: v["value"] for v in model.get("variables", [])}
+    check(variables.get("Du") == "0.5" and variables.get("Dv") == "10",
+          "variables globales Du=0.5 et Dv=10 attendues")
     print("turing_spots : système de réaction-diffusion 100×100 vérifié")
 
 
