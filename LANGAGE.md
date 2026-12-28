@@ -340,7 +340,12 @@ Les taux et les conditions initiales peuvent lire les **variables globales** dé
 `variable Dv double 10`, on écrit par exemple `d(U)/dt = Du * laplacian(U) + 0.02 - U + 25 * U * U * V`.
 Le moteur NetBioDyn transforme le nom nu en `get(P, "Du")` ; les noms `x`, `y`, `z`, `step` et
 `current` restent réservés aux coordonnées de la case, au numéro de pas et à la valeur courante du
-champ. Exemple complet : `scripts/turing_spots.ni` (variables `Du` et `Dv`).
+champ. Le comptage d'agents utilise une seule fonction, `count` : autour d'une case
+`count(id)` compte les huit voisins (`count(-1)` tous, `count(-2)` les cases vides) ; dans une
+EDO sur variables globales ou une formule d'export, `count(id)` compte les agents du type dans
+toute la grille et `count(-1)` tous les agents. Les anciens noms d'export `population` et
+`totalAgents` sont migrés au chargement vers `count`. Exemple complet : `scripts/turing_spots.ni`
+(variables `Du` et `Dv`).
 
 **Opérateurs spatiaux (EDP seulement).** Outre `laplacian champ` (laplacien à cinq points,
 pas de grille 1, parois du champ respectées), le moteur expose `gradx(champ)` et
