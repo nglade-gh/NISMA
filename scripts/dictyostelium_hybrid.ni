@@ -1,31 +1,25 @@
-// Dictyostelium discoideum — agrégation hybride : oscillateur excitable par amibe + cAMP extracellulaire.
+// Dictyostelium discoideum — centres pulsatiles, relais et ondes spirales.
 //
-// Chaque amibe porte deux variables internes (activateur A, répresseur R) décrites par le
-// circuit excitable de FitzHugh-Nagumo utilisé pour le réseau de signalisation de D. discoideum
-// (Sgro et al., Mol. Syst. Biol. 11, 779, 2015 ; Noorbakhsh et al., Phys. Rev. E 91, 062711, 2015) :
-//   dA/dt = A - A^3/3 - R + I(S) + bruit
-//   dR/dt = eps * (A - gamma*R + C)
-// avec la fonction de prétraitement logarithmique I(S) = a * ln(1 + S/K), le signal
-// extracellulaire S (champ cAMP) et une sécrétion pulsatile des cellules actives (A > 0),
-// un relargage basal et une dégradation extracellulaire. L'extension spatiale remplace le
-// milieu bien agité par un champ diffusant (laplacien) ; la chimiotaxie discrète sur le
-// gradient de cAMP et les amibes ponctuelles reprennent le couplage hybride de Savill &
-// Hogeweg (J. Theor. Biol. 184, 229-235, 1997) et Martiel & Goldbeter (Biophys. J. 52,
-// 807-828, 1987). Aucun champ pacemaker n'est imposé : les centres émetteurs émergent des
-// amibes elles-mêmes.
+// Modèle hybride : chaque amibe porte un oscillateur excitable FitzHugh-Nagumo (act, rep)
+// avec une entrée logarithmique du cAMP extracellulaire (Noorbakhsh et al., Phys. Rev. E 91,
+// 062711, 2015 ; Sgro et al., Mol. Syst. Biol. 11, 779, 2015). La sécrétion de cAMP est un
+// événement pulsatile de la cellule active (act > 0) ; le cAMP diffuse et est dégradé, avec
+// une dégradation supplémentaire liée à la présence cellulaire (phosphodiestérase membranaire,
+// Vidal-Henriquez & Gholami, arXiv:1812.08061, 2018).
 //
-// Paramètres adimensionnés : eps = 0.2, gamma = 0.5, C = 1, a = 0.058, K = 1e-5 (Sgro 2015 ;
-// Noorbakhsh 2015). Le bruit gaussien est tiré par case à chaque sous-pas (amplitude 0.6 avec
-// dt = 0.05, soit une intensité effective sigma ~ 0.6*sqrt(dt) ~ 0.13 par unité de temps,
-// proche du sigma = 0.15 des articles). La concentration S est bornée dans [0,1] par le moteur :
-// la dégradation J = 2, le relargage basal alpha0 = 0.15 par case occupée et la décharge
-// pulsatile 0.5 par amibe active sont les paramètres de ce modèle grille (la valeur absolue de
-// J n'est pas celle des expériences en suspension, seul le rapport source/J fixe le niveau
-// de cAMP ; le choix de J = 2 garde Euler explicite stable à dt = 0.05).
-// Les deux systèmes avancent de 0.4 unité de temps adimensionnée par pas de simulation
-// (8 sous-pas de 0.05) ; un cycle de pulses dure environ 16 pas.
+// L'hétérogénéité développementale initiale (propriété dev, lue dans le gain d'entrée)
+// reproduit la désynchronisation des cellules sur la voie de développement de Lauzeral,
+// Halloy & Goldbeter (PNAS 94, 9153, 1997) : un amas d'amibes plus avancées (dev > 0.5)
+// devient un centre pulsatile ; le reste du champ, excitable, relaie les ondes ; un îlot
+// moins excitable (dev < 0.5) casse les fronts et déclenche une spirale. Aucun champ
+// pacemaker ni sécrétion imposée : les centres émergent du couplage entre amibes.
+//
+// L'amibe ne se déplace que sur le front montant du cAMP (rep <= 0), ce qui évite le
+// paradoxe du dos de l'onde (Vidal-Henriquez & Gholami 2018) ; la chimiotaxie est lente
+// (probabilité 0.04 par pas et par direction) pour laisser les ondes s'organiser avant
+// l'agrégation.
 # declare
-model "Dictyostelium — agrégation hybride (oscillateur FHN par amibe)" description "Chaque amibe est un oscillateur excitable qui sécrète du cAMP par pulses ; le cAMP extracellulaire diffuse et dégrade ; chimiotaxie discrète vers le gradient"
+model "Dictyostelium — centres pulsatiles et ondes de cAMP" description "Amibes excitables FHN avec hétérogénéité développementale : centres pulsatiles, relais, spirales et agrégation chimiotactique vers les centres"
 grid 80 80
 update parallel
 seed 1
@@ -33,24 +27,27 @@ property act double -1.3
 property rep double -0.6
 agent Amibe [Orange] with act -1.3, rep -0.6
 field cAMP [HotPink] diff 0 life 0
+field devMap [Grey] diff 0 life 0 opacity 0
 
 # model
-## chimiotaxie vers le gradient de cAMP (déplacement discret d'une case par pas)
-Amibe -> Amibe when cAMP at (1, 0) > cAMP and cAMP at (1, 0) >= cAMP at (-1, 0) and cAMP at (1, 0) >= cAMP at (0, -1) and cAMP at (1, 0) >= cAMP at (0, 1) p 0.2 ; move right
-Amibe -> Amibe when cAMP at (-1, 0) > cAMP and cAMP at (-1, 0) > cAMP at (1, 0) and cAMP at (-1, 0) >= cAMP at (0, -1) and cAMP at (-1, 0) >= cAMP at (0, 1) p 0.2 ; move left
-Amibe -> Amibe when cAMP at (0, -1) > cAMP and cAMP at (0, -1) > cAMP at (1, 0) and cAMP at (0, -1) > cAMP at (-1, 0) and cAMP at (0, -1) >= cAMP at (0, 1) p 0.2 ; move up
-Amibe -> Amibe when cAMP at (0, 1) > cAMP and cAMP at (0, 1) > cAMP at (1, 0) and cAMP at (0, 1) > cAMP at (-1, 0) and cAMP at (0, 1) > cAMP at (0, -1) p 0.2 ; move down
+## chimiotaxie lente vers le gradient de cAMP, sur le front montant (rep <= 0)
+Amibe -> Amibe when rep <= 0 and cAMP at (1, 0) > cAMP and cAMP at (1, 0) >= cAMP at (-1, 0) and cAMP at (1, 0) >= cAMP at (0, -1) and cAMP at (1, 0) >= cAMP at (0, 1) p 0.04 ; move right
+Amibe -> Amibe when rep <= 0 and cAMP at (-1, 0) > cAMP and cAMP at (-1, 0) > cAMP at (1, 0) and cAMP at (-1, 0) >= cAMP at (0, -1) and cAMP at (-1, 0) >= cAMP at (0, 1) p 0.04 ; move left
+Amibe -> Amibe when rep <= 0 and cAMP at (0, -1) > cAMP and cAMP at (0, -1) > cAMP at (1, 0) and cAMP at (0, -1) > cAMP at (-1, 0) and cAMP at (0, -1) >= cAMP at (0, 1) p 0.04 ; move up
+Amibe -> Amibe when rep <= 0 and cAMP at (0, 1) > cAMP and cAMP at (0, 1) > cAMP at (1, 0) and cAMP at (0, 1) > cAMP at (-1, 0) and cAMP at (0, 1) > cAMP at (0, -1) p 0.04 ; move down
 
 # systems
-// Signal extracellulaire : diffusion + dégradation + sécrétion des amibes (basale et pulsatile)
-system "cAMP extracellulaire" edp euler dt 0.05 substeps 8 on field cAMP
+// Signal extracellulaire et carte statique d'hétérogénéité développementale (devMap, invisible)
+system "cAMP et hétérogénéité développementale" edp euler dt 0.05 substeps 8 on fields cAMP, devMap
   initial cAMP = 0
-  d(cAMP)/dt = 2 * laplacian(cAMP) - 2 * cAMP + (agent(x, y) >= 0 ? (0.15 + 0.5 * (get("act") > 0 ? 1 : 0)) : 0)
+  initial devMap = 0.5 + 0.45 * max(0, 1 - (((x - 27.2) * (x - 27.2) + (y - 30.4) * (y - 30.4)) / 92.16)) - 0.35 * max(0, 1 - (((x - 46.4) * (x - 46.4) + (y - 32) * (y - 32)) / 77.44)) + 0.05 * (rand("double", "uniform", -0.5, 0.5))
+  d(cAMP)/dt = 3 * laplacian(cAMP) - 2 * cAMP - 0.2 * cAMP * (agent(x, y) >= 0 ? 1 : 0) + (agent(x, y) >= 0 ? (0.05 + 1.0 * (get("act") > 0 ? 1 : 0)) : 0)
+  d(devMap)/dt = 0
 
-// Circuit excitable de chaque amibe : entrée logarithmique I(S) + bruit blanc gaussien
+// Circuit excitable de chaque amibe : entrée logarithmique du cAMP, gain modulé par la carte développementale
 system "Oscillateur FHN des amibes" ode euler dt 0.05 substeps 8 on agent Amibe
-  d(act)/dt = act - act * act * act / 3 - rep + 0.058 * ln(1 + field(0) / 0.00001) + 0.6 * rand("double", "gauss", 0, 1)
+  d(act)/dt = act - act * act * act / 3 - rep + max(0.1, 1 + 4 * (field(1) - 0.5)) * (0.5 * ln(1 + field(0) / 0.02))
   d(rep)/dt = 0.2 * (act - 0.5 * rep + 1)
 
 # start
-1920 Amibe random
+3840 Amibe random

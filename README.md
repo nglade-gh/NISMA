@@ -353,7 +353,8 @@ deactivate self`) ; `verify_turing.py` contrôle `Set(M, 0, OFF)`.
   autocomplétion. Exemples `scripts/systems_demo.ni`, `scripts/champ_formule.ni`, modèles portés `scripts/lenia.ni`,
   `scripts/smoothlife.ni`, réaction-diffusion `scripts/turing_spots.ni` et Dictyostelium
   `scripts/dictyostelium_pde.ni` (EDP continue, opérateur `chemotaxis`) et
-  `scripts/dictyostelium_hybrid.ni` (oscillateur FHN par amibe + cAMP extracellulaire, doc
+  `scripts/dictyostelium_hybrid.ni` (centres pulsatiles : FHN par amibe, cAMP extracellulaire,
+  carte `devMap` d'hétérogénéité développementale, spirales et agrégation ; doc
   `docs/dictyostelium-modele-hybride.md`), et les exemples magnétiques et
   mécaniques `scripts/ising_domains.ni`, `scripts/xy_spins.ni`, `scripts/lattice_gas.ni` et
   `scripts/membrane_wave.ni`, tests `NISMA_Lang/tests/verify_systems.py`,
