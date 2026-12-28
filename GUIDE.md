@@ -532,7 +532,8 @@ system "Lenia" kernel lenia dt 0.1 on field State radius 13 core polynomial rank
   Exemples complets : `scripts/systems_demo.ni`, `scripts/champ_formule.ni`,
   `scripts/turing_spots.ni` (variables `Du` et `Dv`), `scripts/dictyostelium_pde.ni`
   et `scripts/dictyostelium_hybrid.ni` (oscillateur excitable par amibe, doc
-  `docs/dictyostelium-modele-hybride.md`), les modèles portés `scripts/lenia.ni` et
+  `docs/dictyostelium-modele-hybride.md` ; `scripts/dictyostelium_hybrid.ni` porte
+  l'hétérogénéité développementale, le relais et les spirales), les modèles portés `scripts/lenia.ni` et
   `scripts/smoothlife.ni`, et les exemples magnétiques et mécaniques `scripts/ising_domains.ni`,
   `scripts/xy_spins.ni`, `scripts/lattice_gas.ni` et `scripts/membrane_wave.ni` (vérifiés par
   `verify_systems.py`, `verify_champ.py`, `verify_kernels.py`, `verify_dictyostelium.py` et
