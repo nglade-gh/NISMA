@@ -213,7 +213,7 @@ field IFN diff 0.2 life 6 dirs 4 opacity 60
 | `agent NOM is PARENT with T1, T2 [COULEUR]` | sous-type concret, un seul parent |
 | `agent NOM is PARENT with T1 without T2` | héritage partiel : reçoit les caractères du parent sauf ceux listés |
 | `tag NOM` | caractéristique énumérée |
-| `field NOM [COULEUR] diff D life L dirs 4\|8` | champ |
+| `field NOM [COULEUR] diff D life L dirs 4\|8` | champ ; `diff` vaut `0` par défaut, `life` vaut `0` ou `Inf` pour une demi-vie infinie |
 
 **Modèles sans agent.** Aucune déclaration `agent` n'est requise lorsqu'un modèle ne
 contient que des champs et des systèmes d'équations (`field`, `formula`, `kernel`, `edp`)

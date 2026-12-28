@@ -179,7 +179,7 @@ public sealed class Parser
             var fieldColor = start < tokens.Count && tokens[start].Is("[")
                 ? ReadColor(tokens, ref start, line)
                 : null;
-            var diffusion = 1.0;
+            var diffusion = 0.0;
             var halfLife = 0;
             var directions = 8;
             var opacity = 100;
@@ -191,7 +191,13 @@ public sealed class Parser
                         diffusion = ExpectNumber(tokens, ++i, line);
                         break;
                     case "life":
-                        halfLife = ExpectInt(tokens, ++i, line);
+                        i++;
+                        if (i >= tokens.Count)
+                            throw new ScriptException(line, "attendu un entier ou Inf après « life »");
+                        var lifeToken = tokens[i];
+                        halfLife = lifeToken.Kind == TokKind.Word && lifeToken.Text.Equals("Inf", StringComparison.OrdinalIgnoreCase)
+                            ? 0
+                            : ExpectInt(tokens, i, line);
                         break;
                     case "dirs":
                         directions = ExpectInt(tokens, ++i, line);

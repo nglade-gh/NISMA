@@ -111,7 +111,8 @@ Cell produces IL2 1.0
   `property rotation matrix2 [[1, 0], [0, 1]]`. Les vecteurs s'écrivent `[a, b]` ou
   `(a, b)`, les matrices `[[a, b], [c, d]]` ou `((a, b), (c, d))`.
 - `field NOM [Couleur] diff D life L dirs 4|8` : couleur facultative, `diff` la vitesse de
-  diffusion (0 à 1), `life` la demi-vie en pas, `dirs` le nombre de directions (4 ou 8).
+  diffusion (0 à 1, `0` par défaut), `life` la demi-vie en pas (`0` ou `Inf` pour une demi-vie
+  infinie), `dirs` le nombre de directions (4 ou 8).
 - `Agent produces CHAMP VALEUR` : production. `absorbs` pour l'influence, `lets` pour la
   perméabilité.
 
