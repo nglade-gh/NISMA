@@ -62,11 +62,11 @@ Rappels de sémantique NF que le traducteur NISMA respecte :
 
 | NF (formule) | NISMA naturel | Statut |
 |---|---|---|
-| `count(id)`, `finds` | `finds 3 Cell`, `finds Cell < 2`, `finds Cell`, `finds any` | naturel |
+| `count(id)`, `count({ids})`, `finds` | `finds 3 Cell`, `finds Cell < 2`, `finds Cell`, `finds any` | naturel |
 | `hasOnly({…})` | `finds only Cell, Virus` | naturel |
-| `onAgent(id, dx, dy)`, `hasAnyOf`, `hasAllOf`, `hasExactly` | — | mécanique |
+| `onAgent(id, dx, dy)`, `onAgent({ids})`, `onAgent({ids}, dx, dy)`, `hasAnyOf`, `hasAllOf`, `hasExactly` | — | mécanique |
 | `countEmpty()` | `finds nothing` couvre « aucun voisin occupé » ; le compte exact | naturel pour ce cas ; nombre exact : mécanique |
-| `count(id, x, y)` | — | mécanique |
+| `count(id, x, y)`, `count({ids}, x, y)` | — | mécanique |
 | `field(id)`, `field(id, dx, dy)` | `IL2 > 1`, `IL2 in near > 0.2` | naturel |
 | `field(id, x, y)` absolu (modificateur, export) | — | mécanique |
 | `age(n)`, `age(dx, dy)`, `ageAt(x, y)` | `age > 10` (âge de l'agent) ; les autres formes : mécanique | naturel pour `age` de l'agent / un bornage simple ; le reste mécanique |
@@ -76,7 +76,7 @@ Rappels de sémantique NF que le traducteur NISMA respecte :
 | `get("prop", reactive(n))`, `product(n)`, `created(n)` | — | mécanique |
 | `measure(id, "propriété")` | — | mécanique (dans `# exports`, `measure`/`measure_property` existent en colonnes) |
 | `IsActive`, `IsBehaviourActive`, `IsModifierActive`, `IsVisible`, `IsToricSelectionOn`, `IsOverwritingOn`, `GetBoundaryType`, `GetBoundaryValue` | — | mécanique (modificateurs seulement) |
-| `count(id)` global, `count(-1)` global (export) | colonnes `agent_count` / `total_agents` de `# exports` ; formule : mécanique | naturel par les colonnes d'export |
+| `count(id)` / `count({ids})` global, `count(-1)` global (export) | colonnes `agent_count` / `total_agents` de `# exports` ; formule : mécanique | naturel par les colonnes d'export |
 | `rand(...)` | `set PROP rand(...)` (bool, int, double, string) | naturel comme valeur de `set PROP`; ailleurs : mécanique |
 | `not`, `and`, `or`, `xor`, `!`, `&&`, `\|\|` | `not`/`!`, `and`/`&&`, `or`/`\|\|` ; `xor` : mécanique | naturel sauf `xor` |
 | `+ - * / // % ^`, ternaire `a ? b : c`, comparaisons | comparaisons simples et connecteurs dans les conditions ; arithmétique : mécanique | partiel |
@@ -113,7 +113,8 @@ Liste fermée, chacune écrivable dès aujourd'hui en `formula "…"` / `actions
 5. `Set(M|F|S|G|X, id, ON|OFF)` par identifiant isolé.
 6. Prédicats `onAgent`, `hasAnyOf`/`hasAllOf`/`hasExactly`, `count(id, x, y)`, `countEmpty()`
    au nombre exact, `age(n)`, `age(dx, dy)`, `ageAt(x, y)`, `agent(x, y)`, `measure(...)`,
-   les tests d'état `IsActive`/`IsVisible`/`GetBoundaryType`… ; le comptage global passe par `count(id)` / `count(-1)`.
+   les tests d'état `IsActive`/`IsVisible`/`GetBoundaryType`… ; le comptage global passe par
+   `count(id)` / `count({ids})` / `count(-1)`.
 7. Arithmétique dans les conditions naturelles, `xor`, fonctions mathématiques, de texte,
    vectorielles et matricielles.
 

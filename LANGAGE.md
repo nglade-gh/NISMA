@@ -341,9 +341,11 @@ Les taux et les conditions initiales peuvent lire les **variables globales** dé
 Le moteur NetBioDyn transforme le nom nu en `get(P, "Du")` ; les noms `x`, `y`, `z`, `step` et
 `current` restent réservés aux coordonnées de la case, au numéro de pas et à la valeur courante du
 champ. Le comptage d'agents utilise une seule fonction, `count` : autour d'une case
-`count(id)` compte les huit voisins (`count(-1)` tous, `count(-2)` les cases vides) ; dans une
-EDO sur variables globales ou une formule d'export, `count(id)` compte les agents du type dans
-toute la grille et `count(-1)` tous les agents. Les anciens noms d'export `population` et
+`count(id)` compte les huit voisins (`count(-1)` tous, `count(-2)` les cases vides) ;
+`count({ids})` somme plusieurs types, `count({ids}, x, y)` compte autour d'une case absolue et
+`onAgent({ids})` / `onAgent({ids}, dx, dy)` testent une liste de types. Dans une
+EDO sur variables globales ou une formule d'export, `count(id)` et `count({ids})` comptent les
+agents des types dans toute la grille et `count(-1)` tous les agents. Les anciens noms d'export `population` et
 `totalAgents` sont migrés au chargement vers `count`. Exemple complet : `scripts/turing_spots.ni`
 (variables `Du` et `Dv`).
 
@@ -1038,7 +1040,7 @@ opérateurs et les fonctions se répartissent en deux familles.
 | Dépendantes d'une case | `count`, `onAgent`, `hasAnyOf`/`hasAllOf`/`hasOnly`/`hasExactly`, `field(id[, dx, dy])`, `x`, `y`, `z`, `current`, `get`, `age(n)` | prédicat et actions d'un comportement, formule de champ |
 | Variables globales | `get(P, nom)`, `set(P, nom, valeur)` — nom nu ou entre guillemets, variable déclarée dans `# variables` | partout où une formule ou une action est évaluée |
 | Matrices | `m + n`, `m - n`, `m * n`, `m * v`, `v * m`, scalaire, `transpose(m)`, `det(m)`, `inverse(m)`, `abs(m)` (déterminant) | formules et actions |
-| Toute la grille | `agent(x, y)`, `ageAt(x, y)`, `count(id, x, y)`, `field(id, x, y)`, `step`, tests d'état `Is*` et `GetBoundary*` | condition d'un modificateur, prédicat de bloc |
+| Toute la grille | `agent(x, y)`, `ageAt(x, y)`, `count(id, x, y)`, `count({ids}, x, y)`, `field(id, x, y)`, `step`, tests d'état `Is*` et `GetBoundary*` | condition d'un modificateur, prédicat de bloc |
 
 L'encodage `"hash"` est ce qui permet de colorer des agents par une propriété de **texte** :
 l'affichage par saturation n'encode qu'une propriété numérique, on écrit donc l'empreinte dans
