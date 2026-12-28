@@ -531,13 +531,15 @@ system "Lenia" kernel lenia dt 0.1 on field State radius 13 core polynomial rank
   avec `get(P, Du)`, les noms `x`, `y`, `z`, `step` et `current` restant réservés au moteur.
   Exemples complets : `scripts/systems_demo.ni`, `scripts/champ_formule.ni`,
   `scripts/turing_spots.ni` (variables `Du` et `Dv`), `scripts/dictyostelium_pde.ni`
-  et `scripts/dictyostelium_hybrid.ni` (oscillateur excitable par amibe, doc
+  `scripts/dictyostelium_hybrid.ni` (oscillateur excitable par amibe, doc
   `docs/dictyostelium-modele-hybride.md` ; `scripts/dictyostelium_hybrid.ni` porte
-  l'hétérogénéité développementale, le relais et les spirales), les modèles portés `scripts/lenia.ni` et
+  l'hétérogénéité développementale, le relais et les spirales) et
+  `scripts/dictyostelium_hybrid_v2.ni` (zoom `dx = 0.5`, 100 × 100, 1500 amibes ; doc
+  `docs/dictyostelium-modele-hybride-v2.md`), les modèles portés `scripts/lenia.ni` et
   `scripts/smoothlife.ni`, et les exemples magnétiques et mécaniques `scripts/ising_domains.ni`,
   `scripts/xy_spins.ni`, `scripts/lattice_gas.ni` et `scripts/membrane_wave.ni` (vérifiés par
-  `verify_systems.py`, `verify_champ.py`, `verify_kernels.py`, `verify_dictyostelium.py` et
-  `verify_magnetic_mechanical.py`).
+  `verify_systems.py`, `verify_champ.py`, `verify_kernels.py`, `verify_dictyostelium.py`,
+  `verify_dictyostelium_v2.py` et `verify_magnetic_mechanical.py`).
 
 ## 8. Peupler la grille
 

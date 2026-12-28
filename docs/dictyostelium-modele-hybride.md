@@ -1,9 +1,11 @@
 # Dictyostelium discoideum — centres pulsatiles, relais, spirales et agrégation
 
 Ce document accompagne `NISMA/scripts/dictyostelium_hybrid.ni` et le modèle compilé
-`NetBioDyn_Models/Dictyostelium_hybrid.nbd2`. Il remplace le modèle précédent, qui donnait
-surtout une agrégation globale par un oscillateur FHN homogène bruité, sans centres
-pulsatiles localisés ni spirales stables.
+`NetBioDyn_Models/Dictyostelium_hybrid.nbd2`. La variante zoomée `dx = 0.5` est décrite dans
+`docs/dictyostelium-modele-hybride-v2.md` (`scripts/dictyostelium_hybrid_v2.ni`,
+`NetBioDyn_Models/Dictyostelium_hybrid_v2.nbd2`). La version 1 décrite ici remplace le modèle
+précédent, qui donnait surtout une agrégation globale par un oscillateur FHN homogène bruité,
+sans centres pulsatiles localisés ni spirales stables.
 
 ## 1. Mécanisme biologique représenté
 

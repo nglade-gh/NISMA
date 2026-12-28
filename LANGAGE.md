@@ -361,7 +361,10 @@ ou un noyau. Le notebook 14 (Dictyostelium) est porté par
 `scripts/dictyostelium_pde.ni` (EDP continue) et `scripts/dictyostelium_hybrid.ni`
 (oscillateur FHN `act`/`rep` par amibe + champ `cAMP` diffusant avec sécrétion pulsatile,
 carte `devMap` d'hétérogénéité développementale, chimiotaxie sur `rep <= 0` ; voir
-`docs/dictyostelium-modele-hybride.md`) ; test `verify_dictyostelium.py`.
+`docs/dictyostelium-modele-hybride.md`), avec sa variante zoomée
+`scripts/dictyostelium_hybrid_v2.ni` (`dx = 0.5`, grille 100 × 100, 1500 amibes ;
+`docs/dictyostelium-modele-hybride-v2.md`) ; tests `verify_dictyostelium.py` et
+`verify_dictyostelium_v2.py`.
 
 Défauts des noyaux : Lenia `radius 13`, `core polynomial`, `rank 1`, `beta [1.0]`,
 `growth gaussian`, `mu 0.15`, `sigma 0.015` ; SmoothLife `inner 3`, `outer 9`,
