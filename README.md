@@ -355,11 +355,14 @@ deactivate self`) ; `verify_turing.py` contrôle `Set(M, 0, OFF)`.
   `scripts/dictyostelium_pde.ni` (EDP continue, opérateur `chemotaxis`) et
   `scripts/dictyostelium_hybrid.ni` (centres pulsatiles : FHN par amibe, cAMP extracellulaire,
   carte `devMap` d'hétérogénéité développementale, spirales et agrégation ; doc
-  `docs/dictyostelium-modele-hybride.md`), et les exemples magnétiques et
+  `docs/dictyostelium-modele-hybride.md`) et `scripts/dictyostelium_hybrid_v2.ni` (zoom
+  `dx = 0.5`, grille 100 × 100, 1500 amibes ; doc `docs/dictyostelium-modele-hybride-v2.md`),
+  et les exemples magnétiques et
   mécaniques `scripts/ising_domains.ni`, `scripts/xy_spins.ni`, `scripts/lattice_gas.ni` et
   `scripts/membrane_wave.ni`, tests `NISMA_Lang/tests/verify_systems.py`,
   `NISMA_Lang/tests/verify_champ.py`, `NISMA_Lang/tests/verify_kernels.py`,
   `NISMA_Lang/tests/verify_turing_spots.py`, `NISMA_Lang/tests/verify_dictyostelium.py`,
+  `NISMA_Lang/tests/verify_dictyostelium_v2.py`,
   `NISMA_Lang/tests/verify_magnetic_mechanical.py`, `NISMA_Lang/tests/verify_texte_vivant.py`
   et `NISMA_Lang/tests/verify_texte_vivant_auto.py`, `verify_texte_sans_masque.py` et
   `verify_texte_amorce.py` (exemples `scripts/texte_vivant.ni`, `scripts/texte_vivant_auto.ni`,
