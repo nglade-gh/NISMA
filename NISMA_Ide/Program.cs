@@ -47,6 +47,13 @@ public static class Program
         var app = builder.Build();
         var allowedOrigins = ResolveAllowedOrigins(app.Configuration);
         var settingsStore = new SettingsStore(app.Environment.ContentRootPath);
+#if NISMA_ASSISTANT
+        var mcpManager = new McpManager();
+        app.Lifetime.ApplicationStopped.Register(() =>
+        {
+            try { mcpManager.DisposeAsync().AsTask().GetAwaiter().GetResult(); } catch { }
+        });
+#endif
         // Aucun cache sur les fichiers de l'interface : sans cela, le navigateur garde un
         // app.js d'une version précédente après une mise à jour du serveur, l'ancien code
         // s'exécute et les nouveaux boutons restent muets.
@@ -120,6 +127,7 @@ public static class Program
                 enabled = assistant.Enabled,
                 reasoningEffort = assistant.ReasoningEffort,
                 maxTokens = assistant.MaxTokens,
+                mcpServers = settingsStore.SavedMcpServers,
             };
 #endif
             return snapshot;
@@ -299,6 +307,11 @@ public static class Program
             string? error = null;
             if (request.Home is not null) error = settingsStore.SetHome(request.Home);
 #if NISMA_ASSISTANT
+            if (error is null && request.McpServers is not null)
+            {
+                error = settingsStore.SetMcpServers(request.McpServers);
+                if (error is null) mcpManager.ResetAsync().GetAwaiter().GetResult();
+            }
             if (error is null && (request.AssistantUrl is not null || request.AssistantModel is not null ||
                 request.AssistantApiKey is not null || request.ClearAssistantApiKey ||
                 request.AssistantEnabled is not null || request.AssistantReasoningEffort is not null ||
@@ -781,6 +794,75 @@ public static class Program
             return Results.Ok(payload);
         });
 
+        // Test d'un serveur MCP stdio (commande locale fournie par l'utilisateur) : démarre le
+        // processus, fait initialize + tools/list puis l'arrête proprement.
+        app.MapPost("/api/mcp/test", async (HttpContext context) =>
+        {
+            if (!AssistantOriginAllowed(context, allowedOrigins))
+                return Results.Json(new { ok = false, error = "origine non autorisée" }, statusCode: 403);
+            if (!AssistantRateAllowed(context))
+                return Results.Json(new { ok = false, error = "trop de demandes, réessayez plus tard" }, statusCode: 429);
+            if (context.Request.ContentLength is > 64_000)
+                return Results.Json(new { ok = false, error = "requête trop volumineuse" }, statusCode: 413);
+            McpServerConfig? config;
+            try
+            {
+                var body = await new StreamReader(context.Request.Body, Encoding.UTF8)
+                    .ReadToEndAsync(context.RequestAborted);
+                config = JsonSerializer.Deserialize<McpServerConfig>(body, AssistantJsonOptions);
+            }
+            catch (JsonException)
+            {
+                return Results.Json(new { ok = false, error = "JSON invalide" }, statusCode: 400);
+            }
+            if (config is null)
+                return Results.Json(new { ok = false, error = "serveur MCP manquant" }, statusCode: 400);
+            var result = await mcpManager.TestAsync(config, context.RequestAborted);
+            if (result.Error is not null)
+                return Results.Json(new { ok = false, error = result.Error }, statusCode: 400);
+            return Results.Ok(new
+            {
+                ok = true,
+                protocolVersion = result.ProtocolVersion,
+                serverName = result.ServerName,
+                tools = result.Tools.Select(tool => new { name = tool.Name, description = tool.Description }),
+            });
+        });
+
+        // Appel d'un outil MCP (nom complet mcp__serveur__outil) ; exécuté côté serveur PAUL.
+        app.MapPost("/api/mcp/call", async (HttpContext context) =>
+        {
+            if (!AssistantOriginAllowed(context, allowedOrigins))
+                return Results.Json(new { ok = false, error = "origine non autorisée" }, statusCode: 403);
+            if (!AssistantRateAllowed(context))
+                return Results.Json(new { ok = false, error = "trop de demandes, réessayez plus tard" }, statusCode: 429);
+            if (context.Request.ContentLength is > 200_000)
+                return Results.Json(new { ok = false, error = "requête trop volumineuse" }, statusCode: 413);
+            McpCallRequest? request;
+            try
+            {
+                var body = await new StreamReader(context.Request.Body, Encoding.UTF8)
+                    .ReadToEndAsync(context.RequestAborted);
+                request = JsonSerializer.Deserialize<McpCallRequest>(body, AssistantJsonOptions);
+            }
+            catch (JsonException)
+            {
+                return Results.Json(new { ok = false, error = "JSON invalide" }, statusCode: 400);
+            }
+            if (request is null || string.IsNullOrWhiteSpace(request.Name))
+                return Results.Json(new { ok = false, error = "outil MCP manquant" }, statusCode: 400);
+            try
+            {
+                var result = await mcpManager.CallToolAsync(settingsStore.SavedMcpServers, request.Name,
+                    request.Arguments ?? "{}", context.RequestAborted);
+                return Results.Ok(new { ok = true, content = result.Text, isError = result.IsError });
+            }
+            catch (McpException error)
+            {
+                return Results.Json(new { ok = false, error = error.Message }, statusCode: 400);
+            }
+        });
+
         app.MapPost("/api/assistant", async (HttpContext context) =>
         {
             var assistantSettings = ResolveAssistantSettings(app.Configuration, settingsStore);
@@ -853,12 +935,38 @@ public static class Program
 
             var reasoningEffort = assistantSettings.ReasoningEffort;
             var maxTokens = assistantSettings.MaxTokens;
+            var allTools = new List<Dictionary<string, object?>>(AssistantTools);
+            try
+            {
+                var (mcpDescriptors, mcpErrors) = await mcpManager.ListToolsAsync(
+                    settingsStore.SavedMcpServers, context.RequestAborted);
+                foreach (var descriptor in mcpDescriptors)
+                {
+                    allTools.Add(new Dictionary<string, object?>
+                    {
+                        ["type"] = "function",
+                        ["function"] = new Dictionary<string, object?>
+                        {
+                            ["name"] = descriptor.FullName,
+                            ["description"] = descriptor.Description ??
+                                $"Outil MCP {descriptor.ServerName}/{descriptor.ToolName}",
+                            ["parameters"] = descriptor.InputSchema,
+                        },
+                    });
+                }
+                if (mcpErrors.Count > 0)
+                    app.Logger.LogWarning("MCP indisponible : {Errors}", string.Join(" ; ", mcpErrors));
+            }
+            catch (Exception error) when (error is not OperationCanceledException)
+            {
+                app.Logger.LogWarning("MCP indisponible : {Message}", error.Message);
+            }
             var payload = new Dictionary<string, object?>
             {
                 ["model"] = assistantSettings.Model,
                 ["messages"] = upstreamMessages,
                 ["stream"] = false,
-                ["tools"] = AssistantTools,
+                ["tools"] = allTools.ToArray(),
             };
             if (reasoningEffort.Length > 0)
             {
@@ -1199,6 +1307,8 @@ public static class Program
         string? Content,
         bool? Truncated = null,
         int? Size = null);
+
+    private sealed record McpCallRequest(string? Name, string? Arguments);
 
     private sealed record AssistantRequest(
         List<AssistantMessage>? Messages,

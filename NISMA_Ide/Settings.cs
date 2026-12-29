@@ -52,7 +52,17 @@ public sealed record SettingsRequest(
     bool ClearAssistantApiKey,
     bool? AssistantEnabled,
     string? AssistantReasoningEffort,
-    int? AssistantMaxTokens);
+    int? AssistantMaxTokens,
+    List<McpServerConfig>? McpServers);
+
+/// <summary>Serveur MCP stdio déclaré par l'utilisateur (commande locale + arguments).</summary>
+public sealed class McpServerConfig
+{
+    [JsonPropertyName("name")] public string? Name { get; set; }
+    [JsonPropertyName("command")] public string? Command { get; set; }
+    [JsonPropertyName("arguments")] public List<string>? Arguments { get; set; }
+    [JsonPropertyName("enabled")] public bool? Enabled { get; set; }
+}
 
 /// <summary>
 /// Réglages de PAUL, par utilisateur : home des projets NetBioDyn et, en construction standalone
@@ -330,6 +340,84 @@ public sealed class SettingsStore
         }
         return Save() ? null : "écriture des réglages impossible : " + _file;
     }
+    public IReadOnlyList<McpServerConfig> SavedMcpServers =>
+        (_saved.McpServers ?? new List<McpServerConfig>()).Select(c => new McpServerConfig
+        {
+            Name = c.Name,
+            Command = c.Command,
+            Arguments = (c.Arguments ?? new List<string>()).ToList(),
+            Enabled = c.Enabled ?? true,
+        }).ToList();
+
+    /// <summary>Normalise et valide une déclaration de serveur MCP stdio.</summary>
+    public static McpServerConfig? NormalizeMcpServer(McpServerConfig? raw, bool requireName, out string? error)
+    {
+        error = null;
+        if (raw is null)
+        {
+            error = "serveur MCP manquant";
+            return null;
+        }
+        var name = (raw.Name ?? "").Trim();
+        if (requireName)
+        {
+            if (name.Length is 0 or > 32 || name.Contains("__") ||
+                name.Any(ch => !(char.IsAsciiLetterOrDigit(ch) || ch is '-' or '_' or '.')))
+            {
+                error = "nom de serveur MCP invalide (1 à 32 caractères : lettres, chiffres, - _ . ; sans __)";
+                return null;
+            }
+        }
+        else if (name.Length == 0) name = "test";
+        var command = (raw.Command ?? "").Trim();
+        if (command.Length is 0 or > 500 || command.Contains('\n') || command.Contains('\r'))
+        {
+            error = "commande de serveur MCP invalide";
+            return null;
+        }
+        var arguments = raw.Arguments ?? new List<string>();
+        if (arguments.Count > 64)
+        {
+            error = "trop d'arguments pour le serveur MCP (64 au plus)";
+            return null;
+        }
+        var cleanArguments = new List<string>();
+        foreach (var argument in arguments)
+        {
+            var value = argument ?? "";
+            if (value.Length > 1000 || value.Contains('\n') || value.Contains('\r'))
+            {
+                error = "argument de serveur MCP invalide (1000 caractères au plus, sans retour à la ligne)";
+                return null;
+            }
+            cleanArguments.Add(value);
+        }
+        return new McpServerConfig
+        {
+            Name = name,
+            Command = command,
+            Arguments = cleanArguments,
+            Enabled = raw.Enabled ?? true,
+        };
+    }
+
+    /// <summary>Enregistre la liste des serveurs MCP stdio (10 au plus, noms uniques).</summary>
+    public string? SetMcpServers(List<McpServerConfig>? servers)
+    {
+        if (servers is null) return null;
+        if (servers.Count > 10) return "10 serveurs MCP au plus";
+        var normalized = new List<McpServerConfig>();
+        var names = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        foreach (var raw in servers)
+        {
+            var server = NormalizeMcpServer(raw, requireName: true, out var error);
+            if (server is null) return error;
+            if (!names.Add(server.Name!)) return "nom de serveur MCP en double : " + server.Name;
+            normalized.Add(server);
+        }
+        _saved.McpServers = normalized;
+        return Save() ? null : "écriture des réglages impossible : " + _file;
+    }
 #endif
 
     public sealed class Saved
@@ -341,5 +429,6 @@ public sealed class SettingsStore
         [JsonPropertyName("assistantEnabled")] public bool? AssistantEnabled { get; set; }
         [JsonPropertyName("assistantReasoningEffort")] public string? AssistantReasoningEffort { get; set; }
         [JsonPropertyName("assistantMaxTokens")] public int? AssistantMaxTokens { get; set; }
+        [JsonPropertyName("mcpServers")] public List<McpServerConfig>? McpServers { get; set; }
     }
 }

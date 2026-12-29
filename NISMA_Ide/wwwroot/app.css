@@ -1365,3 +1365,9 @@ html[data-theme="dark"] .project-tooltip { background: #1e222a; border-color: #3
 html[data-theme="dark"] .addfile-file.active { background: #2c3a5c; }
 .addfile-option { display: flex; align-items: center; gap: 6px; }
 .add-choice-buttons { flex-wrap: wrap; gap: 6px; }
+
+/* Serveurs MCP dans les réglages */
+.mcp-row { border: 1px solid #8884; border-radius: 6px; padding: 10px 12px; margin-bottom: 10px; }
+.mcp-row textarea { width: 100%; min-height: 3.2em; font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; }
+.mcp-row input[type="text"] { min-width: 16em; }
+.mcp-row .settings-buttons { margin: 6px 0 2px; }

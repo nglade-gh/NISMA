@@ -3233,6 +3233,7 @@
           (data.assistant.apiKeySet ? 'clé enregistrée (non affichée)' : 'aucune clé enregistrée') +
           (data.assistant.enabled ? ' · assistant actif' : ' · assistant inactif (URL et modèle requis)');
         updateAssistantReasoningOptions(data.assistant.reasoningEffort || '');
+        renderMcpServers(data.assistant.mcpServers || []);
       }
     }
   }
@@ -3975,6 +3976,106 @@
   if (settingsHomeReset) settingsHomeReset.addEventListener('click', function () {
     postSettings({ home: '' }, 'home par défaut rétabli');
   });
+  function mcpServerRow(config) {
+    var row = document.createElement('div');
+    row.className = 'mcp-row';
+    function field(labelText, input) {
+      var label = document.createElement('label');
+      label.appendChild(document.createTextNode(labelText + ' '));
+      label.appendChild(input);
+      var p = document.createElement('p');
+      p.appendChild(label);
+      row.appendChild(p);
+      return input;
+    }
+    var name = document.createElement('input');
+    name.type = 'text'; name.className = 'mcp-name'; name.spellcheck = false;
+    name.placeholder = 'demo'; name.value = (config && config.name) || '';
+    field('Nom', name);
+    var command = document.createElement('input');
+    command.type = 'text'; command.className = 'mcp-command'; command.spellcheck = false;
+    command.placeholder = 'python3 ou /chemin/serveur_mcp'; command.value = (config && config.command) || '';
+    field('Commande', command);
+    var args = document.createElement('textarea');
+    args.className = 'mcp-arguments'; args.rows = 2; args.spellcheck = false;
+    args.placeholder = 'un argument par ligne, ex. /chemin/du/serveur.py';
+    args.value = ((config && config.arguments) || []).join('\n');
+    field('Arguments', args);
+    var enabledLabel = document.createElement('label');
+    var enabled = document.createElement('input');
+    enabled.type = 'checkbox'; enabled.className = 'mcp-enabled';
+    enabled.checked = !config || config.enabled !== false;
+    enabledLabel.appendChild(enabled);
+    enabledLabel.appendChild(document.createTextNode(' Activé'));
+    row.appendChild(enabledLabel);
+    var buttons = document.createElement('p');
+    buttons.className = 'settings-buttons';
+    var test = document.createElement('button');
+    test.type = 'button'; test.className = 'mcp-test'; test.textContent = 'Tester';
+    var remove = document.createElement('button');
+    remove.type = 'button'; remove.className = 'mcp-remove'; remove.textContent = 'Retirer';
+    buttons.appendChild(test); buttons.appendChild(remove);
+    row.appendChild(buttons);
+    var status = document.createElement('p');
+    status.className = 'settings-hint mcp-status';
+    row.appendChild(status);
+    test.addEventListener('click', function () {
+      test.disabled = true;
+      status.textContent = 'démarrage du serveur MCP…';
+      status.style.color = '';
+      fetch('api/mcp/test', {
+        method: 'POST', headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          name: name.value.trim(),
+          command: command.value.trim(),
+          arguments: args.value.split(/\r?\n/).map(function (s) { return s.trim(); }).filter(Boolean),
+          enabled: enabled.checked
+        })
+      }).then(function (response) {
+        return response.json().catch(function () { return { ok: false, error: 'HTTP ' + response.status }; });
+      }).then(function (data) {
+        if (!data || !data.ok) throw new Error((data && data.error) || 'test impossible');
+        var names = (data.tools || []).map(function (tool) { return tool.name; });
+        status.textContent = 'OK — ' + names.length + ' outil(s)' +
+          (data.protocolVersion ? ' (MCP ' + data.protocolVersion + ')' : '') +
+          (names.length ? ' : ' + names.join(', ') : '');
+        status.style.color = '#2f8f46';
+      }).catch(function (error) {
+        status.textContent = 'échec : ' + (error.message || 'test impossible');
+        status.style.color = '#b23b3b';
+      }).finally(function () { test.disabled = false; });
+    });
+    remove.addEventListener('click', function () { row.remove(); });
+    return row;
+  }
+
+  function renderMcpServers(servers) {
+    var list = document.getElementById('settings-mcp-list');
+    if (!list) return;
+    list.innerHTML = '';
+    (servers || []).forEach(function (server) { list.appendChild(mcpServerRow(server)); });
+  }
+
+  function collectMcpServers() {
+    var list = document.getElementById('settings-mcp-list');
+    if (!list) return [];
+    var servers = [];
+    var rows = list.querySelectorAll('.mcp-row');
+    for (var i = 0; i < rows.length; i++) {
+      var row = rows[i];
+      var name = row.querySelector('.mcp-name').value.trim();
+      var command = row.querySelector('.mcp-command').value.trim();
+      if (!name && !command) continue;
+      var argumentsList = row.querySelector('.mcp-arguments').value.split(/\r?\n/)
+        .map(function (s) { return s.trim(); }).filter(function (s) { return s.length > 0; });
+      servers.push({
+        name: name, command: command, arguments: argumentsList,
+        enabled: row.querySelector('.mcp-enabled').checked
+      });
+    }
+    return servers;
+  }
+
   var settingsAssistantSave = document.getElementById('settings-assistant-save');
   if (settingsAssistantSave) settingsAssistantSave.addEventListener('click', function () {
     var reasoning = document.getElementById('settings-assistant-reasoning');
@@ -3985,11 +4086,21 @@
       assistantUrl: document.getElementById('settings-assistant-url').value.trim(),
       assistantModel: document.getElementById('settings-assistant-model').value.trim(),
       assistantReasoningEffort: reasoning ? reasoning.value : '',
-      assistantMaxTokens: maxTokens
+      assistantMaxTokens: maxTokens,
+      mcpServers: collectMcpServers()
     };
     var key = document.getElementById('settings-assistant-key').value.trim();
     if (key) payload.assistantApiKey = key;
     postSettings(payload, 'assistant enregistré').then(function (data) { if (data) loadAssistantConfig(); });
+  });
+  var settingsMcpAdd = document.getElementById('settings-mcp-add');
+  if (settingsMcpAdd) settingsMcpAdd.addEventListener('click', function () {
+    var list = document.getElementById('settings-mcp-list');
+    if (!list) return;
+    var row = mcpServerRow(null);
+    list.appendChild(row);
+    var input = row.querySelector('.mcp-name');
+    if (input) input.focus();
   });
   var settingsAssistantDetect = document.getElementById('settings-assistant-detect');
   if (settingsAssistantDetect) settingsAssistantDetect.addEventListener('click', function () { detectAssistantModels(); });
@@ -5051,6 +5162,22 @@
       return Promise.resolve(assistantToolFailure('arguments JSON invalides : ' + error.message));
     }
     var tool = call && call.name;
+    if (tool && tool.indexOf('mcp__') === 0) {
+      return fetch('api/mcp/call', {
+        method: 'POST', headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ name: tool, arguments: JSON.stringify(args) })
+      }).then(function (response) {
+        return response.text().then(function (text) {
+          var data;
+          try { data = JSON.parse(text); }
+          catch (error) { return assistantToolFailure('réponse MCP illisible (HTTP ' + response.status + ')'); }
+          if (!response.ok || !data || !data.ok)
+            return assistantToolFailure((data && data.error) || ('HTTP ' + response.status));
+          return assistantJson({ ok: !data.isError, content: data.content, isError: !!data.isError,
+            error: data.isError ? data.content : undefined });
+        });
+      }).catch(function (error) { return assistantToolFailure(error.message); });
+    }
     if (tool === 'compile_script') {
       return compile({ keepTab: true }).then(function (data) {
         if (!data) return assistantToolFailure('compilation sans réponse');
