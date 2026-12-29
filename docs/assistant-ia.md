@@ -149,8 +149,55 @@ message, 80 000 pour le script, 10 000 pour la sélection, 4 000 pour l'erreur, 
 la réponse ; 20 requêtes par 5 minutes et par IP ; origines autorisées comme les autres
 routes d'écriture.
 
+### Serveurs MCP (stdio)
+
+PAUL peut se connecter à des serveurs **Model Context Protocol** en transport **stdio** (JSON-RPC
+2.0 délimité par lignes sur stdin/stdout). C'est un client MCP minimal : `initialize`
+(`protocolVersion` annoncée `2025-11-25`), `notifications/initialized`, `tools/list` (pagination
+par `nextCursor`, 10 pages au plus) et `tools/call`. Les ressources, prompts, échantillonnage et
+le transport Streamable HTTP/OAuth ne sont pas encore gérés.
+
+Configuration dans **Réglages → Assistant IA → Serveurs MCP (stdio)** (10 serveurs au plus) :
+
+- **Nom** : 1 à 32 caractères, lettres/chiffres/`-`/`_`/`.` sans `__`, unique (sert au préfixe
+  des outils) ;
+- **Commande** et **arguments** (un argument par ligne, sans passer par un shell ; 64 arguments
+  au plus) ;
+- **Activé** : un serveur désactivé n'est ni lancé ni exposé.
+
+Chaque outil MCP est présenté au modèle sous le nom `mcp__<serveur>__<outil>` (64 caractères au
+plus), avec sa description et son `inputSchema` recopié en JSON Schema. Lorsque le modèle appelle
+un tel outil, le **navigateur relaie l'appel au backend PAUL** (`POST /api/mcp/call`) : les
+serveurs MCP tournent sur la machine de PAUL, pas dans le navigateur. Le résultat (`content` :
+texte, ressources ou marqueurs d'images/audio) revient au modèle comme résultat d'outil
+(`isError` conservé) ; il est tronqué à 20 000 caractères.
+
+Endpoints et délais :
+
+- `POST /api/mcp/test` (corps = `{name, command, arguments, enabled}`) → démarre le serveur,
+  renvoie `{ok, protocolVersion, serverName, tools:[{name, description}]}` et l'arrête ;
+- `POST /api/mcp/call` (corps = `{name: "mcp__serveur__outil", arguments: "{\"...\": ...}"}`)
+  → `{ok, content, isError}` ;
+- démarrage/`initialize` 15 s, `tools/list` 10 s, `tools/call` 30 s ; les erreurs d'un serveur
+  sont journalisées sans empêcher l'utilisation des autres outils ; l'arrêt de PAUL tue les
+  processus MCP enfants.
+
+Sécurité : un serveur MCP stdio est un **programme local arbitraire** exécuté avec les droits de
+l'utilisateur. Ne déclarer que des commandes de confiance ; aucun serveur n'est activé par
+défaut ; les arguments sont transmis directement (pas d'interprétation shell) ; les variables
+d'environnement sont héritées de PAUL (pour une clé d'API de serveur MCP, utiliser un script
+lanceur ou l'environnement de PAUL, pas un champ de réglage). Les sorties des serveurs MCP sont
+des données non fiables pour le modèle (comme tout contenu web).
+
+Tests : `NISMA_Ide/tests/verify_mcp.py` avec `tests/fake_mcp_server.py` (déclaration, validation
+des noms, test, `tools/list`, `tools/call`, `isError`, `inputSchema` exposé au modèle, serveur
+désactivé, outil inconnu).
+
 ## Tests
 
+- `NISMA_Ide/tests/verify_mcp.py` : client MCP stdio avec un faux serveur
+  (`tests/fake_mcp_server.py`) — réglages, test, appels, exposition des outils au modèle et
+  désactivation.
 - `NISMA_Ide/tests/verify_assistant.py` : faux service OpenAI-compatible (modèles avec
   métadonnées, estimation par nom, clé refusée, `/models` en 404 puis repli Chat Completions),
   enregistrement du niveau de réflexion (valide/invalide), détection, test de connexion,

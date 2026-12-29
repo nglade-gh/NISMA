@@ -163,7 +163,14 @@ du répertoire parent. L'origine autorisée pour la session liée se règle par
   estimation clairement signalée, ou reste vide si rien n'est annoncé ; détails et choix dans
   `docs/assistant-ia.md`. Les réglages enregistrés priment sur `appsettings.json` et les
   variables `NISMA_ASSISTANT_*` ; l'assistant devient actif (onglet Assistant) dès que l'URL
-  et le modèle sont valides, sans redémarrage.
+  et le modèle sont valides, sans redémarrage. Champ **Plafond de tokens** (64–128 000, défaut
+  4096, vide = défaut/`NISMA_ASSISTANT_MAX_TOKENS`), enregistré lui aussi dans les réglages.
+  Section **Serveurs MCP (stdio)** : liste (nom, commande, arguments un par ligne, activé),
+  bouton « Ajouter un serveur MCP », bouton « Tester » par serveur (`POST /api/mcp/test`),
+  ajout/suppression et enregistrement avec l'assistant ; 10 serveurs au plus. Les outils MCP
+  sont exposés au modèle sous `mcp__<serveur>__<outil>` et exécutés côté backend PAUL
+  (`POST /api/mcp/call`), pas dans le navigateur ; seule la transport stdio est gérée pour
+  l'instant (pas de HTTP/OAuth). Détails et sécurité : `docs/assistant-ia.md`.
 - **Apparence** (client, stockée dans `localStorage` sous `paul.style`, visible aussi en export
   statique) : profil de couleur **Clair / Sombre**, profil de **coloration syntaxique**
   (Classique, Vif, Monokai, Solarized, Contraste), **police** de l'éditeur (monospace système,
@@ -172,9 +179,10 @@ du répertoire parent. L'origine autorisée pour la session liée se règle par
 - En export statique, les réglages serveur (home, assistant IA) sont remplacés par un message.
 
 Endpoints : `GET /api/settings` (`home`, `defaultHome`, `standalone`, et `assistant` en
-standalone avec `url`, `model`, `apiKeySet`, `enabled`, `reasoningEffort`), `POST /api/settings`
-(`home`, `assistantUrl`, `assistantModel`, `assistantApiKey`, `clearAssistantApiKey`,
-`assistantEnabled`, `assistantReasoningEffort`), `POST /api/assistant/models`,
+standalone avec `url`, `model`, `apiKeySet`, `enabled`, `reasoningEffort`, `maxTokens`,
+`mcpServers`), `POST /api/settings` (`home`, `assistantUrl`, `assistantModel`, `assistantApiKey`,
+`clearAssistantApiKey`, `assistantEnabled`, `assistantReasoningEffort`, `assistantMaxTokens`,
+`mcpServers`), `POST /api/mcp/test`, `POST /api/mcp/call`, `POST /api/assistant/models`,
 `POST /api/assistant/test`, `GET /api/home/browse?path=`,
 `GET /api/home/folder?path=`, `GET /api/home/file?path=&name=` ; tout chemin hors du home ou
 remontant (`..`, absolu) est refusé. Tests : `verify_settings.py` et
@@ -240,12 +248,14 @@ une réponse, `/steer message` ajoute une demande au fil (transmise au prochain 
 Le modèle dispose d'outils exécutés par l'interface — `compile_script`, `list_files`,
 `read_file`, `open_file`, `create_file`, `create_folder`, `edit_file`, `edit_editor`,
 `delete_file` (confirmation obligatoire, retrait non destructif) — selon une boucle
-`tools`/`tool_calls`/`tool` plafonnée à 8 tours ; détails : `docs/assistant-ia.md`.
+`tools`/`tool_calls`/`tool` plafonnée à 8 tours ; auxquels s'ajoutent les outils des serveurs
+MCP activés (`mcp__<serveur>__<outil>`) exécutés côté serveur PAUL. Détails :
+`docs/assistant-ia.md`.
 Elle permet de dialoguer avec le modèle, joint par défaut **l'ensemble du projet courant**
 (case « Joindre le projet courant (tous les fichiers) » : tous les fichiers déclarés, les
 binaires listés sans contenu), la sélection et la dernière erreur de compilation, et n'écrit
 jamais seule dans l'éditeur. `Ctrl+Entrée` envoie le message. Détails et références :
-`docs/assistant-ia.md` ; test : `tests/verify_assistant.py`.
+`docs/assistant-ia.md` ; tests : `tests/verify_assistant.py`, `tests/verify_mcp.py`.
 
 Lien avec un NetBioDyn personnel : ajouter l'origine exacte du NF personnel (même machine ou
 non, ex. `http://localhost:8081` ou `https://mon-nf.example`) dans
