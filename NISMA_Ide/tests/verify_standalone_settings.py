@@ -93,6 +93,8 @@ def main():
         assistant = settings.get("assistant") or {}
         check(assistant.get("apiKeySet") is False and assistant.get("enabled") is False,
               "assistant inactif sans URL ni modèle")
+        check(assistant.get("maxTokens") == 4096,
+              f"plafond de tokens par défaut 4096 (reçu {assistant.get('maxTokens')})")
         status, body = request("/api/assistant/config")
         check(status == 200 and json.loads(body)["available"] is False, "assistant non disponible")
 
@@ -119,6 +121,20 @@ def main():
               "/api/assistant/config actif")
         status, body = request("/api/session-config")
         check(json.loads(body)["assistant"] is True, "session-config reflète l'assistant actif")
+
+        status, body = post_json("/api/settings", {"assistantMaxTokens": 2048})
+        payload = json.loads(body)
+        check(status == 200 and payload["assistant"].get("maxTokens") == 2048,
+              f"plafond de tokens enregistré ({status})")
+        status, body = request("/api/assistant/config")
+        check(json.loads(body).get("maxTokens") == 2048, "plafond exposé par /api/assistant/config")
+        status, body = post_json("/api/settings", {"assistantMaxTokens": 10})
+        check(status == 400 and "plafond" in json.loads(body).get("error", "").lower(),
+              f"plafond trop bas refusé 400 ({status})")
+        status, body = post_json("/api/settings", {"assistantMaxTokens": 0})
+        payload = json.loads(body)
+        check(status == 200 and payload["assistant"].get("maxTokens") == 4096,
+              f"plafond remis au défaut ({status})")
 
         status, body = post_json("/api/settings", {"assistantUrl": "pas-une-url"})
         check(status == 400 and "URL" in json.loads(body).get("error", ""),

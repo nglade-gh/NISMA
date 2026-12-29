@@ -208,7 +208,7 @@ priment quand ils sont renseignés :
 | `NISMA_ASSISTANT_ENABLED` | `false` pour désactiver explicitement |
 | `NISMA_ASSISTANT_REASONING_EFFORT` | `none`, `minimal`, `low`, `medium`, `high`, `xhigh`, `max` (vide = défaut du modèle) |
 | `NISMA_ASSISTANT_TIMEOUT_SECONDS` | délai maximal, défaut 60 s |
-| `NISMA_ASSISTANT_MAX_TOKENS` | plafond de réponse (réponse + raisonnement), défaut 4096, max 16 000 |
+| `NISMA_ASSISTANT_MAX_TOKENS` | plafond de réponse (réponse + raisonnement), défaut 4096, max 128 000 ; le réglage enregistré dans l'onglet Réglages est prioritaire |
 
 Endpoints (uniquement si compilés et configurés) :
 

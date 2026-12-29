@@ -119,6 +119,7 @@ public static class Program
                 apiKeySet = assistant.ApiKey.Length > 0,
                 enabled = assistant.Enabled,
                 reasoningEffort = assistant.ReasoningEffort,
+                maxTokens = assistant.MaxTokens,
             };
 #endif
             return snapshot;
@@ -300,10 +301,11 @@ public static class Program
 #if NISMA_ASSISTANT
             if (error is null && (request.AssistantUrl is not null || request.AssistantModel is not null ||
                 request.AssistantApiKey is not null || request.ClearAssistantApiKey ||
-                request.AssistantEnabled is not null || request.AssistantReasoningEffort is not null))
+                request.AssistantEnabled is not null || request.AssistantReasoningEffort is not null ||
+                request.AssistantMaxTokens is not null))
                 error = settingsStore.SetAssistant(request.AssistantUrl, request.AssistantModel,
                     request.AssistantApiKey, request.ClearAssistantApiKey, request.AssistantEnabled,
-                    request.AssistantReasoningEffort);
+                    request.AssistantReasoningEffort, request.AssistantMaxTokens);
 #endif
             if (error is not null)
                 return Results.Json(new { ok = false, error }, statusCode: 400);
@@ -721,6 +723,7 @@ public static class Program
                 available = assistantSettings.Enabled,
                 model = assistantSettings.Enabled ? assistantSettings.Model : null,
                 reasoningEffort = assistantSettings.ReasoningEffort,
+                maxTokens = assistantSettings.MaxTokens,
             });
         });
 
@@ -1223,15 +1226,15 @@ public static class Program
         var apiKey = store.SavedAssistantApiKey ?? AssistantConfigValue(configuration, "Nisma:Assistant:ApiKey", "NISMA_ASSISTANT_API_KEY");
         var enabledText = AssistantConfigValue(configuration, "Nisma:Assistant:Enabled", "NISMA_ASSISTANT_ENABLED").ToLowerInvariant();
         var timeout = ParseInt(AssistantConfigValue(configuration, "Nisma:Assistant:TimeoutSeconds", "NISMA_ASSISTANT_TIMEOUT_SECONDS"), 60, 5, 300);
-        var maxTokens = ParseInt(AssistantConfigValue(configuration, "Nisma:Assistant:MaxTokens", "NISMA_ASSISTANT_MAX_TOKENS"), 4096, 64, 16000);
+        var configuredMaxTokens = ParseInt(AssistantConfigValue(configuration, "Nisma:Assistant:MaxTokens", "NISMA_ASSISTANT_MAX_TOKENS"), 4096, 64, 128_000);
+        var maxTokens = store.SavedAssistantMaxTokens.HasValue
+            ? Math.Clamp(store.SavedAssistantMaxTokens.Value, 64, 128_000)
+            : configuredMaxTokens;
         var reasoningEffort = (store.SavedAssistantReasoningEffort ??
             AssistantConfigValue(configuration, "Nisma:Assistant:ReasoningEffort", "NISMA_ASSISTANT_REASONING_EFFORT"))
             .Trim().ToLowerInvariant();
         if (reasoningEffort == "auto" || !AssistantUpstream.StandardEfforts.Contains(reasoningEffort))
             reasoningEffort = "";
-        // Un modèle de raisonnement consomme ses tokens de réflexion dans le même plafond que la
-        // réponse : un plafond trop bas rendait une réponse vide. 4096 est le minimum avec réflexion.
-        if (reasoningEffort.Length > 0 && maxTokens < 4096) maxTokens = 4096;
         var uriValid = Uri.TryCreate(url, UriKind.Absolute, out var uri) && (uri.Scheme == Uri.UriSchemeHttp || uri.Scheme == Uri.UriSchemeHttps);
         var enabled = uriValid && model.Length > 0;
         if (enabledText is "false" or "0" or "no" or "off" or "non") enabled = false;

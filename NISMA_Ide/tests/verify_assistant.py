@@ -204,6 +204,17 @@ def main():
         check(secret.encode() not in body, "la clé n'est jamais renvoyée")
         check(payload["assistant"]["reasoningEffort"] == "high",
               "niveau de réflexion enregistré")
+        check(payload["assistant"].get("maxTokens") == 4096,
+              f"plafond de tokens par défaut 4096 (reçu {payload['assistant'].get('maxTokens')})")
+        status, body = post_json("/api/settings", {"assistantMaxTokens": 2048})
+        check(status == 200 and json.loads(body)["assistant"].get("maxTokens") == 2048,
+              "plafond de tokens personnalisé enregistré")
+        status, body = post_json("/api/settings", {"assistantMaxTokens": 200000})
+        check(status == 400 and "plafond" in json.loads(body).get("error", "").lower(),
+              "plafond hors limite refusé")
+        status, body = post_json("/api/settings", {"assistantMaxTokens": 4096})
+        check(status == 200 and json.loads(body)["assistant"].get("maxTokens") == 4096,
+              "plafond de tokens restauré")
         if os.name != "nt":
             check(stat.S_IMODE(settings_file.stat().st_mode) == 0o600, "réglages en 600")
 

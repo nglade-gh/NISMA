@@ -131,6 +131,9 @@
                   <option value="">Défaut du modèle</option>
                 </select></label></p>
               <p class="settings-hint" id="settings-assistant-reasoning-note"></p>
+              <p><label>Plafond de tokens (réponse + raisonnement)
+                <input id="settings-assistant-max-tokens" type="number" min="64" max="128000" step="64" placeholder="4096"></label></p>
+              <p class="settings-hint" id="settings-assistant-max-tokens-note">Défaut 4096 ; les modèles de raisonnement consomment leur réflexion dans ce même plafond (8192 ou 16384 recommandé selon le niveau). Laisser vide revient au défaut (4096 ou la variable d'environnement).</p>
               <p class="settings-hint" id="settings-assistant-state"></p>
               <p><button id="settings-assistant-save" class="primary" type="button">Enregistrer l'assistant</button>
                  <button id="settings-assistant-clear-key" type="button">Effacer la clé</button></p>
