@@ -318,27 +318,57 @@ public static class Program
                 : Results.Ok(result);
         });
 
+        object HomeProjectPayload(HomeFolderInfo info) => new
+        {
+            ok = true,
+            project = new
+            {
+                id = info.Id,
+                path = info.Path,
+                title = info.Title,
+                description = info.Description,
+                script = info.Script,
+                archived = false,
+                local = true,
+                homePath = info.Path,
+                files = info.Files,
+            },
+        };
+
         app.MapGet("/api/home/folder", (string? path) =>
         {
             var (info, error) = HomeBrowser.Folder(settingsStore.Home, path);
             return info is null
                 ? Results.Json(new { ok = false, error }, statusCode: 400)
-                : Results.Ok(new
-                {
-                    ok = true,
-                    project = new
-                    {
-                        id = info.Id,
-                        path = info.Path,
-                        title = info.Title,
-                        description = info.Description,
-                        script = info.Script,
-                        archived = false,
-                        local = true,
-                        homePath = info.Path,
-                        files = info.Files,
-                    },
-                });
+                : Results.Ok(HomeProjectPayload(info));
+        });
+
+        // Ajout d'une ressource et écriture du modèle compilé dans un dossier du home.
+        app.MapPost("/api/home/file", async (string? path, HttpRequest request) =>
+        {
+            if (!request.HasFormContentType)
+                return Results.BadRequest(new { ok = false, error = "envoi multipart attendu (champ file)" });
+            var form = await request.ReadFormAsync();
+            var upload = form.Files.FirstOrDefault();
+            if (upload is null || upload.Length == 0)
+                return Results.BadRequest(new { ok = false, error = "fichier manquant ou vide" });
+            if (upload.Length > 50L * 1024 * 1024)
+                return Results.Json(new { ok = false, error = "fichier trop volumineux (50 Mo au plus)" }, statusCode: 413);
+            using var stream = upload.OpenReadStream();
+            var (info, error, status) = HomeBrowser.AddFile(settingsStore.Home, path, upload.FileName, stream);
+            return info is null
+                ? Results.Json(new { ok = false, error }, statusCode: status)
+                : Results.Json(HomeProjectPayload(info), statusCode: status);
+        });
+
+        app.MapPost("/api/home/model", (string? path, ModelSaveRequest request) =>
+        {
+            if (request.Nbd2 is null)
+                return Results.BadRequest(new { ok = false, error = "nbd2 manquant" });
+            var (info, error, status) = HomeBrowser.SaveModel(settingsStore.Home, path, request.Name, request.Nbd2);
+            return info is null
+                ? Results.Json(new { ok = false, error }, statusCode: status)
+                : Results.Json(HomeProjectPayload(info), statusCode: status);
         });
 
         app.MapGet("/api/home/file", (string? path, string? name) =>
@@ -347,6 +377,18 @@ public static class Program
             return file is null
                 ? Results.NotFound(new { ok = false, error = "fichier inconnu" })
                 : Results.File(file, Projects.ContentType(name!));
+        });
+
+        // Écriture du modèle compilé (.nbd2) dans un projet actif de Projects/.
+        app.MapPost("/api/project/{id}/model", (string id, ModelSaveRequest request) =>
+        {
+            if (request.Nbd2 is null)
+                return Results.BadRequest(new { ok = false, error = "nbd2 manquant" });
+            var (project, error, status2) = Projects.SaveModel(app.Environment.ContentRootPath, id,
+                request.Name, request.Nbd2);
+            return project is null
+                ? Results.Json(new { ok = false, error }, statusCode: status2)
+                : Results.Json(new { ok = true, project }, statusCode: status2);
         });
 
         // Aide du langage : les deux textes de référence du dépôt, rendus à la demande.

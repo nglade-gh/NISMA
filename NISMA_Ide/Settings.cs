@@ -4,6 +4,9 @@ using System.Text.Json.Serialization;
 namespace NISMA_Ide;
 
 /// <summary>Corps de POST /api/settings : home et, en construction standalone, assistant IA.</summary>
+/// <summary>Corps de POST /api/project/{id}/model et /api/home/model : modèle compilé à écrire.</summary>
+public sealed record ModelSaveRequest(string? Name, string? Nbd2);
+
 public sealed record SettingsRequest(
     string? Home,
     string? AssistantUrl,

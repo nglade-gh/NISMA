@@ -10,6 +10,7 @@
   <header class="bar">
     <button id="about" class="brand" title="À propos de PAUL (éditeur du langage NISMA)">PAUL <span>atelier</span></button>
     <select id="examples" title="Charger un exemple"></select>
+    <button id="create-project" title="Créer un projet PAUL dans NetBioDyn_Models/Projects (le script courant, s'il est non vide, devient &lt;Id&gt;.ni)">Créer un projet</button>
     <button id="load" title="Charger un script .ni depuis l'ordinateur (Ctrl+O)">Charger…</button>
     <input id="file" type="file" accept=".ni,.txt,text/plain" hidden>
     <button id="tutorials" title="Apprendre le langage pas à pas">Tutoriel</button>
@@ -26,6 +27,7 @@
       <nav class="file-tabs" id="file-tabs" role="tablist" aria-label="Fichiers ouverts">
         <div class="file-tab active" id="file-tab-editor" data-file-tab="editor" role="tab" tabindex="0" title="Éditeur du script NISMA (ouvert par défaut)">Éditeur</div>
       </nav>
+      <div class="project-warning" id="project-warning" hidden></div>
       <div class="file-panes" id="file-panes">
         <div class="file-pane editor active" id="editor" data-file-pane="editor" role="tabpanel">
           <div class="gutter" id="gutter"></div>

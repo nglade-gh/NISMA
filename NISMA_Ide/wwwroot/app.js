@@ -273,10 +273,16 @@
           showProblems([]);
           showSummary(data.summary, data.notes);
           if (jsonEl) jsonEl.textContent = data.nbd2;
-          setStatus(data.summary.agents + ' agents · ' + data.summary.behaviours +
+          var summaryStatus = data.summary.agents + ' agents · ' + data.summary.behaviours +
             ' comportements · ' + (data.summary.variables || 0) + ' variables · ' +
-            data.summary.cells + ' cellules', 'ok');
+            data.summary.cells + ' cellules';
+          setStatus(summaryStatus, 'ok');
           activateTab('summary');
+          saveCompiledModel(data.nbd2).then(function (modelName) {
+            if (modelName) setStatus(summaryStatus + ' · modèle écrit : ' + modelName, 'ok');
+          }).catch(function (error) {
+            setStatus(summaryStatus + ' · modèle non écrit : ' + error.message, 'bad');
+          });
         } else {
           lastNbd2 = null;
           compiledSource = null;
@@ -669,12 +675,102 @@
       .catch(function () { projectInfo = {}; });
   }
 
+  function projectScriptFile(project) {
+    if (!project || !project.script) return null;
+    if ((project.files || []).some(function (file) { return file.name === project.script; })) return project.script;
+    return null;
+  }
+
+  function updateProjectWarning(project) {
+    var bar = document.getElementById('project-warning');
+    if (!bar) return;
+    if (project && !projectScriptFile(project)) {
+      bar.textContent = 'Attention : ce projet n\'a pas de script .ni — l\'éditeur est vide.';
+      bar.hidden = false;
+    } else {
+      bar.textContent = '';
+      bar.hidden = true;
+    }
+  }
+
+  // Vide l'éditeur quand on ouvre un projet sans .ni (aucun texte du projet précédent ne doit rester).
+  function emptyEditorForProject(project) {
+    loadSourceText('', 'projet sans script .ni : ' + ((project && (project.title || project.id)) || ''));
+    activateTab('project');
+    setStatus('attention : ce projet n\'a pas de script .ni', 'bad');
+  }
+
   function setProject(id) {
     currentProject = id && projectInfo[id] ? id : null;
     projectOpened = null;
     closeProjectFileTabs();
     clearProjectViewer();
     renderProject();
+    if (currentProject) {
+      var project = projectInfo[currentProject];
+      if (project && !projectScriptFile(project)) emptyEditorForProject(project);
+    }
+  }
+
+  function writableMode(project) {
+    if (!project || staticMode || project.archived) return null;
+    if (project.homePath !== undefined) return 'home';
+    if (!project.local) return 'server';
+    return null;
+  }
+
+  function projectHasModel(project) {
+    return (project.files || []).some(function (file) {
+      return /\.(nbd2|netbiodyn)$/i.test(file.name) ||
+        (file.kind === 'model' && /\.nbd2$/i.test(file.name));
+    });
+  }
+
+  function defaultModelName(project) {
+    var id = project.projectId || (project.homePath !== undefined ? project.homePath.split('/').pop() : project.id);
+    return (id || 'modele') + '.nbd2';
+  }
+
+  function refreshHomeProject(project) {
+    var key = currentProject;
+    return fetch('api/home/folder?path=' + encodeURIComponent(project.homePath || ''), { cache: 'no-store' })
+      .then(function (response) {
+        return response.json().then(function (data) { return { status: response.status, data: data }; });
+      })
+      .then(function (result) {
+        if (result.status !== 200 || !result.data || !result.data.ok) return;
+        var fresh = result.data.project;
+        projectInfo[key] = {
+          id: key, projectId: fresh.id, title: fresh.title, description: fresh.description,
+          script: fresh.script, archived: false, local: true, homePath: fresh.homePath || '',
+          files: fresh.files || []
+        };
+        renderProject();
+      });
+  }
+
+  // Après une compilation réussie dans un projet writable qui n'a pas encore de modèle :
+  // écrit <Projet>.nbd2 dans le dossier, le déclare dans le .paul et rafraîchit l'explorateur.
+  function saveCompiledModel(nbd2) {
+    var project = currentProject ? projectInfo[currentProject] : null;
+    if (!project || !project.script) return Promise.resolve('');
+    if (!writableMode(project)) return Promise.resolve('');
+    if (projectHasModel(project)) return Promise.resolve('');
+    var name = defaultModelName(project);
+    var url = writableMode(project) === 'home'
+      ? 'api/home/model?path=' + encodeURIComponent(project.homePath)
+      : 'api/project/' + encodeURIComponent(project.id) + '/model';
+    return fetch(url, {
+      method: 'POST', headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ name: name, nbd2: nbd2 })
+    }).then(function (response) {
+      return response.json().then(function (data) { return { status: response.status, data: data }; });
+    }).then(function (result) {
+      if (result.status !== 200 && result.status !== 201)
+        throw new Error((result.data && result.data.error) || 'écriture du modèle refusée');
+      var refresh = writableMode(project) === 'home' ? refreshHomeProject(project) : loadProjects();
+      return refresh.then(function () { return name; });
+    });
   }
 
   function fileViewerKind(name, kind) {
@@ -1138,7 +1234,7 @@
         listed.push({ name: name, kind: /\.ni$/i.test(name) ? 'script' : 'resource', size: present[name].size });
       });
       projectInfo[key] = {
-        id: key, title: meta.title, description: meta.description, script: meta.script,
+        id: key, projectId: meta.id, title: meta.title, description: meta.description, script: meta.script,
         archived: false, local: true, files: listed
       };
       currentProject = key;
@@ -1153,8 +1249,10 @@
           loadSourceText(String(scriptReader.result || ''), 'projet : ' + meta.id);
         };
         scriptReader.readAsText(present[meta.script]);
+        setStatus('projet ouvert : ' + meta.id);
+      } else {
+        emptyEditorForProject(projectInfo[key]);
       }
-      setStatus('projet ouvert : ' + meta.id);
     };
     reader.readAsText(descriptor);
   }
@@ -1168,7 +1266,7 @@
       var key = 'local:' + meta.id;
       localProjects[key] = {};
       projectInfo[key] = {
-        id: key, title: meta.title, description: meta.description, script: meta.script,
+        id: key, projectId: meta.id, title: meta.title, description: meta.description, script: meta.script,
         archived: false, local: true,
         files: meta.files.map(function (item) { return { name: item.name, kind: item.kind, size: 0 }; })
       };
@@ -1178,7 +1276,14 @@
       clearProjectViewer();
       renderProject();
       activateTab('project');
-      setStatus('projet ' + meta.id + ' — cliquez « Ouvrir un dossier… » pour lire ses fichiers');
+      var declaredScript = meta.script && meta.files.some(function (item) { return item.name === meta.script; });
+      if (declaredScript) {
+        loadSourceText('', 'projet ' + meta.id + ' — cliquez « Ouvrir un dossier… » pour lire ses fichiers');
+        activateTab('project');
+        setStatus('projet ' + meta.id + ' — cliquez « Ouvrir un dossier… » pour lire ses fichiers');
+      } else {
+        emptyEditorForProject(projectInfo[key]);
+      }
     };
     reader.readAsText(file);
   }
@@ -1213,9 +1318,11 @@
     var list = document.getElementById('project-files');
     if (!head || !list) return;
     var project = currentProject ? projectInfo[currentProject] : null;
+    updateProjectWarning(project);
     var addButton = document.getElementById('add-resource');
     if (addButton) {
-      var canAdd = !!project && !project.local && !staticMode && !project.archived;
+      var canAdd = !!project && !staticMode && !project.archived &&
+        (project.homePath !== undefined || !project.local);
       addButton.hidden = !canAdd;
       addButton.disabled = !canAdd;
     }
@@ -1251,7 +1358,8 @@
     if (!files.length) return;
     var project = currentProject ? projectInfo[currentProject] : null;
     if (!project) { setStatus('aucun projet PAUL ouvert', 'bad'); return; }
-    if (project.local || staticMode || project.archived) {
+    var mode = writableMode(project);
+    if (!mode) {
       setStatus('ajout de ressource indisponible pour ce projet', 'bad');
       return;
     }
@@ -1261,7 +1369,10 @@
       chain = chain.then(function () {
         var form = new FormData();
         form.append('file', file, file.name);
-        return fetch('api/project/' + encodeURIComponent(project.id) + '/file', { method: 'POST', body: form })
+        var url = mode === 'home'
+          ? 'api/home/file?path=' + encodeURIComponent(project.homePath || '')
+          : 'api/project/' + encodeURIComponent(project.id) + '/file';
+        return fetch(url, { method: 'POST', body: form })
           .then(function (response) {
             return response.json().then(function (data) { return { status: response.status, data: data }; });
           })
@@ -1274,13 +1385,14 @@
       });
     });
     chain.then(function () {
-      return loadProjects().then(function () {
-        setProject(project.id);
-        setStatus('ressource(s) ajoutée(s) : ' + added.join(', '), 'ok');
-      });
+      var refresh = mode === 'home' ? refreshHomeProject(project) : loadProjects();
+      return refresh.then(function () { setStatus('ressource(s) ajoutée(s) : ' + added.join(', '), 'ok'); });
     }).catch(function (error) {
       setStatus('ajout impossible : ' + error.message, 'bad');
-      if (added.length) loadProjects().then(function () { setProject(project.id); });
+      if (added.length) {
+        var refresh = mode === 'home' ? refreshHomeProject(project) : loadProjects();
+        refresh.then(function () { setStatus('ressource(s) ajoutée(s) : ' + added.join(', '), 'ok'); });
+      }
     });
   }
 
@@ -1414,6 +1526,7 @@
         var key = 'home:' + (project.homePath || '');
         projectInfo[key] = {
           id: key,
+          projectId: project.id,
           title: project.title,
           description: project.description,
           script: project.script,
@@ -1428,13 +1541,16 @@
         clearProjectViewer();
         renderProject();
         activateTab('project');
-        if (project.script && (project.files || []).some(function (file) { return file.name === project.script; })) {
+        var scriptPresent = project.script && (project.files || []).some(function (file) { return file.name === project.script; });
+        if (scriptPresent) {
           fetch(projectUrl(key, project.script))
             .then(function (response) { return response.text(); })
             .then(function (text) { loadSourceText(text, 'projet : ' + (project.title || project.id)); })
             .catch(function () { /* script illisible : le fichier reste listé */ });
+          setStatus('projet ouvert : ' + (project.title || project.id));
+        } else {
+          emptyEditorForProject(projectInfo[key]);
         }
-        setStatus('projet ouvert : ' + (project.title || project.id));
       });
   }
 
@@ -2064,17 +2180,42 @@
       resourceInput.value = '';
     });
   }
+  var createProjectBtn = document.getElementById('create-project');
+  if (createProjectBtn) createProjectBtn.addEventListener('click', function () {
+    if (staticMode) { setStatus('création de projet indisponible en export statique', 'bad'); return; }
+    var dialog = document.getElementById('project-dialog');
+    if (!dialog) return;
+    document.getElementById('project-id').value = '';
+    document.getElementById('project-title').value = '';
+    document.getElementById('project-description').value = '';
+    var withScript = source.value.trim().length > 0;
+    document.getElementById('project-dialog-message').innerHTML =
+      'Nouveau projet PAUL : dossier <code>NetBioDyn_Models/Projects/&lt;Id&gt;</code> et descripteur ' +
+      '<code>&lt;Id&gt;.paul</code>' +
+      (withScript ? ' ; le script courant devient <code>&lt;Id&gt;.ni</code>.' : ' ; aucun script .ni (éditeur vide).');
+    dialog._pending = null;
+    openDialog(dialog);
+  });
+
   var projectCreateBtn = document.getElementById('project-create');
   if (projectCreateBtn) projectCreateBtn.addEventListener('click', function () {
     var dialog = document.getElementById('project-dialog');
-    var pending = dialog._pending || {};
+    var pending = dialog._pending || null;
+    var id = document.getElementById('project-id').value.trim();
     var payload = {
-      id: document.getElementById('project-id').value.trim(),
+      id: id,
       title: document.getElementById('project-title').value.trim(),
       description: document.getElementById('project-description').value.trim(),
-      script: pending.fileName || '',
-      source: pending.text || ''
+      script: '',
+      source: null
     };
+    if (pending && pending.fileName) {
+      payload.script = pending.fileName;
+      payload.source = pending.text || '';
+    } else if (source.value.trim().length > 0) {
+      payload.script = id + '.ni';
+      payload.source = source.value;
+    }
     fetch('api/projects/create', {
       method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(payload)
     }).then(function (response) {
@@ -2085,6 +2226,8 @@
         return;
       }
       dialog.close();
+      dialog._pending = null;
+      loadExamples();
       loadProjects().then(function () {
         setProject(payload.id);
         setStatus('projet créé : ' + payload.id, 'ok');

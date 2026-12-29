@@ -173,6 +173,91 @@ public static class HomeBrowser
         if (!string.Equals(Path.GetDirectoryName(path), target, StringComparison.Ordinal)) return null;
         return File.Exists(path) ? path : null;
     }
+
+    private static string? ValidateName(string? rawName, string folderName, out string name)
+    {
+        name = (rawName ?? "").Trim();
+        if (string.IsNullOrEmpty(name) || name.Length > 200 || name != Path.GetFileName(name) ||
+            name.IndexOfAny(Path.GetInvalidFileNameChars()) >= 0 || name.IndexOfAny(new[] { '/', '\\' }) >= 0 ||
+            name.StartsWith(".", StringComparison.Ordinal) ||
+            name.Equals(folderName + Projects.DescriptorExtension, StringComparison.OrdinalIgnoreCase) ||
+            name.Equals(folderName + ".xml", StringComparison.OrdinalIgnoreCase))
+            return "nom de fichier invalide ou réservé";
+        return null;
+    }
+
+    private static (HomeFolderInfo? Info, string? Error, int Status) SaveDescriptor(
+        string descriptorPath, string name, string kind, string home, string? relative, string writtenPath)
+    {
+        try
+        {
+            var document = XDocument.Load(descriptorPath);
+            Projects.DeclareInDescriptor(document, name, kind);
+            document.Save(descriptorPath);
+        }
+        catch (Exception error)
+        {
+            try { if (File.Exists(writtenPath)) File.Delete(writtenPath); } catch { /* ignore */ }
+            return (null, "descripteur non mis à jour : " + error.Message, 500);
+        }
+        var (info, folderError) = Folder(home, relative);
+        return info is null ? (null, folderError, 500) : (info, null, 201);
+    }
+
+    /// <summary>Ajoute une ressource dans un dossier du home (refuse un fichier déjà présent).</summary>
+    public static (HomeFolderInfo? Info, string? Error, int Status) AddFile(
+        string home, string? relative, string? rawName, Stream content)
+    {
+        var target = Resolve(home, relative);
+        if (target is null) return (null, "dossier introuvable ou hors du home", 400);
+        var folderName = Path.GetFileName(target.TrimEnd(Path.DirectorySeparatorChar));
+        var error = ValidateName(rawName, folderName, out var name);
+        if (error is not null) return (null, error, 400);
+        var descriptorPath = Descriptor(target, folderName);
+        if (descriptorPath is null) return (null, "aucun descripteur <Projet>.paul dans ce dossier", 400);
+        var path = Path.GetFullPath(Path.Combine(target, name));
+        if (!string.Equals(Path.GetDirectoryName(path), target, StringComparison.Ordinal))
+            return (null, "nom de fichier invalide", 400);
+        if (File.Exists(path)) return (null, "fichier déjà présent : " + name, 409);
+        try
+        {
+            using var output = File.Create(path);
+            content.CopyTo(output);
+        }
+        catch (Exception exception)
+        {
+            try { if (File.Exists(path)) File.Delete(path); } catch { /* ignore */ }
+            return (null, "écriture impossible : " + exception.Message, 500);
+        }
+        return SaveDescriptor(descriptorPath, name, Projects.KindFor(name), home, relative, path);
+    }
+
+    /// <summary>Écrit le modèle compilé .nbd2 dans un dossier du home et le déclare dans le .paul.</summary>
+    public static (HomeFolderInfo? Info, string? Error, int Status) SaveModel(
+        string home, string? relative, string? rawName, string content)
+    {
+        var target = Resolve(home, relative);
+        if (target is null) return (null, "dossier introuvable ou hors du home", 400);
+        var folderName = Path.GetFileName(target.TrimEnd(Path.DirectorySeparatorChar));
+        var error = ValidateName(rawName, folderName, out var name);
+        if (error is not null) return (null, error, 400);
+        if (!name.EndsWith(".nbd2", StringComparison.OrdinalIgnoreCase))
+            return (null, "nom de modèle invalide (attendu : <Nom>.nbd2)", 400);
+        var descriptorPath = Descriptor(target, folderName);
+        if (descriptorPath is null) return (null, "aucun descripteur <Projet>.paul dans ce dossier", 400);
+        var path = Path.GetFullPath(Path.Combine(target, name));
+        if (!string.Equals(Path.GetDirectoryName(path), target, StringComparison.Ordinal))
+            return (null, "nom de fichier invalide", 400);
+        try
+        {
+            File.WriteAllText(path, content);
+        }
+        catch (Exception exception)
+        {
+            return (null, "écriture impossible : " + exception.Message, 500);
+        }
+        return SaveDescriptor(descriptorPath, name, "model", home, relative, path);
+    }
 }
 
 public sealed record HomeFolderInfo(
