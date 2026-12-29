@@ -46,6 +46,7 @@ public static class Program
 
         var app = builder.Build();
         var allowedOrigins = ResolveAllowedOrigins(app.Configuration);
+        var settingsStore = new SettingsStore(app.Environment.ContentRootPath);
         // Aucun cache sur les fichiers de l'interface : sans cela, le navigateur garde un
         // app.js d'une version précédente après une mise à jour du serveur, l'ancien code
         // s'exécute et les nouveaux boutons restent muets.
@@ -95,11 +96,41 @@ public static class Program
             });
         });
 
-        var assistantAvailable = false;
 #if NISMA_ASSISTANT
-        var assistantSettings = ResolveAssistantSettings(app.Configuration);
-        assistantAvailable = assistantSettings.Enabled;
+        const bool StandaloneBuild = true;
+#else
+        const bool StandaloneBuild = false;
 #endif
+
+        Dictionary<string, object?> SettingsSnapshot()
+        {
+            var snapshot = new Dictionary<string, object?>
+            {
+                ["home"] = settingsStore.Home,
+                ["defaultHome"] = settingsStore.DefaultHome,
+                ["standalone"] = StandaloneBuild,
+            };
+#if NISMA_ASSISTANT
+            var assistant = ResolveAssistantSettings(app.Configuration, settingsStore);
+            snapshot["assistant"] = new
+            {
+                url = assistant.Url,
+                model = assistant.Model,
+                apiKeySet = assistant.ApiKey.Length > 0,
+                enabled = assistant.Enabled,
+            };
+#endif
+            return snapshot;
+        }
+
+        bool AssistantEnabledNow()
+        {
+#if NISMA_ASSISTANT
+            return ResolveAssistantSettings(app.Configuration, settingsStore).Enabled;
+#else
+            return false;
+#endif
+        }
 
         // Configuration de la session liée à NetBioDyn : mode service et origines NF
         // autorisées à recevoir un modèle (le mode statique n'a pas cette route).
@@ -110,7 +141,7 @@ public static class Program
             {
                 mode = "service",
                 allowedReturnOrigins = allowedOrigins,
-                assistant = assistantAvailable,
+                assistant = AssistantEnabledNow(),
                 about = new
                 {
                     name = about.Name,
@@ -256,6 +287,68 @@ public static class Program
                 : Results.Json(new { ok = true, project }, statusCode: 201);
         });
 
+        // Réglages de PAUL : home des projets NetBioDyn ; en construction standalone seulement,
+        // point d'API IA et clé (jamais renvoyée, seule sa présence est exposée).
+        app.MapGet("/api/settings", () => Results.Ok(SettingsSnapshot()));
+
+        app.MapPost("/api/settings", (SettingsRequest request) =>
+        {
+            string? error = null;
+            if (request.Home is not null) error = settingsStore.SetHome(request.Home);
+#if NISMA_ASSISTANT
+            if (error is null && (request.AssistantUrl is not null || request.AssistantModel is not null ||
+                request.AssistantApiKey is not null || request.ClearAssistantApiKey ||
+                request.AssistantEnabled is not null))
+                error = settingsStore.SetAssistant(request.AssistantUrl, request.AssistantModel,
+                    request.AssistantApiKey, request.ClearAssistantApiKey, request.AssistantEnabled);
+#endif
+            if (error is not null)
+                return Results.Json(new { ok = false, error }, statusCode: 400);
+            var snapshot = SettingsSnapshot();
+            snapshot["ok"] = true;
+            return Results.Ok(snapshot);
+        });
+
+        // Explorateur du home PAUL : dossiers sous le home, descripteur .paul et fichiers.
+        app.MapGet("/api/home/browse", (string? path) =>
+        {
+            var result = HomeBrowser.Browse(settingsStore.Home, path, out var error);
+            return result is null
+                ? Results.Json(new { ok = false, error }, statusCode: 400)
+                : Results.Ok(result);
+        });
+
+        app.MapGet("/api/home/folder", (string? path) =>
+        {
+            var (info, error) = HomeBrowser.Folder(settingsStore.Home, path);
+            return info is null
+                ? Results.Json(new { ok = false, error }, statusCode: 400)
+                : Results.Ok(new
+                {
+                    ok = true,
+                    project = new
+                    {
+                        id = info.Id,
+                        path = info.Path,
+                        title = info.Title,
+                        description = info.Description,
+                        script = info.Script,
+                        archived = false,
+                        local = true,
+                        homePath = info.Path,
+                        files = info.Files,
+                    },
+                });
+        });
+
+        app.MapGet("/api/home/file", (string? path, string? name) =>
+        {
+            var file = HomeBrowser.FilePath(settingsStore.Home, path, name);
+            return file is null
+                ? Results.NotFound(new { ok = false, error = "fichier inconnu" })
+                : Results.File(file, Projects.ContentType(name!));
+        });
+
         // Aide du langage : les deux textes de référence du dépôt, rendus à la demande.
         // Rien n'est recopié dans wwwroot : la documentation affichée est celle du disque.
         app.MapGet("/api/help", () => Results.Ok(new
@@ -328,14 +421,19 @@ public static class Program
 #if NISMA_ASSISTANT
         // Version standalone personnelle : endpoint IA optionnel, désactivé si URL/modèle absents.
         // La construction publique (NismaAssistant=false, valeur par défaut) n'embarque pas ces routes.
-        app.MapGet("/api/assistant/config", () => Results.Ok(new
+        app.MapGet("/api/assistant/config", () =>
         {
-            available = assistantSettings.Enabled,
-            model = assistantSettings.Enabled ? assistantSettings.Model : null,
-        }));
+            var assistantSettings = ResolveAssistantSettings(app.Configuration, settingsStore);
+            return Results.Ok(new
+            {
+                available = assistantSettings.Enabled,
+                model = assistantSettings.Enabled ? assistantSettings.Model : null,
+            });
+        });
 
         app.MapPost("/api/assistant", async (HttpContext context) =>
         {
+            var assistantSettings = ResolveAssistantSettings(app.Configuration, settingsStore);
             if (!AssistantOriginAllowed(context, allowedOrigins))
                 return Results.Json(new { ok = false, error = "origine non autorisée" }, statusCode: 403);
             if (!AssistantRateAllowed(context))
@@ -489,17 +587,21 @@ public static class Program
         return (Environment.GetEnvironmentVariable(env) ?? "").Trim();
     }
 
-    private static AssistantSettings ResolveAssistantSettings(IConfiguration configuration)
+    private static AssistantSettings ResolveAssistantSettings(IConfiguration configuration, SettingsStore store)
     {
-        var url = AssistantConfigValue(configuration, "Nisma:Assistant:Url", "NISMA_ASSISTANT_URL");
-        var model = AssistantConfigValue(configuration, "Nisma:Assistant:Model", "NISMA_ASSISTANT_MODEL");
-        var apiKey = AssistantConfigValue(configuration, "Nisma:Assistant:ApiKey", "NISMA_ASSISTANT_API_KEY");
+        // Réglages enregistrés dans l'onglet Réglages prioritaires sur appsettings et variables
+        // d'environnement ; un champ jamais enregistré (null) retombe sur la configuration.
+        var url = store.SavedAssistantUrl ?? AssistantConfigValue(configuration, "Nisma:Assistant:Url", "NISMA_ASSISTANT_URL");
+        var model = store.SavedAssistantModel ?? AssistantConfigValue(configuration, "Nisma:Assistant:Model", "NISMA_ASSISTANT_MODEL");
+        var apiKey = store.SavedAssistantApiKey ?? AssistantConfigValue(configuration, "Nisma:Assistant:ApiKey", "NISMA_ASSISTANT_API_KEY");
         var enabledText = AssistantConfigValue(configuration, "Nisma:Assistant:Enabled", "NISMA_ASSISTANT_ENABLED").ToLowerInvariant();
         var timeout = ParseInt(AssistantConfigValue(configuration, "Nisma:Assistant:TimeoutSeconds", "NISMA_ASSISTANT_TIMEOUT_SECONDS"), 60, 5, 300);
         var maxTokens = ParseInt(AssistantConfigValue(configuration, "Nisma:Assistant:MaxTokens", "NISMA_ASSISTANT_MAX_TOKENS"), 1200, 64, 8000);
         var uriValid = Uri.TryCreate(url, UriKind.Absolute, out var uri) && (uri.Scheme == Uri.UriSchemeHttp || uri.Scheme == Uri.UriSchemeHttps);
         var enabled = uriValid && model.Length > 0;
         if (enabledText is "false" or "0" or "no" or "off" or "non") enabled = false;
+        if (store.SavedAssistantEnabled is false) enabled = false;
+        if (store.SavedAssistantEnabled is true) enabled = uriValid && model.Length > 0;
         return new AssistantSettings(enabled, url, model, apiKey, timeout, maxTokens);
     }
 

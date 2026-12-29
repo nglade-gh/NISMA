@@ -42,6 +42,7 @@
         <button data-tab="problems">Problèmes <span id="problemCount" class="badge hidden">0</span></button>
         <button data-tab="project" title="Projet PAUL : recherche entière (script, modèle, documentation, images, PDF…)">Projet</button>
         <button data-tab="assistant" id="assistant-tab-button" hidden>Assistant</button>
+        <button data-tab="settings" title="Réglages de PAUL : home des projets NetBioDyn, assistant IA (build standalone)">Réglages</button>
         <button data-tab="help">Aide</button>
       </nav>
 
@@ -57,7 +58,7 @@
       <div class="tab" id="tab-project">
         <p class="project-paul">Projet <b>PAUL</b> — <b>P</b>rototyping <b>A</b>gents and <b>U</b>niverses <b>L</b>ab</p>
         <div class="project-actions">
-          <button id="open-folder" title="Ouvrir un dossier de projet PAUL : l'explorateur montre tous ses fichiers">Ouvrir un dossier…</button>
+          <button id="open-folder" title="Ouvrir un dossier du home PAUL (explorateur intégré) ; en export statique, sélecteur du navigateur">Ouvrir un dossier…</button>
           <button id="open-project-xml" title="Ouvrir le descripteur de projet &lt;Projet&gt;.paul">Ouvrir un projet (.paul)…</button>
           <button id="add-resource" hidden title="Ajouter une ou plusieurs ressources au projet : le fichier est copié dans le dossier du projet et déclaré dans son descripteur .paul">Ajouter une ressource…</button>
         </div>
@@ -85,6 +86,29 @@
             <button type="submit" id="assistant-send" class="primary">Envoyer</button>
           </div>
         </form>
+      </div>
+      <div class="tab" id="tab-settings">
+        <div class="settings-form">
+          <p class="empty" id="settings-static-note" hidden>Export statique : les réglages serveur (home, assistant IA) ne sont pas disponibles.</p>
+          <div id="settings-server">
+            <h3>Home des projets NetBioDyn</h3>
+            <p class="settings-hint">Répertoire de départ de l'explorateur « Ouvrir un dossier… » (home par défaut : dossier NetBioDyn_Models du dépôt).</p>
+            <p><label>Home <input id="settings-home" type="text" spellcheck="false" autocomplete="off"></label></p>
+            <p><button id="settings-home-save" class="primary" type="button">Enregistrer le home</button>
+               <button id="settings-home-reset" type="button">Home par défaut</button></p>
+            <div id="settings-assistant" hidden>
+              <h3>Assistant IA <span class="settings-tag">build standalone</span></h3>
+              <p class="settings-hint">Point d'API compatible OpenAI (le chemin <code>/chat/completions</code> est ajouté) et modèle ; la clé n'est jamais réaffichée.</p>
+              <p><label>Point d'API <input id="settings-assistant-url" type="text" spellcheck="false" placeholder="https://api.openai.com/v1"></label></p>
+              <p><label>Modèle <input id="settings-assistant-model" type="text" spellcheck="false" placeholder="gpt-4o-mini"></label></p>
+              <p><label>Clé d'API <input id="settings-assistant-key" type="password" autocomplete="off" placeholder="laisser vide pour conserver"></label></p>
+              <p class="settings-hint" id="settings-assistant-state"></p>
+              <p><button id="settings-assistant-save" class="primary" type="button">Enregistrer l'assistant</button>
+                 <button id="settings-assistant-clear-key" type="button">Effacer la clé</button></p>
+            </div>
+            <p id="settings-message" class="settings-message"></p>
+          </div>
+        </div>
       </div>
       <div class="tab" id="tab-help">
         <div class="doc-bar">
@@ -120,6 +144,19 @@
         <button class="about-close" value="cancel" type="submit">Annuler</button>
       </p>
     </form>
+  </dialog>
+
+  <dialog id="browse-dialog" class="about browse-dialog" aria-labelledby="browse-title">
+    <form method="dialog"><button class="about-close" aria-label="Fermer">×</button></form>
+    <p id="browse-title" class="about-title">Ouvrir un dossier du home NetBioDyn</p>
+    <p class="browse-home">Home : <code id="browse-home-path"></code></p>
+    <p class="browse-nav"><button id="browse-up" type="button">↑ Remonter</button> <code id="browse-current"></code></p>
+    <ul id="browse-list" class="browse-list"></ul>
+    <p id="browse-message" class="empty"></p>
+    <p class="project-dialog-buttons">
+      <button id="browse-open" class="primary" type="button">Ouvrir ce dossier</button>
+      <button value="cancel" type="submit">Fermer</button>
+    </p>
   </dialog>
 
   <dialog id="tutorial-dialog" class="tutorial" aria-labelledby="tutorial-title">

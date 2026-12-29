@@ -80,9 +80,11 @@ du répertoire parent. L'origine autorisée pour la session liée se règle par
   (un dossier par projet, décrit par `<Projet>.paul` ; voir `docs/projets-recherche.md`). La liste
   déroulante affiche l'identifiant du projet ; charger un exemple invalide aussi l'ancienne
   sortie compilée.
-- **Ouvrir un projet** : bouton « Ouvrir un dossier… » (explorateur complet du dossier du
-  projet : `.ni`, XML, `README.md`, images, PDF… lus côté navigateur, rien n'est copié),
-  « Ouvrir un projet (.paul)… » (descripteur seul, les fichiers demandent le dossier), ou un `.ni`
+- **Ouvrir un projet** : bouton « Ouvrir un dossier… » (explorateur **intégré**, ancré sur le
+  home des projets réglable dans l'onglet **Réglages** : liste des sous-dossiers du home, badge
+  « projet PAUL » sur ceux qui portent un descripteur, fichier lu par le serveur ; en export
+  statique, sélecteur de dossier du navigateur), « Ouvrir un projet (.paul)… » (descripteur seul,
+  les fichiers demandent le dossier), ou un `.ni`
   chargé par « Ouvrir… » : s'il appartient à un projet, celui-ci s'affiche ; sinon NISMA propose
   de créer le projet manquant (`POST /api/projects/create` : dossier, `<Projet>.paul` et script).
 - **Onglet Projet** (panneau de droite) : titre, description et **liste des fichiers joints** du
@@ -109,6 +111,28 @@ du répertoire parent. L'origine autorisée pour la session liée se règle par
   contenant le binaire et la date dans le fichier de l'assemblage ; si git est absent, le
   commit est annoncé « inconnu » plutôt qu'inventé.
 
+## Réglages (onglet Réglages)
+
+- **Home des projets NetBioDyn** : répertoire de départ de l'explorateur « Ouvrir un dossier… ».
+  Par défaut le dossier `NetBioDyn_Models` du dépôt (calculé pour l'utilisateur courant, donc
+  propre à chaque poste) ; champ absolu, `~` accepté, bouton « Home par défaut ». Enregistré
+  dans `~/.config/paul/settings.json` (permissions 600 sur Unix ; surcharge de chemin pour les
+  tests : `PAUL_SETTINGS_FILE`), jamais dans le dépôt.
+- **Assistant IA (construction standalone seulement)** : champs point d'API compatible OpenAI
+  (le chemin `/chat/completions` est ajouté), modèle et clé d'API (saisie masquée, jamais
+  réaffichée : l'API n'expose que `apiKeySet`), bouton « Effacer la clé ». Les réglages
+  enregistrés priment sur `appsettings.json` et les variables `NISMA_ASSISTANT_*` ; l'assistant
+  devient actif (onglet Assistant) dès que l'URL et le modèle sont valides, sans redémarrage.
+- L'onglet est inactif en export statique (message à la place) ; la construction publique
+  n'affiche que le home (aucun endpoint `/api/settings` d'assistant n'y est compilé).
+
+Endpoints : `GET /api/settings` (`home`, `defaultHome`, `standalone`, et `assistant` en
+standalone), `POST /api/settings` (`home`, `assistantUrl`, `assistantModel`, `assistantApiKey`,
+`clearAssistantApiKey`, `assistantEnabled`), `GET /api/home/browse?path=`,
+`GET /api/home/folder?path=`, `GET /api/home/file?path=&name=` ; tout chemin hors du home ou
+remontant (`..`, absolu) est refusé. Tests : `verify_settings.py` et
+`verify_standalone_settings.py`.
+
 ## Assistant IA (construction standalone uniquement)
 
 NISMA a deux constructions distinctes :
@@ -122,7 +146,8 @@ NISMA a deux constructions distinctes :
   `/api/assistant/config` renvoie `{available:false}` et l'onglet reste masqué.
 
 Variables d'environnement (ou section `Nisma:Assistant:*` dans `appsettings.json`, sans
-commiter de secret) :
+commiter de secret) ; les champs de l'onglet **Réglages** (fichier utilisateur, cf. plus haut)
+priment quand ils sont renseignés :
 
 | Variable | Rôle |
 |---|---|
@@ -135,7 +160,8 @@ commiter de secret) :
 
 Endpoints (uniquement si compilés et configurés) :
 
-- `GET /api/assistant/config` → `{available, model}` (aucune clé, aucune URL amont) ;
+- `GET /api/assistant/config` → `{available, model}` (aucune clé, aucune URL amont ; état
+  recalculé à chaque appel après un changement dans Réglages) ;
 - `POST /api/assistant` avec `{messages:[{role:"user"|"assistant",content}], script?, selection?, compileError?}`
   → `{ok:true, reply, model}` ou `{ok:false, error}`. Le service ajoute un prompt système
   NISMA, joint le script/sélection/dernière erreur, appelle `<URL>/chat/completions` avec

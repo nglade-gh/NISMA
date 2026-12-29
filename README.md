@@ -36,6 +36,10 @@ fichiers associés). Les modèles `.netbiodyn` non portables sont rangés dans
 exemples et un onglet **Projet** qui liste et ouvre leurs fichiers. Détail, schéma XML et types
 de fichiers acceptés : `docs/projets-recherche.md`.
 
+Réglages de l'éditeur (onglet **Réglages** de PAUL) : home des projets NetBioDyn pour
+l'explorateur « Ouvrir un dossier… » et, en construction standalone seulement, point d'API IA et
+clé (`~/.config/paul/settings.json`) ; détail dans `NISMA_Ide/README.md`.
+
 ## 1. Architecture du projet
 
 ```
