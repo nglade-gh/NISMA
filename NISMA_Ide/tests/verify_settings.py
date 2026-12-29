@@ -3,7 +3,7 @@
 
 Démarre l'atelier (construction publique) sur un port libre avec PAUL_SETTINGS_FILE pointant
 sur un fichier temporaire et un home temporaire contenant un projet de test : GET /api/settings
-(home par défaut = NetBioDyn_Models du dépôt, pas d'assistant en construction publique),
+(home par défaut = NetBioDyn_Models du dépôt, version locale avec assistant compilé mais inactif sans configuration),
 POST /api/settings (home valide, chemin relatif refusé, dossier inexistant refusé, retour au
 défaut), /api/home/browse, /api/home/folder, /api/home/file et refus des chemins hors home.
 L'interface servie contient l'onglet Réglages. Tout est supprimé à la fin.
@@ -109,10 +109,14 @@ def main():
         settings = json.loads(body)
         check(pathlib.Path(settings["home"]).is_dir(), "home par défaut existant")
         check(settings["defaultHome"] == settings["home"], "home initial = home par défaut")
-        check(settings["standalone"] is False, "construction publique : standalone=false")
-        check("assistant" not in settings, "construction publique : pas de bloc assistant")
-        status, _ = request("/api/assistant/config")
-        check(status == 404, f"construction publique : /api/assistant/config absent ({status})")
+        check(settings["standalone"] is True, "version locale : standalone=true")
+        check("assistant" in settings, "version locale : bloc assistant présent")
+        check(settings["assistant"].get("apiKeySet") is False and
+              settings["assistant"].get("enabled") is False,
+              "assistant inactif sans URL ni modèle")
+        status, body = request("/api/assistant/config")
+        check(status == 200 and json.loads(body)["available"] is False,
+              f"assistant compilé mais non configuré ({status})")
 
         status, body = post_json("/api/settings", {"home": str(home)})
         check(status == 200 and json.loads(body)["home"] == str(home), "home temporaire enregistré")

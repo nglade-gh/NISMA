@@ -97,6 +97,7 @@
       </div>
       <div class="tab" id="tab-settings">
         <div class="settings-form">
+          <p class="settings-mode" id="settings-mode"></p>
           <p class="empty" id="settings-static-note" hidden>Export statique : les réglages serveur (home, assistant IA) ne sont pas disponibles.</p>
           <div id="settings-server">
             <h3>Home des projets NetBioDyn</h3>
@@ -105,7 +106,7 @@
             <p><button id="settings-home-save" class="primary" type="button">Enregistrer le home</button>
                <button id="settings-home-reset" type="button">Home par défaut</button></p>
             <div id="settings-assistant" hidden>
-              <h3>Assistant IA <span class="settings-tag">build standalone</span></h3>
+              <h3>Assistant IA <span class="settings-tag">version locale</span></h3>
               <p class="settings-hint">Point d'API compatible OpenAI (le chemin <code>/chat/completions</code> est ajouté) et modèle ; la clé n'est jamais réaffichée.</p>
               <p><label>Point d'API <input id="settings-assistant-url" type="text" spellcheck="false" placeholder="https://api.openai.com/v1"></label></p>
               <p><label>Modèle <input id="settings-assistant-model" type="text" spellcheck="false" placeholder="gpt-4o-mini"></label></p>
