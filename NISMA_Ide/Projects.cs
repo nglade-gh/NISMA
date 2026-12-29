@@ -289,6 +289,39 @@ public static class Projects
         return (Parse(directory, id, false), null, 201);
     }
 
+    /// <summary>Enregistre le texte d'un fichier texte existant d'un projet actif (UTF-8 sans BOM).</summary>
+    public static (ProjectInfo? Project, string? Error, int Status) SaveFile(
+        string contentRoot, string id, string? rawName, string? content)
+    {
+        var project = Find(contentRoot, id);
+        if (project is null) return (null, "projet inconnu : " + id, 404);
+        if (project.Archived) return (null, "projet archivé : écriture refusée", 400);
+        var name = (rawName ?? "").Trim();
+        if (string.IsNullOrEmpty(name) || name.Length > 300 || name != Path.GetFileName(name) ||
+            name.IndexOfAny(Path.GetInvalidFileNameChars()) >= 0 || name.IndexOfAny(new[] { '/', '\\' }) >= 0 ||
+            name.StartsWith(".", StringComparison.Ordinal) ||
+            name.Equals(id + DescriptorExtension, StringComparison.OrdinalIgnoreCase) ||
+            name.Equals(id + ".xml", StringComparison.OrdinalIgnoreCase))
+            return (null, "nom de fichier invalide ou réservé", 400);
+        if (content is null) return (null, "contenu manquant", 400);
+        if (content.Length > 5_000_000) return (null, "contenu trop volumineux (5 Mo au plus)", 413);
+        var directory = ProjectDirectory(contentRoot, project);
+        if (directory is null) return (null, "dossier du projet introuvable", 404);
+        var target = Path.GetFullPath(Path.Combine(directory, name));
+        if (!string.Equals(Path.GetDirectoryName(target), Path.GetFullPath(directory), StringComparison.Ordinal))
+            return (null, "nom de fichier invalide", 400);
+        if (!File.Exists(target)) return (null, "fichier inconnu : " + name, 404);
+        try
+        {
+            File.WriteAllText(target, content, new System.Text.UTF8Encoding(false));
+        }
+        catch (Exception error)
+        {
+            return (null, "écriture impossible : " + error.Message, 500);
+        }
+        return (Parse(directory, id, false), null, 200);
+    }
+
     /// <summary>Type MIME servi pour un fichier du projet (texte par défaut, binaire pour les images/PDF).</summary>
     public static string ContentType(string name) => Path.GetExtension(name).ToLowerInvariant() switch
     {

@@ -372,12 +372,34 @@ public static class Program
                 : Results.Json(HomeProjectPayload(info), statusCode: status);
         });
 
+        // Enregistrement du texte d'un fichier texte existant d'un dossier du home.
+        app.MapPut("/api/home/file", (string? path, string? name, TextSaveRequest request) =>
+        {
+            if (request.Content is null)
+                return Results.BadRequest(new { ok = false, error = "contenu manquant" });
+            var (info, error, status) = HomeBrowser.SaveFile(settingsStore.Home, path, name, request.Content);
+            return info is null
+                ? Results.Json(new { ok = false, error }, statusCode: status)
+                : Results.Json(HomeProjectPayload(info), statusCode: status);
+        });
+
         app.MapGet("/api/home/file", (string? path, string? name) =>
         {
             var file = HomeBrowser.FilePath(settingsStore.Home, path, name);
             return file is null
                 ? Results.NotFound(new { ok = false, error = "fichier inconnu" })
                 : Results.File(file, Projects.ContentType(name!));
+        });
+
+        // Enregistrement du texte d'un fichier texte existant d'un projet actif de Projects/.
+        app.MapPut("/api/project/{id}/file/{name}", (string id, string name, TextSaveRequest request) =>
+        {
+            if (request.Content is null)
+                return Results.BadRequest(new { ok = false, error = "contenu manquant" });
+            var (project, error, status2) = Projects.SaveFile(app.Environment.ContentRootPath, id, name, request.Content);
+            return project is null
+                ? Results.Json(new { ok = false, error }, statusCode: status2)
+                : Results.Json(new { ok = true, project }, statusCode: status2);
         });
 
         // Écriture du modèle compilé (.nbd2) dans un projet actif de Projects/.

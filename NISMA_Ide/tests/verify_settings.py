@@ -162,6 +162,16 @@ def main():
 
         status, body = request("/api/home/file?path=Projet_Test&name=note.txt")
         check(status == 200 and body.decode("utf-8") == "bonjour home\n", "fichier du home servi")
+        status, body = request("/api/home/file?path=Projet_Test&name=note.txt", method="PUT",
+                               data=json.dumps({"content": "bonjour home modifié\n"}).encode(),
+                               headers={"Content-Type": "application/json"})
+        check(status == 200, f"enregistrement home ({status}) : {body[:160]!r}")
+        check((home / "Projet_Test" / "note.txt").read_text(encoding="utf-8") == "bonjour home modifié\n",
+              "note.txt du home modifié sur disque")
+        status, _ = request("/api/home/file?path=Projet_Test&name=absent.txt", method="PUT",
+                            data=json.dumps({"content": "x"}).encode(),
+                            headers={"Content-Type": "application/json"})
+        check(status == 404, f"enregistrement home d'un fichier absent refusé 404 (reçu {status})")
         status, _ = request("/api/home/file?path=Projet_Test&name=../Projet_Test.paul")
         check(status in (400, 404), "nom de fichier avec chemin refusé")
         status, _ = request("/api/home/browse?path=../")
