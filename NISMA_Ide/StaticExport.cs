@@ -134,6 +134,7 @@ public static class StaticExport
         WriteJson(Path.Combine(target, "nisma-config.json"), new
         {
             mode = "static",
+            backend = false,
             allowedReturnOrigins = origins,
             about,
         });

@@ -182,6 +182,11 @@
       if (staticMode) {
         if (note) note.hidden = false;
         if (server) server.hidden = true;
+        var modeLabel = document.getElementById('settings-mode');
+        if (modeLabel) {
+          modeLabel.textContent = 'Version statique (sans backend) : compilation WASM dans le navigateur ; ' +
+            'pas d\'assistant IA, pas de jeton de transfert NetBioDyn, écriture des projets désactivée.';
+        }
       } else {
         if (note) note.hidden = true;
         if (server) server.hidden = false;
@@ -1409,6 +1414,13 @@
 
   function renderSettings(data) {
     settingsState = data;
+    var modeLabel = document.getElementById('settings-mode');
+    if (modeLabel) {
+      modeLabel.textContent = 'Version locale (backend complet) : compilation serveur, projets et home modifiables, ' +
+        'transfert NetBioDyn par postMessage et par jeton' +
+        (data.standalone ? ', assistant IA disponible (à configurer ci-dessous).' :
+          ' ; assistant IA non compilé dans cette construction.');
+    }
     var homeInput = document.getElementById('settings-home');
     if (homeInput) homeInput.value = data.home || '';
     var assistantBox = document.getElementById('settings-assistant');

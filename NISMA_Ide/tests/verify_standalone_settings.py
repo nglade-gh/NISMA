@@ -1,8 +1,8 @@
 #!/usr/bin/env python3
-"""Vérifie les réglages de l'assistant IA dans la construction standalone de PAUL.
+"""Vérifie les réglages de l'assistant IA dans la version locale (backend complet) de PAUL.
 
-Démarre l'atelier standalone (binaire fourni en argument ou /tmp/paul-standalone/nisma-ide.dll,
-construit avec -p:NismaAssistant=true) avec PAUL_SETTINGS_FILE temporaire : GET /api/settings
+Démarre l'atelier local (binaire fourni en argument ou bin/Debug/net8.0/nisma-ide.dll,
+construction par défaut avec NismaAssistant=true) avec PAUL_SETTINGS_FILE temporaire : GET /api/settings
 expose standalone=true et un bloc assistant sans clé ; POST /api/settings enregistre point
 d'API, modèle et clé (la clé n'est jamais renvoyée), active l'assistant (/api/assistant/config
 et /api/session-config), la clé effacée ou un point d'API invalide sont contrôlés.
@@ -23,7 +23,7 @@ import urllib.error
 import urllib.request
 
 ROOT = pathlib.Path(__file__).resolve().parents[2]
-DEFAULT_DLL = pathlib.Path("/tmp/paul-standalone/nisma-ide.dll")
+DEFAULT_DLL = ROOT / "NISMA_Ide" / "bin" / "Debug" / "net8.0" / "nisma-ide.dll"
 
 
 def free_port():

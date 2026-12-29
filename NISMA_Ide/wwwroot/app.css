@@ -962,6 +962,16 @@ main {
 
 /* ---------------------------------------------------------------- réglages et explorateur du home */
 
+.settings-mode {
+  font-size: 0.82rem;
+  color: #445;
+  background: #f4f7fb;
+  border: 1px solid #dbe4ef;
+  border-radius: 4px;
+  padding: 6px 10px;
+  margin: 0 0 12px;
+}
+
 .settings-form { padding: 0.2rem 0.1rem; }
 .settings-form h3 { margin: 0.9rem 0 0.25rem; font-size: 0.95rem; }
 .settings-form h3:first-child { margin-top: 0; }

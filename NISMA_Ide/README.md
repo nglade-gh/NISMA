@@ -140,17 +140,21 @@ standalone), `POST /api/settings` (`home`, `assistantUrl`, `assistantModel`, `as
 remontant (`..`, absolu) est refusé. Tests : `verify_settings.py` et
 `verify_standalone_settings.py`.
 
-## Assistant IA (construction standalone uniquement)
+## Assistant IA (version locale avec backend ; absent de l'export statique)
 
-NISMA a deux constructions distinctes :
+Deux versions déployables de PAUL, distinguées dans l'onglet **Réglages** :
 
-- **publique / VirtuLab** (valeur par défaut, `NismaAssistant=false`) : aucun endpoint
-  `/api/assistant*` n'est compilé ; l'onglet **Assistant** reste masqué côté interface.
-  C'est la version destinée à VirtuLab reliée à NetBioDyn Forever sur La Forge Éducation.
-- **standalone personnelle** (`dotnet build NISMA.sln -c Release -p:NismaAssistant=true`) :
-  l'endpoint IA est compilé mais reste **optionnel** ; il n'est actif que si un service
-  compatible OpenAI est configuré côté serveur. Sans configuration,
-  `/api/assistant/config` renvoie `{available:false}` et l'onglet reste masqué.
+- **locale** (valeur par défaut, `dotnet run --project NISMA_Ide` ou
+  `dotnet build NISMA.sln`) : backend complet — assistant IA compilé (`NismaAssistant=true`),
+  réglages/home, projets modifiables, transfert NetBioDyn par `postMessage` et par jeton
+  (`/api/handoff`). L'endpoint IA reste **optionnel** : il n'est actif que si un service
+  compatible OpenAI est configuré (champs de Réglages ou `NISMA_ASSISTANT_*`). Sans
+  configuration, `/api/assistant/config` renvoie `{available:false}` et l'onglet reste masqué.
+  `-p:NismaAssistant=false` permet encore un service sans aucun endpoint `/api/assistant*`.
+- **statique** (`./publish_static.sh dist/static`) : aucun backend, pas d'assistant, pas de
+  jeton de transfert, écritures de projets désactivées ; destinée à VirtuLab / La Forge
+  Éducation. Seul le retour `postMessage` de la session liée fonctionne (origines listées
+  dans `nisma-config.json`).
 
 Variables d'environnement (ou section `Nisma:Assistant:*` dans `appsettings.json`, sans
 commiter de secret) ; les champs de l'onglet **Réglages** (fichier utilisateur, cf. plus haut)

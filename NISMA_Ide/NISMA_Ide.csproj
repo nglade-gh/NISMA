@@ -5,9 +5,11 @@
     <ImplicitUsings>enable</ImplicitUsings>
     <RootNamespace>NISMA_Ide</RootNamespace>
     <AssemblyName>nisma-ide</AssemblyName>
-    <!-- Deux constructions : publique (défaut, aucun endpoint IA) et standalone personnelle
-         (-p:NismaAssistant=true, endpoint IA optionnel selon NISMA_ASSISTANT_URL/MODEL). -->
-    <NismaAssistant Condition="'$(NismaAssistant)' == ''">false</NismaAssistant>
+    <!-- Deux versions déployables : locale (défaut, backend complet avec assistant IA optionnel,
+         cf. NISMA_ASSISTANT_URL/MODEL ou l'onglet Réglages) et export statique (publish_static.sh,
+         sans backend ; l'assistant n'y existe pas). -p:NismaAssistant=false retire l'assistant
+         d'un service sans IA. -->
+    <NismaAssistant Condition="'$(NismaAssistant)' == ''">true</NismaAssistant>
   </PropertyGroup>
   <PropertyGroup Condition="'$(NismaAssistant)' == 'true'">
     <DefineConstants>$(DefineConstants);NISMA_ASSISTANT</DefineConstants>

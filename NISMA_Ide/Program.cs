@@ -140,6 +140,7 @@ public static class Program
             return Results.Ok(new
             {
                 mode = "service",
+                backend = true,
                 allowedReturnOrigins = allowedOrigins,
                 assistant = AssistantEnabledNow(),
                 about = new
