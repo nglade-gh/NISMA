@@ -1390,3 +1390,14 @@ html[data-theme="dark"] .addfile-file.active { background: #2c3a5c; }
 .settings-help-body pre { overflow-x: auto; padding: 8px 10px; background: #8881; border-radius: 4px; }
 .settings-help-body code { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; }
 .settings-help-body ul { margin: 4px 0 8px 1.2em; padding-left: 1em; }
+
+/* En-tête des réglages assistant, bouton Aide et dialogue d'aide */
+.settings-assistant-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+.settings-assistant-head h3 { margin: 0 0 10px; }
+.settings-form button.settings-help-open { background: #2563eb; border: 1px solid #1d4ed8; color: #fff; font-weight: 600; }
+.settings-form button.settings-help-open:hover:not(:disabled) { background: #1d4ed8; border-color: #1d4ed8; }
+html[data-theme="dark"] .settings-form button.settings-help-open { background: #2563eb; border-color: #1d4ed8; color: #fff; }
+.about.help-dialog { max-width: 780px; width: min(780px, 92vw); max-height: 86vh; overflow-y: auto; }
+.settings-mcp-add-row { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; }
+.settings-mcp-add-row label { display: flex; align-items: center; gap: 8px; }
+.settings-mcp-add-row select { min-width: 16em; }

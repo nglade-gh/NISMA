@@ -483,6 +483,82 @@ public sealed class McpStdioClient : IAsyncDisposable
     }
 }
 
+/// <summary>Modèle de serveur MCP prêt à l'emploi proposé dans les réglages.</summary>
+public sealed record McpPresetInfo(
+    string Id,
+    string Label,
+    string Description,
+    string Name,
+    string Icon,
+    string Command,
+    List<string> Arguments,
+    bool Enabled);
+
+/// <summary>Catalogue des serveurs MCP stdio prêts à l'emploi (commandes uvx/npx résolues).</summary>
+public static class McpPresets
+{
+    public static List<McpPresetInfo> All()
+    {
+        var uvx = FindExecutable("uvx") ?? "uvx";
+        var npx = FindExecutable("npx") ?? "npx";
+        var home = Environment.GetFolderPath(Environment.SpecialFolder.UserProfile);
+        if (string.IsNullOrEmpty(home)) home = Environment.GetEnvironmentVariable("HOME") ?? "";
+        var braveKey = string.IsNullOrEmpty(home)
+            ? "brave.key"
+            : Path.Combine(home, ".config", "paul", "brave.key");
+        return new List<McpPresetInfo>
+        {
+            new("fetch", "Fetch — lire une URL",
+                "Lit une page ou un fichier en ligne à partir de son URL et le convertit en Markdown. Aucune clé.",
+                "fetch", "🌐", uvx, new List<string> { "mcp-server-fetch" }, true),
+            new("arxiv", "arXiv — articles scientifiques",
+                "Recherche, résumés, téléchargement et lecture d'articles arXiv. Aucune clé.",
+                "arxiv", "📄", uvx, new List<string> { "arxiv-mcp-server" }, true),
+            new("pubmed", "PubMed — littérature biomédicale",
+                "Recherche et notices PubMed via NCBI E-utilities. Aucune clé obligatoire (NCBI_EMAIL/NCBI_API_KEY optionnels).",
+                "pubmed", "🩺", uvx, new List<string> { "pubmed-access-mcp" }, true),
+            new("ddg", "DuckDuckGo — recherche web",
+                "Recherche web et lecture de pages via DuckDuckGo, sans clé API.",
+                "ddg", "🔎", uvx, new List<string> { "duckduckgo-mcp-server" }, true),
+            new("semantic-scholar", "Semantic Scholar — citations",
+                "Recherche d'articles, citations, auteurs et recommandations (clé API optionnelle).",
+                "semantic-scholar", "🎓", uvx, new List<string> { "s2-mcp-server" }, true),
+            new("brave-search", "Brave Search — web (clé API)",
+                "Recherche web Brave ; renseigner le fichier de clé API indiqué (permis 600). Nécessite Node/npx.",
+                "brave-search", "💡", npx,
+                new List<string>
+                {
+                    "-y", "@brave/brave-search-mcp-server", "--transport", "stdio",
+                    "--brave-api-key-file", braveKey,
+                }, true),
+        };
+    }
+
+    private static string? FindExecutable(string name)
+    {
+        var directories = new List<string>();
+        var path = Environment.GetEnvironmentVariable("PATH") ?? "";
+        directories.AddRange(path.Split(Path.PathSeparator, StringSplitOptions.RemoveEmptyEntries));
+        var home = Environment.GetFolderPath(Environment.SpecialFolder.UserProfile);
+        if (!string.IsNullOrEmpty(home))
+        {
+            directories.Add(Path.Combine(home, ".local", "bin"));
+            directories.Add(Path.Combine(home, ".cargo", "bin"));
+        }
+        directories.AddRange(new[] { "/opt/homebrew/bin", "/usr/local/bin", "/usr/bin", "/bin" });
+        foreach (var directory in directories.Distinct())
+        {
+            try
+            {
+                var candidate = Path.Combine(directory, name);
+                if (File.Exists(candidate)) return Path.GetFullPath(candidate);
+            }
+            catch { }
+        }
+        return null;
+    }
+}
+
 /// <summary>
 /// Gestionnaire des serveurs MCP déclarés dans les réglages de PAUL : un processus par serveur
 /// activé, outils mis en cache, appels sérialisés par serveur.

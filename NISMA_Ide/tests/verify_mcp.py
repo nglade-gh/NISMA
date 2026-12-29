@@ -123,6 +123,18 @@ def main():
         else:
             raise SystemExit("PAUL n'a pas démarré : " + open(log.name).read()[-2000:])
 
+        status, body = request("/api/mcp/presets")
+        catalog = json.loads(body)
+        presets = {preset["id"]: preset for preset in (catalog.get("presets") or [])}
+        check(status == 200 and catalog.get("ok") is True and
+              all(key in presets for key in ("fetch", "arxiv", "pubmed", "ddg", "semantic-scholar", "brave-search")),
+              f"catalogue de serveurs MCP prêts à l'emploi ({sorted(presets)})")
+        check(presets.get("arxiv", {}).get("arguments") == ["arxiv-mcp-server"] and
+              presets.get("pubmed", {}).get("arguments") == ["pubmed-access-mcp"] and
+              presets.get("arxiv", {}).get("icon") == "📄" and
+              "--brave-api-key-file" in (presets.get("brave-search", {}).get("arguments") or []),
+              "modèles arXiv, PubMed et Brave correctement préremplis")
+
         status, body = request("/api/settings")
         settings = json.loads(body)
         check(status == 200 and settings["assistant"].get("mcpServers") == [],

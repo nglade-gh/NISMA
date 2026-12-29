@@ -166,9 +166,14 @@ Configuration dans **Réglages → Assistant IA → Serveurs MCP (stdio)** (10 s
 - présentation en **liste repliable** : chaque serveur est un élément accordéon (en-tête icône +
   nom, clic pour ouvrir/fermer ; un nouveau serveur s'ouvre déplié, les serveurs enregistrés
   sont repliés par défaut) ;
-- une **aide contextuelle détaillée** est disponible dans le panneau Réglages → Assistant IA
-  (bloc « Aide détaillée : installer et configurer des serveurs MCP »), avec installation de
-  `uv`, exemples arXiv/PubMed/fetch/DuckDuckGo/Semantic Scholar/Brave et dépannage ;
+- un bouton bleu **Aide** en haut du panneau Réglages → Assistant IA ouvre une aide détaillée
+  (dialogue) : installation de `uv`, exemples arXiv/PubMed/fetch/DuckDuckGo/Semantic Scholar/
+  Brave, dépannage et sécurité ;
+- une liste déroulante **Serveur MCP prêt à l'emploi** (`GET /api/mcp/presets`) propose
+  « Personnalisé » (saisie manuelle) ou les modèles `fetch`, `arxiv`, `pubmed`, `ddg`,
+  `semantic-scholar`, `brave-search` : le clic sur « Ajouter ce serveur MCP » crée un élément
+  prérempli (nom, icône, commande `uvx`/`npx` résolue sur la machine, arguments) à tester puis
+  enregistrer ;
 - **Commande** et **arguments** (un argument par ligne, sans passer par un shell ; 64 arguments
   au plus) ;
 - **Activé** : un serveur désactivé n'est ni lancé ni exposé.

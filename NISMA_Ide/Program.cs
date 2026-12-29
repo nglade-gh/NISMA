@@ -794,6 +794,24 @@ public static class Program
             return Results.Ok(payload);
         });
 
+        // Catalogue des serveurs MCP stdio prêts à l'emploi (arXiv, PubMed, fetch…) ; la
+        // commande uvx/npx est résolue sur la machine où tourne PAUL.
+        app.MapGet("/api/mcp/presets", () => Results.Ok(new
+        {
+            ok = true,
+            presets = McpPresets.All().Select(preset => new
+            {
+                id = preset.Id,
+                label = preset.Label,
+                description = preset.Description,
+                name = preset.Name,
+                icon = preset.Icon,
+                command = preset.Command,
+                arguments = preset.Arguments,
+                enabled = preset.Enabled,
+            }),
+        }));
+
         // Test d'un serveur MCP stdio (commande locale fournie par l'utilisateur) : démarre le
         // processus, fait initialize + tools/list puis l'arrête proprement.
         app.MapPost("/api/mcp/test", async (HttpContext context) =>

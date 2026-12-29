@@ -165,9 +165,13 @@ du répertoire parent. L'origine autorisée pour la session liée se règle par
   variables `NISMA_ASSISTANT_*` ; l'assistant devient actif (onglet Assistant) dès que l'URL
   et le modèle sont valides, sans redémarrage. Champ **Plafond de tokens** (64–128 000, défaut
   4096, vide = défaut/`NISMA_ASSISTANT_MAX_TOKENS`), enregistré lui aussi dans les réglages.
-  Section **Serveurs MCP (stdio)** : liste repliable (accordéon icône + nom, champs nom, icône,
-  commande, arguments un par ligne, activé dans le corps déplié), bouton « Ajouter un serveur
-  MCP », bouton « Tester » par serveur (`POST /api/mcp/test`),
+  Bouton bleu **Aide** en haut du panneau (dialogue d'aide détaillée : installation `uv`,
+  exemples arXiv/PubMed/fetch/DuckDuckGo/Semantic Scholar/Brave, dépannage). Section
+  **Serveurs MCP (stdio)** : liste déroulante de modèles prêts à l'emploi (`GET /api/mcp/presets`,
+  « Personnalisé » + `fetch`, `arxiv`, `pubmed`, `ddg`, `semantic-scholar`, `brave-search`) et
+  bouton « Ajouter ce serveur MCP » qui crée un élément prérempli ; liste repliable (accordéon
+  icône + nom, champs nom, icône, commande, arguments un par ligne, activé dans le corps
+  déplié), bouton « Tester » par serveur (`POST /api/mcp/test`),
   ajout/suppression et enregistrement avec l'assistant ; 10 serveurs au plus. Les outils MCP
   sont exposés au modèle sous `mcp__<serveur>__<outil>` et exécutés côté backend PAUL
   (`POST /api/mcp/call`), pas dans le navigateur ; seule la transport stdio est gérée pour

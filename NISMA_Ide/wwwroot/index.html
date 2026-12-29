@@ -115,7 +115,10 @@
         <div class="settings-panel" data-settings-panel="assistant" id="settings-panel-assistant">
           <div class="settings-form">
             <div id="settings-assistant" hidden>
-              <h3>Assistant IA <span class="settings-tag">version locale</span></h3>
+              <div class="settings-assistant-head">
+                <h3>Assistant IA <span class="settings-tag">version locale</span></h3>
+                <button id="settings-ai-help-open" type="button" class="settings-help-open">Aide</button>
+              </div>
               <p class="settings-hint">Point d'API compatible OpenAI (le chemin <code>/chat/completions</code> est ajouté) et modèle ; la clé n'est jamais réaffichée. La détection des modèles interroge <code>/models</code> ; les niveaux de réflexion viennent des métadonnées du fournisseur quand elles existent (OpenRouter, Ollama), sinon d'une estimation.</p>
               <p><label>Point d'API <input id="settings-assistant-url" type="text" spellcheck="false" placeholder="https://api.openai.com/v1"></label></p>
               <p><label>Modèle <input id="settings-assistant-model" type="text" spellcheck="false" list="settings-assistant-models" placeholder="gpt-4o-mini"></label>
@@ -137,87 +140,14 @@
               <h4>Serveurs MCP (stdio)</h4>
               <p class="settings-hint">Serveurs MCP locaux lancés par PAUL (commande + arguments, un argument par ligne). Les outils sont exposés à l'assistant sous le nom <code>mcp__serveur__outil</code> et exécutés côté serveur PAUL ; les serveurs ne sont lancés que s'ils sont activés. Un serveur MCP est un programme local : ne déclarer que des commandes de confiance.</p>
               <div id="settings-mcp-list"></div>
-              <p class="settings-buttons"><button id="settings-mcp-add" type="button">Ajouter un serveur MCP</button></p>
-              <details class="settings-help" id="settings-mcp-help">
-                <summary>Aide détaillée : installer et configurer des serveurs MCP (arXiv, PubMed, fetch…)</summary>
-                <div class="settings-help-body">
-                  <p><strong>1. Installer <code>uv</code> et <code>uvx</code> (une fois, sur le PC qui exécute PAUL).</strong></p>
-                  <pre><code>curl -LsSf https://astral.sh/uv/install.sh | sh
-export PATH="$HOME/.local/bin:$PATH"
-command -v uvx
-uvx arxiv-mcp-server --help</code></pre>
-                  <p>Si <code>curl</code> manque : <code>wget -qO- https://astral.sh/uv/install.sh | sh</code>. La dernière commande pré-télécharge le paquet arXiv ; le premier lancement peut prendre jusqu'à 60 s.</p>
-
-                  <p><strong>2. Principe.</strong> Un serveur MCP stdio est un programme local lancé par PAUL ; il expose des outils à l'assistant sous le nom <code>mcp__&lt;nom&gt;__&lt;outil&gt;</code> (ex. <code>mcp__arxiv__search_papers</code>). Les appels sont exécutés par le backend PAUL, jamais dans le navigateur. Chaque serveur est un <strong>élément repliable</strong> : cliquez sur son en-tête (icône + nom) pour l'ouvrir ou le refermer.</p>
-
-                  <p><strong>3. Remplir un serveur.</strong></p>
-                  <ul>
-                    <li><strong>Icône</strong> : emoji ou symbole affiché dans l'en-tête replié (ex. 🔬, 📄, 🌐, 🩺).</li>
-                    <li><strong>Nom</strong> : 1 à 32 caractères, lettres/chiffres/<code>-</code>/<code>_</code>/<code>.</code> sans <code>__</code>, unique. Il entre dans le nom des outils.</li>
-                    <li><strong>Commande</strong> : <strong>chemin absolu</strong> vers l'exécutable, jamais <code>~</code> (PAUL n'étend pas le tilde). Pour <code>uvx</code> : recopiez la sortie de <code>command -v uvx</code>, souvent <code>/home/gladen/.local/bin/uvx</code>.</li>
-                    <li><strong>Arguments</strong> : un argument par ligne (sans shell).</li>
-                    <li><strong>Activé</strong> : un serveur désactivé n'est ni lancé ni exposé au modèle.</li>
-                    <li>Cliquez <strong>Tester</strong> : PAUL démarre le serveur, affiche le protocole MCP et les outils détectés, puis l'arrête. Ensuite <strong>Enregistrer l'assistant</strong> pour conserver la liste.</li>
-                  </ul>
-
-                  <p><strong>4. Exemples prêts à l'emploi</strong> (chaque ligne de la zone Arguments = un argument) :</p>
-                  <p><em>arXiv — recherche et lecture d'articles</em></p>
-                  <ul>
-                    <li>Icône : <code>📄</code> — Nom : <code>arxiv</code></li>
-                    <li>Commande : <code>/chemin/absolu/uvx</code></li>
-                    <li>Arguments :</li>
-                  </ul>
-                  <pre><code>arxiv-mcp-server</code></pre>
-                  <p>Optionnel, pour stocker les documents dans un dossier dédié : ajoutez les trois lignes <code>--storage-path</code> puis un path absolu. Outils principaux : <code>search_papers</code>, <code>get_abstract</code>, <code>download_paper</code>, <code>read_paper</code>, <code>export_citations</code> → noms complets <code>mcp__arxiv__search_papers</code>, etc.</p>
-
-                  <p><em>PubMed — littérature biomédicale</em></p>
-                  <ul>
-                    <li>Icône : <code>🩺</code> — Nom : <code>pubmed</code></li>
-                    <li>Commande : <code>/chemin/absolu/uvx</code></li>
-                    <li>Arguments :</li>
-                  </ul>
-                  <pre><code>pubmed-access-mcp</code></pre>
-                  <p>Sans clé, NCBI limite à environ 3 requêtes/seconde. Pour un email de contact et/ou une clé NCBI gratuite, exportez-les <strong>avant de lancer PAUL</strong> (les serveurs MCP héritent de l'environnement de PAUL) : <code>NCBI_EMAIL="ton@email" NCBI_API_KEY="…" bash launch.sh</code>. Variante Node ≥ 24 : commande <code>npx</code> (chemin absolu), arguments <code>-y</code> puis <code>@cyanheads/pubmed-mcp-server</code>.</p>
-
-                  <p><em>Fetch — lire une page ou un fichier à partir d'une URL</em></p>
-                  <ul>
-                    <li>Icône : <code>🌐</code> — Nom : <code>fetch</code> — Commande : <code>/chemin/absolu/uvx</code> — Arguments : <code>mcp-server-fetch</code></li>
-                  </ul>
-
-                  <p><em>DuckDuckGo — recherche web sans clé</em></p>
-                  <ul>
-                    <li>Icône : <code>🔎</code> — Nom : <code>ddg</code> — Commande : <code>/chemin/absolu/uvx</code> — Arguments : <code>duckduckgo-mcp-server</code></li>
-                  </ul>
-
-                  <p><em>Semantic Scholar — citations, auteurs, recommandations</em></p>
-                  <ul>
-                    <li>Icône : <code>🎓</code> — Nom : <code>semantic-scholar</code> — Commande : <code>/chemin/absolu/uvx</code> — Arguments : <code>s2-mcp-server</code></li>
-                  </ul>
-                  <p>Fonctionne sans clé mais avec un débit limité ; pour une clé : <code>SEMANTIC_SCHOLAR_API_KEY="…" bash launch.sh</code>.</p>
-
-                  <p><em>Brave Search — recherche web (clé API)</em></p>
-                  <ul>
-                    <li>Icône : <code>💡</code> — Nom : <code>brave-search</code></li>
-                    <li>Commande : <code>/chemin/absolu/npx</code> (Node récent requis)</li>
-                    <li>Arguments : <code>-y</code>, <code>@brave/brave-search-mcp-server</code>, <code>--transport</code>, <code>stdio</code>, <code>--brave-api-key-file</code>, puis le chemin absolu du fichier de clé.</li>
-                  </ul>
-                  <pre><code>mkdir -p "$HOME/.config/paul" &amp;&amp; chmod 700 "$HOME/.config/paul"
-printf '%s' 'TA_CLE_BRAVE' &gt; "$HOME/.config/paul/brave.key"
-chmod 600 "$HOME/.config/paul/brave.key"</code></pre>
-
-                  <p><strong>5. Dans l'assistant.</strong> Demandez par exemple : « Utilise <code>mcp__arxiv__search_papers</code> pour chercher “boolean networks” puis crée un fichier Markdown dans le projet avec les références. » ou « Cherche sur PubMed les revues récentes sur … avec <code>mcp__pubmed__pubmed_search</code>. » Un bloc <code>🔧 mcp__… → ok</code> confirme l'appel. Le modèle peut aussi choisir l'outil lui-même s'il prend en charge le <em>tool calling</em>.</p>
-
-                  <p><strong>6. Dépannage.</strong></p>
-                  <ul>
-                    <li><strong>« commande introuvable » / test en échec</strong> : vérifiez le chemin absolu avec <code>command -v uvx</code> (ou <code>npx</code>), et testez la commande dans un terminal : <code>uvx arxiv-mcp-server --help</code>.</li>
-                    <li><strong>Premier démarrage long</strong> : <code>uvx</code>/<code>npx</code> téléchargent le paquet au premier lancement ; PAUL attend jusqu'à 60 s au démarrage et 60 s par appel.</li>
-                    <li><strong>L'assistant n'appelle pas l'outil</strong> : le modèle sélectionné doit accepter les outils (<code>tools</code> dans l'API Chat Completions). Sinon nommez l'outil explicitement dans la demande.</li>
-                    <li><strong>Résultat tronqué</strong> : les résultats d'outils sont limités à 20 000 caractères ; demandez un résumé ou une lecture par sections.</li>
-                    <li><strong>Variables d'environnement</strong> : les réglages PAUL n'ont pas encore de champ dédié ; exportez-les avant <code>bash launch.sh</code> ou utilisez un script lanceur comme commande.</li>
-                  </ul>
-                  <p><strong>Sécurité et limites.</strong> Un serveur MCP stdio est un programme local arbitraire exécuté avec vos droits : ne déclarez que des commandes de confiance. Les serveurs ne sont lancés que s'ils sont activés. Le contenu renvoyé par le web ou une base est une donnée non fiable pour le modèle. Seul le transport stdio est géré pour l'instant (pas de HTTP/OAuth ; OpenAlex officiel n'est donc pas encore utilisable directement). Plus de détails dans <code>docs/assistant-ia.md</code>.</p>
-                </div>
-              </details>
+              <p class="settings-mcp-add-row">
+                <label>Serveur MCP prêt à l'emploi
+                  <select id="settings-mcp-preset">
+                    <option value="custom">Personnalisé (configuration manuelle)</option>
+                  </select></label>
+                <button id="settings-mcp-add" type="button">Ajouter ce serveur MCP</button>
+              </p>
+              <p class="settings-hint" id="settings-mcp-preset-note">Choisissez un serveur dans la liste (arXiv, PubMed, fetch…) puis cliquez sur « Ajouter ce serveur MCP » : nom, icône, commande et arguments sont préremplis. « Personnalisé » crée un serveur vide à configurer à la main.</p>
               <p class="settings-hint" id="settings-assistant-state"></p>
               <p><button id="settings-assistant-save" class="primary" type="button">Enregistrer l'assistant</button>
                  <button id="settings-assistant-clear-key" type="button">Effacer la clé</button></p>
@@ -492,5 +422,90 @@ chmod 600 "$HOME/.config/paul/brave.key"</code></pre>
   </dialog>
 
   <script src="app.js"></script>
+  <dialog id="settings-ai-help-dialog" class="about help-dialog" aria-labelledby="settings-ai-help-title">
+    <form method="dialog">
+      <button class="about-close" aria-label="Fermer">×</button>
+      <h2 id="settings-ai-help-title">Aide — Assistant IA et serveurs MCP</h2>
+      <div class="settings-help-body">
+                  <p><strong>1. Installer <code>uv</code> et <code>uvx</code> (une fois, sur le PC qui exécute PAUL).</strong></p>
+                  <pre><code>curl -LsSf https://astral.sh/uv/install.sh | sh
+export PATH="$HOME/.local/bin:$PATH"
+command -v uvx
+uvx arxiv-mcp-server --help</code></pre>
+                  <p>Si <code>curl</code> manque : <code>wget -qO- https://astral.sh/uv/install.sh | sh</code>. La dernière commande pré-télécharge le paquet arXiv ; le premier lancement peut prendre jusqu'à 60 s.</p>
+
+                  <p><strong>2. Principe.</strong> Un serveur MCP stdio est un programme local lancé par PAUL ; il expose des outils à l'assistant sous le nom <code>mcp__&lt;nom&gt;__&lt;outil&gt;</code> (ex. <code>mcp__arxiv__search_papers</code>). Les appels sont exécutés par le backend PAUL, jamais dans le navigateur. Chaque serveur est un <strong>élément repliable</strong> : cliquez sur son en-tête (icône + nom) pour l'ouvrir ou le refermer.</p>
+
+                  <p><strong>3. Remplir un serveur.</strong></p>
+                  <ul>
+                    <li><strong>Icône</strong> : emoji ou symbole affiché dans l'en-tête replié (ex. 🔬, 📄, 🌐, 🩺).</li>
+                    <li><strong>Nom</strong> : 1 à 32 caractères, lettres/chiffres/<code>-</code>/<code>_</code>/<code>.</code> sans <code>__</code>, unique. Il entre dans le nom des outils.</li>
+                    <li><strong>Commande</strong> : <strong>chemin absolu</strong> vers l'exécutable, jamais <code>~</code> (PAUL n'étend pas le tilde). Pour <code>uvx</code> : recopiez la sortie de <code>command -v uvx</code>, souvent <code>/home/gladen/.local/bin/uvx</code>.</li>
+                    <li><strong>Arguments</strong> : un argument par ligne (sans shell).</li>
+                    <li><strong>Activé</strong> : un serveur désactivé n'est ni lancé ni exposé au modèle.</li>
+                    <li>Cliquez <strong>Tester</strong> : PAUL démarre le serveur, affiche le protocole MCP et les outils détectés, puis l'arrête. Ensuite <strong>Enregistrer l'assistant</strong> pour conserver la liste.</li>
+                  </ul>
+
+                  <p><strong>4. Exemples prêts à l'emploi</strong> (chaque ligne de la zone Arguments = un argument) :</p>
+                  <p><em>arXiv — recherche et lecture d'articles</em></p>
+                  <ul>
+                    <li>Icône : <code>📄</code> — Nom : <code>arxiv</code></li>
+                    <li>Commande : <code>/chemin/absolu/uvx</code></li>
+                    <li>Arguments :</li>
+                  </ul>
+                  <pre><code>arxiv-mcp-server</code></pre>
+                  <p>Optionnel, pour stocker les documents dans un dossier dédié : ajoutez les trois lignes <code>--storage-path</code> puis un path absolu. Outils principaux : <code>search_papers</code>, <code>get_abstract</code>, <code>download_paper</code>, <code>read_paper</code>, <code>export_citations</code> → noms complets <code>mcp__arxiv__search_papers</code>, etc.</p>
+
+                  <p><em>PubMed — littérature biomédicale</em></p>
+                  <ul>
+                    <li>Icône : <code>🩺</code> — Nom : <code>pubmed</code></li>
+                    <li>Commande : <code>/chemin/absolu/uvx</code></li>
+                    <li>Arguments :</li>
+                  </ul>
+                  <pre><code>pubmed-access-mcp</code></pre>
+                  <p>Sans clé, NCBI limite à environ 3 requêtes/seconde. Pour un email de contact et/ou une clé NCBI gratuite, exportez-les <strong>avant de lancer PAUL</strong> (les serveurs MCP héritent de l'environnement de PAUL) : <code>NCBI_EMAIL="ton@email" NCBI_API_KEY="…" bash launch.sh</code>. Variante Node ≥ 24 : commande <code>npx</code> (chemin absolu), arguments <code>-y</code> puis <code>@cyanheads/pubmed-mcp-server</code>.</p>
+
+                  <p><em>Fetch — lire une page ou un fichier à partir d'une URL</em></p>
+                  <ul>
+                    <li>Icône : <code>🌐</code> — Nom : <code>fetch</code> — Commande : <code>/chemin/absolu/uvx</code> — Arguments : <code>mcp-server-fetch</code></li>
+                  </ul>
+
+                  <p><em>DuckDuckGo — recherche web sans clé</em></p>
+                  <ul>
+                    <li>Icône : <code>🔎</code> — Nom : <code>ddg</code> — Commande : <code>/chemin/absolu/uvx</code> — Arguments : <code>duckduckgo-mcp-server</code></li>
+                  </ul>
+
+                  <p><em>Semantic Scholar — citations, auteurs, recommandations</em></p>
+                  <ul>
+                    <li>Icône : <code>🎓</code> — Nom : <code>semantic-scholar</code> — Commande : <code>/chemin/absolu/uvx</code> — Arguments : <code>s2-mcp-server</code></li>
+                  </ul>
+                  <p>Fonctionne sans clé mais avec un débit limité ; pour une clé : <code>SEMANTIC_SCHOLAR_API_KEY="…" bash launch.sh</code>.</p>
+
+                  <p><em>Brave Search — recherche web (clé API)</em></p>
+                  <ul>
+                    <li>Icône : <code>💡</code> — Nom : <code>brave-search</code></li>
+                    <li>Commande : <code>/chemin/absolu/npx</code> (Node récent requis)</li>
+                    <li>Arguments : <code>-y</code>, <code>@brave/brave-search-mcp-server</code>, <code>--transport</code>, <code>stdio</code>, <code>--brave-api-key-file</code>, puis le chemin absolu du fichier de clé.</li>
+                  </ul>
+                  <pre><code>mkdir -p "$HOME/.config/paul" &amp;&amp; chmod 700 "$HOME/.config/paul"
+printf '%s' 'TA_CLE_BRAVE' &gt; "$HOME/.config/paul/brave.key"
+chmod 600 "$HOME/.config/paul/brave.key"</code></pre>
+
+                  <p><strong>5. Dans l'assistant.</strong> Demandez par exemple : « Utilise <code>mcp__arxiv__search_papers</code> pour chercher “boolean networks” puis crée un fichier Markdown dans le projet avec les références. » ou « Cherche sur PubMed les revues récentes sur … avec <code>mcp__pubmed__pubmed_search</code>. » Un bloc <code>🔧 mcp__… → ok</code> confirme l'appel. Le modèle peut aussi choisir l'outil lui-même s'il prend en charge le <em>tool calling</em>.</p>
+
+                  <p><strong>6. Dépannage.</strong></p>
+                  <ul>
+                    <li><strong>« commande introuvable » / test en échec</strong> : vérifiez le chemin absolu avec <code>command -v uvx</code> (ou <code>npx</code>), et testez la commande dans un terminal : <code>uvx arxiv-mcp-server --help</code>.</li>
+                    <li><strong>Premier démarrage long</strong> : <code>uvx</code>/<code>npx</code> téléchargent le paquet au premier lancement ; PAUL attend jusqu'à 60 s au démarrage et 60 s par appel.</li>
+                    <li><strong>L'assistant n'appelle pas l'outil</strong> : le modèle sélectionné doit accepter les outils (<code>tools</code> dans l'API Chat Completions). Sinon nommez l'outil explicitement dans la demande.</li>
+                    <li><strong>Résultat tronqué</strong> : les résultats d'outils sont limités à 20 000 caractères ; demandez un résumé ou une lecture par sections.</li>
+                    <li><strong>Variables d'environnement</strong> : les réglages PAUL n'ont pas encore de champ dédié ; exportez-les avant <code>bash launch.sh</code> ou utilisez un script lanceur comme commande.</li>
+                  </ul>
+                  <p><strong>Sécurité et limites.</strong> Un serveur MCP stdio est un programme local arbitraire exécuté avec vos droits : ne déclarez que des commandes de confiance. Les serveurs ne sont lancés que s'ils sont activés. Le contenu renvoyé par le web ou une base est une donnée non fiable pour le modèle. Seul le transport stdio est géré pour l'instant (pas de HTTP/OAuth ; OpenAlex officiel n'est donc pas encore utilisable directement). Plus de détails dans <code>docs/assistant-ia.md</code>.</p>
+                </div>
+      <p class="project-dialog-buttons"><button value="close" type="submit">Fermer</button></p>
+    </form>
+  </dialog>
+
 </body>
 </html>
