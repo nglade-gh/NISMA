@@ -848,12 +848,8 @@ public static class Program
                 }
             }
 
-            var endpoint = assistantSettings.Url.TrimEnd('/') + "/chat/completions";
-            using var messageRequest = new HttpRequestMessage(HttpMethod.Post, endpoint);
-            messageRequest.Headers.Accept.Add(new MediaTypeWithQualityHeaderValue("application/json"));
-            if (assistantSettings.ApiKey.Length > 0)
-                messageRequest.Headers.Authorization = new AuthenticationHeaderValue("Bearer", assistantSettings.ApiKey);
             var reasoningEffort = assistantSettings.ReasoningEffort;
+            var maxTokens = assistantSettings.MaxTokens;
             var payload = new Dictionary<string, object?>
             {
                 ["model"] = assistantSettings.Model,
@@ -871,108 +867,100 @@ public static class Program
                 else
                     payload["reasoning_effort"] = reasoningEffort;
                 if (AssistantUpstream.IsOpenAi(assistantSettings.Url))
-                    payload["max_completion_tokens"] = assistantSettings.MaxTokens;
+                    payload["max_completion_tokens"] = maxTokens;
                 else
-                    payload["max_tokens"] = assistantSettings.MaxTokens;
+                    payload["max_tokens"] = maxTokens;
             }
             else
             {
                 payload["temperature"] = 0.2;
-                payload["max_tokens"] = assistantSettings.MaxTokens;
-            }
-            messageRequest.Content = new StringContent(JsonSerializer.Serialize(payload), Encoding.UTF8, "application/json");
-
-            using var timeout = CancellationTokenSource.CreateLinkedTokenSource(context.RequestAborted);
-            timeout.CancelAfter(TimeSpan.FromSeconds(assistantSettings.TimeoutSeconds));
-            HttpResponseMessage response;
-            try
-            {
-                response = await AssistantHttp.SendAsync(messageRequest, timeout.Token);
-            }
-            catch (OperationCanceledException)
-            {
-                return Results.Json(new { ok = false, error = "délai du service IA dépassé" }, statusCode: 504);
-            }
-            catch (HttpRequestException error)
-            {
-                app.Logger.LogWarning("Assistant IA injoignable : {Message}", error.Message);
-                return Results.Json(new { ok = false, error = "service IA injoignable" }, statusCode: 502);
+                payload["max_tokens"] = maxTokens;
             }
 
-            using (response)
+            var attemptPayload = payload;
+            var toolsDropped = false;
+            AssistantCompletion? completion = null;
+            var emptyDetail = "";
+            for (var attempt = 0; attempt < 4; attempt++)
             {
-                if (!response.IsSuccessStatusCode)
+                var response = await SendAssistantUpstreamAsync(assistantSettings, attemptPayload, context.RequestAborted);
+                if (response.TransportError == "timeout")
+                    return Results.Json(new { ok = false, error = "délai du service IA dépassé" }, statusCode: 504);
+                if (response.TransportError is not null)
                 {
-                    app.Logger.LogWarning("Assistant IA : HTTP {Status}", (int)response.StatusCode);
+                    app.Logger.LogWarning("Assistant IA injoignable : {Message}", response.TransportError);
+                    return Results.Json(new { ok = false, error = "service IA injoignable" }, statusCode: 502);
+                }
+                if ((response.Status == 400 || response.Status == 422) && attemptPayload.ContainsKey("tools"))
+                {
+                    app.Logger.LogWarning("Assistant IA : HTTP {Status} avec les outils, nouvel essai sans outils", response.Status);
+                    attemptPayload = WithoutTools(attemptPayload);
+                    toolsDropped = true;
+                    continue;
+                }
+                if (response.Status is < 200 or >= 300)
+                {
+                    app.Logger.LogWarning("Assistant IA : HTTP {Status}", response.Status);
                     return Results.Json(new
                     {
                         ok = false,
-                        error = "service IA indisponible (HTTP " + (int)response.StatusCode + ")",
+                        error = "service IA indisponible (HTTP " + response.Status + ")",
                     }, statusCode: 502);
                 }
-                try
-                {
-                    var raw = await response.Content.ReadAsStringAsync(timeout.Token);
-                    using var document = JsonDocument.Parse(raw);
-                    var reply = "";
-                    var toolCalls = new List<Dictionary<string, object?>>();
-                    if (document.RootElement.TryGetProperty("choices", out var choices) &&
-                        choices.ValueKind == JsonValueKind.Array && choices.GetArrayLength() > 0 &&
-                        choices[0].TryGetProperty("message", out var message))
-                    {
-                        if (message.TryGetProperty("content", out var content) &&
-                            content.ValueKind == JsonValueKind.String)
-                            reply = content.GetString() ?? "";
-                        if (message.TryGetProperty("tool_calls", out var callsElement) &&
-                            callsElement.ValueKind == JsonValueKind.Array)
-                        {
-                            foreach (var call in callsElement.EnumerateArray())
-                            {
-                                if (toolCalls.Count >= 16) break;
-                                if (call.ValueKind != JsonValueKind.Object) continue;
-                                var id = call.TryGetProperty("id", out var idElement) && idElement.ValueKind == JsonValueKind.String
-                                    ? idElement.GetString() : null;
-                                if (!call.TryGetProperty("function", out var function) ||
-                                    function.ValueKind != JsonValueKind.Object) continue;
-                                var name = function.TryGetProperty("name", out var nameElement) &&
-                                           nameElement.ValueKind == JsonValueKind.String
-                                    ? nameElement.GetString() : null;
-                                if (string.IsNullOrWhiteSpace(name)) continue;
-                                var arguments = function.TryGetProperty("arguments", out var argumentsElement) &&
-                                                argumentsElement.ValueKind == JsonValueKind.String
-                                    ? argumentsElement.GetString() : null;
-                                if (string.IsNullOrEmpty(id))
-                                    id = "call_" + Guid.NewGuid().ToString("N")[..12];
-                                toolCalls.Add(new Dictionary<string, object?>
-                                {
-                                    ["id"] = id,
-                                    ["name"] = name!.Trim(),
-                                    ["arguments"] = string.IsNullOrWhiteSpace(arguments) ? "{}" : arguments,
-                                });
-                            }
-                        }
-                    }
-                    if (string.IsNullOrWhiteSpace(reply) && toolCalls.Count == 0)
-                        return Results.Json(new { ok = false, error = "réponse IA vide ou invalide" }, statusCode: 502);
-                    if (reply.Length > AssistantMaxReplyChars) reply = reply[..AssistantMaxReplyChars];
-                    return Results.Ok(new
-                    {
-                        ok = true,
-                        reply,
-                        model = assistantSettings.Model,
-                        reasoningEffort = reasoningEffort.Length > 0 ? reasoningEffort : null,
-                        toolCalls,
-                    });
-                }
-                catch (JsonException)
-                {
+                if (!TryParseAssistantCompletion(response.Body, out var parsed) || parsed is null)
                     return Results.Json(new { ok = false, error = "réponse IA illisible" }, statusCode: 502);
-                }
-                catch (OperationCanceledException)
+                var isEmpty = string.IsNullOrWhiteSpace(parsed.Reply) && parsed.ToolCalls.Count == 0;
+                if (!isEmpty)
                 {
-                    return Results.Json(new { ok = false, error = "délai du service IA dépassé" }, statusCode: 504);
+                    completion = parsed;
+                    break;
                 }
+                // Réponse vide : cause fréquente = plafond de tokens mangé par le raisonnement
+                // (finish_reason=length) ; sinon, essayer sans les outils si le service les accepte
+                // mal. On conserve la dernière complétion pour le message d'erreur détaillé.
+                completion = parsed;
+                emptyDetail = parsed.FinishReason == "length"
+                    ? "réponse IA vide : plafond de tokens atteint (finish_reason=length)" +
+                      (parsed.HasReasoning ? " par le raisonnement" : "")
+                    : (parsed.HasReasoning
+                        ? "réponse IA vide : le modèle n'a renvoyé que du raisonnement"
+                        : "réponse IA vide ou invalide");
+                if ((parsed.FinishReason == "length" || parsed.HasReasoning) && maxTokens < 16000 && attempt == 0)
+                {
+                    maxTokens = Math.Min(16000, Math.Max(8192, maxTokens * 2));
+                    attemptPayload = WithMaxTokens(attemptPayload, maxTokens);
+                    app.Logger.LogWarning(
+                        "Assistant IA : réponse vide (finish_reason={Finish}, raisonnement={Reasoning}), nouvel essai avec {Max} tokens",
+                        parsed.FinishReason, parsed.HasReasoning, maxTokens);
+                    continue;
+                }
+                if (attemptPayload.ContainsKey("tools") && !toolsDropped)
+                {
+                    app.Logger.LogWarning("Assistant IA : réponse vide avec les outils, nouvel essai sans outils");
+                    attemptPayload = WithoutTools(attemptPayload);
+                    toolsDropped = true;
+                    continue;
+                }
+                break;
             }
+
+            if (completion is null)
+                return Results.Json(new { ok = false, error = "réponse IA vide ou invalide" }, statusCode: 502);
+            if (string.IsNullOrWhiteSpace(completion.Reply) && completion.ToolCalls.Count == 0)
+                return Results.Json(new { ok = false, error = emptyDetail.Length > 0 ? emptyDetail : "réponse IA vide ou invalide" }, statusCode: 502);
+            var reply = completion.Reply;
+            if (reply.Length > AssistantMaxReplyChars) reply = reply[..AssistantMaxReplyChars];
+            return Results.Ok(new
+            {
+                ok = true,
+                reply,
+                model = assistantSettings.Model,
+                reasoningEffort = reasoningEffort.Length > 0 ? reasoningEffort : null,
+                toolCalls = completion.ToolCalls,
+                toolsAvailable = !toolsDropped,
+                warning = toolsDropped ? "outils non acceptés par le service IA : réponse texte seulement" : null,
+            });
+
         });
 #endif
 
@@ -1023,6 +1011,178 @@ public static class Program
 
     private sealed record AssistantToolCall(string? Id, string? Name, string? Arguments);
 
+    private sealed record AssistantCompletion(
+        string Reply,
+        List<Dictionary<string, object?>> ToolCalls,
+        string FinishReason,
+        bool HasReasoning);
+
+    private sealed record AssistantUpstreamResponse(int Status, string Body, string? TransportError);
+
+    private static bool TryGetPropertyAny(JsonElement element, out JsonElement value, params string[] names)
+    {
+        if (element.ValueKind == JsonValueKind.Object)
+        {
+            foreach (var name in names)
+            {
+                if (element.TryGetProperty(name, out value)) return true;
+                foreach (var property in element.EnumerateObject())
+                {
+                    if (string.Equals(property.Name, name, StringComparison.OrdinalIgnoreCase))
+                    {
+                        value = property.Value;
+                        return true;
+                    }
+                }
+            }
+        }
+        value = default;
+        return false;
+    }
+
+    private static bool TryParseAssistantCompletion(string raw, out AssistantCompletion? completion)
+    {
+        completion = null;
+        try
+        {
+            using var document = JsonDocument.Parse(raw);
+            var root = document.RootElement;
+            if (!TryGetPropertyAny(root, out var choices, "choices") ||
+                choices.ValueKind != JsonValueKind.Array || choices.GetArrayLength() == 0)
+            {
+                completion = new AssistantCompletion("", new List<Dictionary<string, object?>>(), "", false);
+                return true;
+            }
+            var choice = choices[0];
+            var finishReason = "";
+            if (TryGetPropertyAny(choice, out var finishElement, "finish_reason") &&
+                finishElement.ValueKind == JsonValueKind.String)
+                finishReason = finishElement.GetString() ?? "";
+            if (!TryGetPropertyAny(choice, out var message, "message") ||
+                message.ValueKind != JsonValueKind.Object)
+            {
+                completion = new AssistantCompletion("", new List<Dictionary<string, object?>>(), finishReason, false);
+                return true;
+            }
+            var reply = "";
+            if (TryGetPropertyAny(message, out var content, "content"))
+            {
+                if (content.ValueKind == JsonValueKind.String)
+                    reply = content.GetString() ?? "";
+                else if (content.ValueKind == JsonValueKind.Array)
+                {
+                    var parts = new List<string>();
+                    foreach (var part in content.EnumerateArray())
+                    {
+                        if (part.ValueKind == JsonValueKind.String)
+                        {
+                            parts.Add(part.GetString() ?? "");
+                            continue;
+                        }
+                        if (part.ValueKind != JsonValueKind.Object) continue;
+                        if (TryGetPropertyAny(part, out var text, "text") && text.ValueKind == JsonValueKind.String)
+                            parts.Add(text.GetString() ?? "");
+                    }
+                    reply = string.Concat(parts);
+                }
+            }
+            var hasReasoning = false;
+            foreach (var name in new[] { "reasoning_content", "reasoning" })
+            {
+                if (!TryGetPropertyAny(message, out var reasoning, name)) continue;
+                if (reasoning.ValueKind == JsonValueKind.String && !string.IsNullOrWhiteSpace(reasoning.GetString()))
+                    hasReasoning = true;
+                else if (reasoning.ValueKind is JsonValueKind.Array or JsonValueKind.Object &&
+                         reasoning.GetRawText().Length > 4)
+                    hasReasoning = true;
+            }
+            var toolCalls = new List<Dictionary<string, object?>>();
+            if (TryGetPropertyAny(message, out var callsElement, "tool_calls", "toolCalls") &&
+                callsElement.ValueKind == JsonValueKind.Array)
+            {
+                foreach (var call in callsElement.EnumerateArray())
+                {
+                    if (toolCalls.Count >= 16) break;
+                    if (call.ValueKind != JsonValueKind.Object) continue;
+                    var id = TryGetPropertyAny(call, out var idElement, "id") && idElement.ValueKind == JsonValueKind.String
+                        ? idElement.GetString() : null;
+                    if (!TryGetPropertyAny(call, out var function, "function") ||
+                        function.ValueKind != JsonValueKind.Object) continue;
+                    var name = TryGetPropertyAny(function, out var nameElement, "name") &&
+                               nameElement.ValueKind == JsonValueKind.String
+                        ? nameElement.GetString() : null;
+                    if (string.IsNullOrWhiteSpace(name)) continue;
+                    var arguments = "{}";
+                    if (TryGetPropertyAny(function, out var argumentsElement, "arguments"))
+                    {
+                        if (argumentsElement.ValueKind == JsonValueKind.String)
+                            arguments = argumentsElement.GetString() ?? "{}";
+                        else if (argumentsElement.ValueKind is JsonValueKind.Object or JsonValueKind.Array)
+                            arguments = argumentsElement.GetRawText();
+                    }
+                    if (string.IsNullOrEmpty(id))
+                        id = "call_" + Guid.NewGuid().ToString("N")[..12];
+                    toolCalls.Add(new Dictionary<string, object?>
+                    {
+                        ["id"] = id,
+                        ["name"] = name!.Trim(),
+                        ["arguments"] = string.IsNullOrWhiteSpace(arguments) ? "{}" : arguments,
+                    });
+                }
+            }
+            completion = new AssistantCompletion(reply, toolCalls, finishReason, hasReasoning);
+            return true;
+        }
+        catch (JsonException)
+        {
+            return false;
+        }
+    }
+
+    private static Dictionary<string, object?> WithoutTools(Dictionary<string, object?> payload)
+    {
+        var copy = new Dictionary<string, object?>(payload);
+        copy.Remove("tools");
+        copy.Remove("tool_choice");
+        return copy;
+    }
+
+    private static Dictionary<string, object?> WithMaxTokens(
+        Dictionary<string, object?> payload, int maxTokens)
+    {
+        var copy = new Dictionary<string, object?>(payload);
+        if (copy.ContainsKey("max_completion_tokens")) copy["max_completion_tokens"] = maxTokens;
+        else copy["max_tokens"] = maxTokens;
+        return copy;
+    }
+
+    private static async Task<AssistantUpstreamResponse> SendAssistantUpstreamAsync(
+        AssistantSettings settings, Dictionary<string, object?> payload, CancellationToken cancellationToken)
+    {
+        var endpoint = settings.Url.TrimEnd('/') + "/chat/completions";
+        using var request = new HttpRequestMessage(HttpMethod.Post, endpoint);
+        request.Headers.Accept.Add(new MediaTypeWithQualityHeaderValue("application/json"));
+        if (settings.ApiKey.Length > 0)
+            request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", settings.ApiKey);
+        request.Content = new StringContent(JsonSerializer.Serialize(payload), Encoding.UTF8, "application/json");
+        using var timeout = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+        timeout.CancelAfter(TimeSpan.FromSeconds(settings.TimeoutSeconds));
+        try
+        {
+            using var response = await AssistantHttp.SendAsync(request, timeout.Token);
+            var body = await response.Content.ReadAsStringAsync(timeout.Token);
+            return new AssistantUpstreamResponse((int)response.StatusCode, body, null);
+        }
+        catch (OperationCanceledException)
+        {
+            return new AssistantUpstreamResponse(0, "", "timeout");
+        }
+        catch (HttpRequestException error)
+        {
+            return new AssistantUpstreamResponse(0, "", error.Message);
+        }
+    }
+
     private sealed record AssistantMessage(
         string? Role,
         string? Content,
@@ -1063,12 +1223,15 @@ public static class Program
         var apiKey = store.SavedAssistantApiKey ?? AssistantConfigValue(configuration, "Nisma:Assistant:ApiKey", "NISMA_ASSISTANT_API_KEY");
         var enabledText = AssistantConfigValue(configuration, "Nisma:Assistant:Enabled", "NISMA_ASSISTANT_ENABLED").ToLowerInvariant();
         var timeout = ParseInt(AssistantConfigValue(configuration, "Nisma:Assistant:TimeoutSeconds", "NISMA_ASSISTANT_TIMEOUT_SECONDS"), 60, 5, 300);
-        var maxTokens = ParseInt(AssistantConfigValue(configuration, "Nisma:Assistant:MaxTokens", "NISMA_ASSISTANT_MAX_TOKENS"), 1200, 64, 8000);
+        var maxTokens = ParseInt(AssistantConfigValue(configuration, "Nisma:Assistant:MaxTokens", "NISMA_ASSISTANT_MAX_TOKENS"), 4096, 64, 16000);
         var reasoningEffort = (store.SavedAssistantReasoningEffort ??
             AssistantConfigValue(configuration, "Nisma:Assistant:ReasoningEffort", "NISMA_ASSISTANT_REASONING_EFFORT"))
             .Trim().ToLowerInvariant();
         if (reasoningEffort == "auto" || !AssistantUpstream.StandardEfforts.Contains(reasoningEffort))
             reasoningEffort = "";
+        // Un modèle de raisonnement consomme ses tokens de réflexion dans le même plafond que la
+        // réponse : un plafond trop bas rendait une réponse vide. 4096 est le minimum avec réflexion.
+        if (reasoningEffort.Length > 0 && maxTokens < 4096) maxTokens = 4096;
         var uriValid = Uri.TryCreate(url, UriKind.Absolute, out var uri) && (uri.Scheme == Uri.UriSchemeHttp || uri.Scheme == Uri.UriSchemeHttps);
         var enabled = uriValid && model.Length > 0;
         if (enabledText is "false" or "0" or "no" or "off" or "non") enabled = false;
