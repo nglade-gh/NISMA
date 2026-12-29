@@ -508,6 +508,21 @@ case « Joindre le script courant ». `session-config.assistant` signale la disp
   `Program.cs`, `Settings.cs` ; tests : `verify_project_resources.py` (28), `verify_settings.py`
   (38), vérification navigateur CDP (thème, coloration, édition/enregistrement `.ni` et `.md`).
 
+### 2.26 Scripts de lancement local `launch.sh` (2026-12-29)
+
+`NISMA/launch.sh` construit et lance PAUL (actions `--build`, `--deploy`, `--launch`, `--stop`,
+`--status`, `--logs`, `--open` ; défaut = build + déploiement du service local sur 5080, assistant
+inclus). Options de test de déploiement : `--static` (export WASM sans backend, même port),
+`--service`, `--no-assistant` (`-p:NismaAssistant=false`), `--port N`, `--nf-origin LIST`
+(origines NF autorisées, séparées par des virgules), `--no-build`. Serveur lancé en arrière-plan
+(PID/journal dans `$XDG_RUNTIME_DIR/paul-launch-<uid>/`), attente de la santé HTTP avant retour.
+Scripts jumeaux : `Centyllion/NetBioDyn_Forever/launch.sh` (bundle web + `serve.py`, options
+`--nisma-url` qui surcharge `/nisma.json` sans modifier le fichier suivi, `--no-php`, `--port`) et
+`NetBioDyn_Simulators/launch.sh` à la racine (orchestre les deux, `--static`, `--no-assistant`,
+`--port-nisma`, `--port-nf`, `--nf-origin`, `--nisma-url`, `--keep-nisma-json`, `--launch` ouvre
+Chromium sur les deux pages). `serve.py` accepte `--nisma-url URL` (route `/nisma.json` surchargée
+en mémoire pour les tests).
+
 ### 2.25 Liaison statique PAUL/NISMA–NetBioDyn (2026-12-29)
 
 - Export statique avec origines autorisées :
