@@ -3,7 +3,7 @@
 Proposition de langage, à discuter avant toute implémentation.
 
 **PAUL** (*Prototyping Agents and Universes Lab*) est l'éditeur et la couche d'organisation d'un
-projet de recherche entier — son descripteur `<Projet>.xml` (bientôt `.paul`) et ses ressources
+projet de recherche entier — son descripteur `<Projet>.paul` (XML) et ses ressources
 (script, modèle, documentation, données, bibliographie). **NISMA** (*NetBioDyn Instructions for
 Simulation and Model Authoring*) est le **langage** qui décrit le modèle (`<Projet>.ni` → `.nbd2`),
 NetBioDyn Forever l'exécute ; PAUL est au-dessus des deux.

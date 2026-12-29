@@ -7,9 +7,10 @@ namespace NISMA_Ide;
 public sealed record ProjectFileInfo(string Name, string Kind, long Size);
 
 /// <summary>
-/// Projet de recherche NISMA : un dossier de `NetBioDyn_Models/` décrit par `&lt;Id&gt;.xml`
-/// (titre, description, script .ni, fichiers associés). Les modèles non portables sont rangés
-/// sous `NetBioDyn_Models/Old_Models/` et marqués <c>Archived</c>.
+/// Projet PAUL : un dossier de `NetBioDyn_Models/` décrit par `&lt;Id&gt;.paul`
+/// (titre, description, script .ni, fichiers associés ; le descripteur reste du XML). Un ancien
+/// `&lt;Id&gt;.xml` est encore lu en repli. Les modèles non portables sont rangés sous
+/// `NetBioDyn_Models/Old_Models/` et marqués <c>Archived</c>.
 /// </summary>
 public sealed record ProjectInfo(
     string Id, string Title, string Description, string Script, bool Archived,
@@ -21,6 +22,17 @@ public sealed record ProjectInfo(
 /// </summary>
 public static class Projects
 {
+    /// <summary>Extension du descripteur PAUL (contenu XML).</summary>
+    public const string DescriptorExtension = ".paul";
+
+    private static string? DescriptorPath(string directory, string id)
+    {
+        var paul = Path.Combine(directory, id + DescriptorExtension);
+        if (File.Exists(paul)) return paul;
+        var legacy = Path.Combine(directory, id + ".xml");
+        return File.Exists(legacy) ? legacy : null;
+    }
+
     /// <summary>Dossier `NetBioDyn_Models` : deux niveaux au-dessus de NISMA_Ide.</summary>
     public static string? Folder(string contentRoot)
     {
@@ -78,8 +90,8 @@ public static class Projects
 
     private static ProjectInfo? Parse(string directory, string id, bool archived)
     {
-        var descriptor = Path.Combine(directory, id + ".xml");
-        if (!File.Exists(descriptor)) return null;
+        var descriptor = DescriptorPath(directory, id);
+        if (descriptor is null) return null;
         try
         {
             var document = XDocument.Load(descriptor);
@@ -137,7 +149,7 @@ public static class Projects
                 new XAttribute("script", source is null ? "" : scriptName),
                 new XElement("description", description ?? ""),
                 new XElement("files", files)));
-        document.Save(Path.Combine(directory, id + ".xml"));
+        document.Save(Path.Combine(directory, id + DescriptorExtension));
         return (Parse(directory, id, false), null);
     }
 
@@ -153,6 +165,86 @@ public static class Projects
         return File.Exists(path) ? path : null;
     }
 
+    /// <summary>Nature d'un fichier d'après son extension (mêmes familles que l'atelier).</summary>
+    public static string KindFor(string name) => Path.GetExtension(name).ToLowerInvariant() switch
+    {
+        ".ni" => "script",
+        ".nbd2" or ".netbiodyn" => "model",
+        ".md" => "documentation",
+        ".png" or ".jpg" or ".jpeg" or ".gif" or ".svg" or ".webp" => "image",
+        ".pdf" => "pdf",
+        ".bib" or ".bibtex" => "bibliography",
+        ".puml" or ".plantuml" => "diagram",
+        ".csv" or ".json" => "data",
+        ".txt" => "text",
+        ".url" or ".webloc" => "link",
+        ".py" => "code",
+        ".ipynb" => "notebook",
+        _ => "resource",
+    };
+
+    /// <summary>
+    /// Ajoute une ressource à un projet actif : écrit le fichier dans le dossier du projet et le
+    /// déclare dans son descripteur. Refuse un chemin, un descripteur, un fichier déjà présent et
+    /// un projet archivé ; le fichier est supprimé si le descripteur n'a pas pu être mis à jour.
+    /// </summary>
+    public static (ProjectInfo? Project, string? Error, int Status) AddFile(
+        string contentRoot, string id, string? rawName, Stream content)
+    {
+        var project = Find(contentRoot, id);
+        if (project is null) return (null, "projet inconnu : " + id, 404);
+        if (project.Archived) return (null, "projet archivé : ajout de ressource refusé", 400);
+        var name = (rawName ?? "").Trim();
+        if (string.IsNullOrEmpty(name) || name.Length > 200 ||
+            name != Path.GetFileName(name) || name.IndexOfAny(Path.GetInvalidFileNameChars()) >= 0 ||
+            name is "." or ".." || name.IndexOfAny(new[] { '/', '\\' }) >= 0 ||
+            name.StartsWith(".", StringComparison.Ordinal) ||
+            name.Equals(id + DescriptorExtension, StringComparison.OrdinalIgnoreCase) ||
+            name.Equals(id + ".xml", StringComparison.OrdinalIgnoreCase))
+            return (null, "nom de fichier invalide ou réservé", 400);
+        var directory = ProjectDirectory(contentRoot, project);
+        if (directory is null) return (null, "dossier du projet introuvable", 404);
+        var target = Path.GetFullPath(Path.Combine(directory, name));
+        if (!string.Equals(Path.GetDirectoryName(target), Path.GetFullPath(directory), StringComparison.Ordinal))
+            return (null, "nom de fichier invalide", 400);
+        if (File.Exists(target)) return (null, "fichier déjà présent : " + name, 409);
+        var descriptorPath = DescriptorPath(directory, id)
+                             ?? Path.Combine(directory, id + DescriptorExtension);
+
+        try
+        {
+            using (var output = File.Create(target)) content.CopyTo(output);
+        }
+        catch (Exception error)
+        {
+            if (File.Exists(target)) File.Delete(target);
+            return (null, "écriture impossible : " + error.Message, 500);
+        }
+
+        try
+        {
+            var document = XDocument.Load(descriptorPath);
+            var root = document.Root ?? throw new InvalidOperationException("descripteur vide");
+            var files = root.Element("files");
+            if (files is null)
+            {
+                files = new XElement("files");
+                root.Add(files);
+            }
+            if (!files.Elements("file").Any(f =>
+                    string.Equals((string?)f.Attribute("name"), name, StringComparison.Ordinal)))
+                files.Add(new XElement("file", new XAttribute("name", name), new XAttribute("kind", KindFor(name))));
+            document.Save(descriptorPath);
+        }
+        catch (Exception error)
+        {
+            if (File.Exists(target)) File.Delete(target);
+            return (null, "descripteur non mis à jour : " + error.Message, 500);
+        }
+
+        return (Parse(directory, id, false), null, 201);
+    }
+
     /// <summary>Type MIME servi pour un fichier du projet (texte par défaut, binaire pour les images/PDF).</summary>
     public static string ContentType(string name) => Path.GetExtension(name).ToLowerInvariant() switch
     {
@@ -163,7 +255,7 @@ public static class Projects
         ".webp" => "image/webp",
         ".pdf" => "application/pdf",
         ".json" => "application/json; charset=utf-8",
-        ".xml" => "application/xml; charset=utf-8",
+        ".xml" or ".paul" => "application/xml; charset=utf-8",
         ".csv" => "text/csv; charset=utf-8",
         ".md" => "text/markdown; charset=utf-8",
         _ => "text/plain; charset=utf-8",
@@ -173,7 +265,7 @@ public static class Projects
     public static bool IsText(string name) => Path.GetExtension(name).ToLowerInvariant() switch
     {
         ".ni" or ".md" or ".txt" or ".bib" or ".bibtex" or ".puml" or ".plantuml" or ".url"
-            or ".json" or ".xml" or ".csv" or ".py" or ".txt" => true,
+            or ".json" or ".xml" or ".paul" or ".csv" or ".py" or ".txt" => true,
         _ => false,
     };
 }

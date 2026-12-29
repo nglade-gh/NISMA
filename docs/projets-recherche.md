@@ -1,13 +1,13 @@
 # Projets de recherche PAUL
 
 **PAUL** — *Prototyping Agents and Universes Lab* — est l'**éditeur** et la couche qui organise
-et ingère un projet de recherche entier : son descripteur `<Projet>.xml` et toutes ses ressources
+et ingère un projet de recherche entier : son descripteur `<Projet>.paul` (XML) et toutes ses ressources
 (script, modèle compilé, documentation, données, bibliographie). **NISMA** — *NetBioDyn
 Instructions for Simulation and Model Authoring* — est le **langage** dans lequel on écrit le
 modèle (`<Projet>.ni` → `.nbd2`) ; NetBioDyn Forever l'exécute : **PAUL est au-dessus des deux**.
 
 ```
-PAUL (éditeur ; projet de recherche : descripteur XML + ressources)
+PAUL (éditeur ; projet de recherche : descripteur .paul + ressources)
   └─ NISMA (langage .ni, compilateur)
        └─ NetBioDyn Forever / Endless Bloom (moteur .nbd2)
 ```
@@ -23,7 +23,7 @@ projets qui portent un script, et l'onglet **Projet** (panneau de droite) affich
 NetBioDyn_Models/
   Projects/
     <Projet>/
-      <Projet>.xml        description du projet (obligatoire)
+      <Projet>.paul       description du projet (obligatoire, XML)
       <Projet>.ni         script NISMA (optionnel : un projet peut n'être qu'un modèle)
       <Projet>.nbd2       modèle compilé (ou <Projet>.netbiodyn historique)
       README.md           documentation libre (optionnel)
@@ -46,9 +46,9 @@ dossier (pas de sous-dossier).
   NISMA : ils gardent leur description XML et restent consultables, mais ne sont pas proposés
   comme exemples.
 
-## 2. Descripteur du projet (`<Projet>.xml`)
+## 2. Descripteur du projet (`<Projet>.paul`)
 
-Le descripteur PAUL (XML) décrit le projet et **la liste de ses fichiers associés**
+Le descripteur PAUL (`<Projet>.paul`, contenu XML ; un ancien `<Projet>.xml` reste lu en repli) décrit le projet et **la liste de ses fichiers associés**
 (le script `.ni` en premier).
 Un fichier n'est visible dans l'atelier que s'il est déclaré dans ce fichier.
 
@@ -78,7 +78,7 @@ Un fichier n'est visible dans l'atelier que s'il est déclaré dans ce fichier.
 
 1. Créer `NetBioDyn_Models/Projects/<Projet>/`.
 2. Y déposer le script `<Projet>.ni` (et le modèle compilé si disponible).
-3. Écrire `<Projet>.xml` avec la liste des fichiers.
+3. Écrire `<Projet>.paul` avec la liste des fichiers.
 4. (Optionnel) déposer un `README.md`, des images, etc., et les déclarer dans `<files>`.
 
 ## 4. Types de fichiers acceptés et utiles
@@ -110,12 +110,25 @@ export de mesures.
 
 - **Dossier** : « Ouvrir un dossier… » sur `NetBioDyn_Models/Projects/<Projet>/` → l'explorateur
   montre tout le dossier, l'onglet Projet lit les fichiers (URLs blob locales) et charge le `.ni`.
-- **Descripteur** : « Ouvrir un projet (.xml)… » lit `<Projet>.xml` (titre, description, liste
+- **Descripteur** : « Ouvrir un projet (.paul)… » lit `<Projet>.paul` (titre, description, liste
   des fichiers déclarés) ; cliquer un fichier demande d'ouvrir le dossier.
 - **Script seul** : un `.ni` chargé hors projet déclenche la proposition de créer le projet
   (`<Id>` = nom du script) ; `POST /api/projects/create {id, title, description, script, source}`
-  crée le dossier, le descripteur et le script (201), refuse un identifiant invalide ou un
+  crée le dossier, le descripteur `.paul` et le script (201), refuse un identifiant invalide ou un
   projet existant (400).
+
+### Ajouter une ressource depuis l'explorateur
+
+Dans l'onglet **Projet**, le bouton **« Ajouter une ressource… »** (visible pour un projet actif
+servi par le serveur, masqué pour un projet ouvert depuis un dossier local, en export statique ou
+archivé sous `Old_Models/`) ouvre un sélecteur de fichiers multiple. Chaque fichier est envoyé
+par `POST /api/project/{id}/file` (multipart, champ `file`), copié dans
+`NetBioDyn_Models/Projects/<Id>/` et déclaré dans `<Id>.paul` avec sa `kind` déduite de
+l'extension (`.ni` script, `.nbd2` model, `.md` documentation, image, pdf, bibliography, diagram,
+data, text, link, code, notebook, sinon resource). Réponses : 201 avec le projet mis à jour,
+400 (nom invalide/réservé ou fichier vide, projet archivé), 404 (projet inconnu), 409 (fichier
+déjà présent), 413 (plus de 50 Mo). Un nom comportant un chemin est refusé et le descripteur
+ne peut pas être écrasé par un envoi.
 
 ## 6. Service et export statique
 
