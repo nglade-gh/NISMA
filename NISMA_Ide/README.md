@@ -76,6 +76,13 @@ du répertoire parent. L'origine autorisée pour la session liée se règle par
   Universes Lab*), la couche qui organise et ingère un projet entier au-dessus de NISMA et de
   NetBioDyn Forever (voir `docs/projets-recherche.md`). L'onglet **Projet**, la boîte de création
   et la fenêtre **À propos** le nomment.
+- **Fenêtre de gauche : onglets de fichiers** : l'onglet **Éditeur** (script NISMA) est ouvert
+  par défaut et non fermable ; un **double-clic** sur un fichier de l'explorateur ouvre un onglet
+  fermable (`×`) qui le visualise — texte/code (`.ni` avec bouton « Éditer dans l'éditeur »,
+  `.txt`, `.json`…), image, PDF, Markdown rendu (bascule Édition/Visualisation, images relatives,
+  mermaid). Un **simple clic** n'ouvre que l'aperçu miniature sous l'explorateur (taille réduite ;
+  bouton « Ouvrir dans un onglet »). Changer de projet ferme les onglets de fichiers ouverts.
+  L'onglet `.nbd2` (JSON compilé) est supprimé ; le JSON reste disponible par « Enregistrer sous ».
 - **Exemples** = projets de recherche de `NetBioDyn_Models/Projects/` qui portent un script `.ni`
   (un dossier par projet, décrit par `<Projet>.paul` ; voir `docs/projets-recherche.md`). La liste
   déroulante affiche l'identifiant du projet ; charger un exemple invalide aussi l'ancienne
@@ -89,7 +96,7 @@ du répertoire parent. L'origine autorisée pour la session liée se règle par
   de créer le projet manquant (`POST /api/projects/create` : dossier, `<Projet>.paul` et script).
 - **Onglet Projet** (panneau de droite) : titre, description et **liste des fichiers joints** du
   projet courant (script `.ni`, modèle `.nbd2`, `README.md`, images, PDF, `.bib`, `.puml`,
-  `.url`…). Un clic ouvre le fichier dans l'onglet : image affichée, PDF dans un cadre, texte
+  `.url`…). Un simple clic ouvre l'aperçu miniature : image affichée, PDF dans un cadre, texte
   (`.md`, `.bib`, `.puml`, `.url`, `.csv`, `.json`…) dans un `<pre>` ; un `.ni` propose aussi
   « Ouvrir dans l'éditeur ». Les fichiers servis sont ceux déclarés dans le XML (`GET
   /api/projects`, `GET /api/project/{id}/file/{name}`). Les fichiers `.md` ont une bascule

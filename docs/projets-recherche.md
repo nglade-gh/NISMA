@@ -113,6 +113,11 @@ export de mesures.
   il liste les sous-dossiers du home (badge « projet PAUL » sur ceux qui portent un `.paul`),
   « Ouvrir ce dossier » lit le descripteur et les fichiers par le serveur et charge le `.ni`.
   En export statique, le bouton garde le sélecteur de dossier du navigateur.
+- **Aperçu et onglets** : dans l'explorateur, un **simple clic** sur un fichier l'affiche dans la
+  mini-vue sous la liste (taille réduite) ; un **double-clic** (ou le bouton « Ouvrir dans un
+  onglet ») l'ouvre dans un onglet fermable de la fenêtre de gauche, aux côtés de l'onglet
+  **Éditeur** du script NISMA (ouvert par défaut). Tous les types y sont visualisés : `.ni` et
+  textes/code (avec « Éditer dans l'éditeur »), images, PDF, Markdown rendu.
 - **Descripteur** : « Ouvrir un projet (.paul)… » lit `<Projet>.paul` (titre, description, liste
   des fichiers déclarés) ; cliquer un fichier demande d'ouvrir le dossier.
 - **Script seul** : un `.ni` chargé hors projet déclenche la proposition de créer le projet

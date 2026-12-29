@@ -22,15 +22,22 @@
   <div id="session-banner" class="session-banner" hidden>Session liée à NetBioDyn Forever — compilez, puis « Envoyer et revenir » pour transférer le modèle et retrouver NetBioDyn.</div>
 
   <main>
-    <section class="editor" id="editor">
-      <div class="gutter" id="gutter"></div>
-      <div class="code">
-        <pre id="highlight" class="highlight" aria-hidden="true"></pre>
-        <textarea id="source" spellcheck="false" autocapitalize="off" autocomplete="off"
-                  autocorrect="off" wrap="off" aria-label="Script NISMA"></textarea>
-        <div id="completion" class="completion" hidden role="listbox" aria-label="Suggestions de complétion" aria-hidden="true">
-          <div id="completion-list" class="completion-list"></div>
-          <div class="completion-foot">↑↓ choisir · Tab/Entrée insérer · Échap fermer</div>
+    <section class="workspace" id="workspace">
+      <nav class="file-tabs" id="file-tabs" role="tablist" aria-label="Fichiers ouverts">
+        <div class="file-tab active" id="file-tab-editor" data-file-tab="editor" role="tab" tabindex="0" title="Éditeur du script NISMA (ouvert par défaut)">Éditeur</div>
+      </nav>
+      <div class="file-panes" id="file-panes">
+        <div class="file-pane editor active" id="editor" data-file-pane="editor" role="tabpanel">
+          <div class="gutter" id="gutter"></div>
+          <div class="code">
+            <pre id="highlight" class="highlight" aria-hidden="true"></pre>
+            <textarea id="source" spellcheck="false" autocapitalize="off" autocomplete="off"
+                      autocorrect="off" wrap="off" aria-label="Script NISMA"></textarea>
+            <div id="completion" class="completion" hidden role="listbox" aria-label="Suggestions de complétion" aria-hidden="true">
+              <div id="completion-list" class="completion-list"></div>
+              <div class="completion-foot">↑↓ choisir · Tab/Entrée insérer · Échap fermer</div>
+            </div>
+          </div>
         </div>
       </div>
     </section>
@@ -38,7 +45,6 @@
     <aside class="panel">
       <nav class="tabs">
         <button data-tab="summary" class="active">Résumé</button>
-        <button data-tab="json">.nbd2</button>
         <button data-tab="problems">Problèmes <span id="problemCount" class="badge hidden">0</span></button>
         <button data-tab="project" title="Projet PAUL : recherche entière (script, modèle, documentation, images, PDF…)">Projet</button>
         <button data-tab="assistant" id="assistant-tab-button" hidden>Assistant</button>
@@ -48,9 +54,6 @@
 
       <div class="tab active" id="tab-summary">
         <p class="empty">Compilez le script pour voir ce qu'il produit.</p>
-      </div>
-      <div class="tab" id="tab-json">
-        <pre id="json"></pre>
       </div>
       <div class="tab" id="tab-problems">
         <ul id="problems"></ul>
@@ -67,6 +70,9 @@
         <input id="resource-input" type="file" multiple hidden>
         <div class="project-head" id="project-head"></div>
         <ul class="project-files" id="project-files"></ul>
+        <div class="project-viewer-actions" id="project-viewer-actions" hidden>
+          <button id="open-file-tab" type="button" title="Ouvrir ce fichier dans un onglet de la fenêtre de gauche (ou double-clic sur le fichier)">Ouvrir dans un onglet</button>
+        </div>
         <div class="project-viewer" id="project-viewer"></div>
       </div>
       <div class="tab" id="tab-assistant" hidden>
