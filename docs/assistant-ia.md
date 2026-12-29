@@ -161,6 +161,14 @@ Configuration dans **Réglages → Assistant IA → Serveurs MCP (stdio)** (10 s
 
 - **Nom** : 1 à 32 caractères, lettres/chiffres/`-`/`_`/`.` sans `__`, unique (sert au préfixe
   des outils) ;
+- **Icône** : emoji ou symbole court (8 caractères au plus, `🔌` par défaut), affiché dans
+  l'en-tête replié de l'élément ;
+- présentation en **liste repliable** : chaque serveur est un élément accordéon (en-tête icône +
+  nom, clic pour ouvrir/fermer ; un nouveau serveur s'ouvre déplié, les serveurs enregistrés
+  sont repliés par défaut) ;
+- une **aide contextuelle détaillée** est disponible dans le panneau Réglages → Assistant IA
+  (bloc « Aide détaillée : installer et configurer des serveurs MCP »), avec installation de
+  `uv`, exemples arXiv/PubMed/fetch/DuckDuckGo/Semantic Scholar/Brave et dépannage ;
 - **Commande** et **arguments** (un argument par ligne, sans passer par un shell ; 64 arguments
   au plus) ;
 - **Activé** : un serveur désactivé n'est ni lancé ni exposé.

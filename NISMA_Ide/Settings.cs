@@ -59,6 +59,7 @@ public sealed record SettingsRequest(
 public sealed class McpServerConfig
 {
     [JsonPropertyName("name")] public string? Name { get; set; }
+    [JsonPropertyName("icon")] public string? Icon { get; set; }
     [JsonPropertyName("command")] public string? Command { get; set; }
     [JsonPropertyName("arguments")] public List<string>? Arguments { get; set; }
     [JsonPropertyName("enabled")] public bool? Enabled { get; set; }
@@ -344,6 +345,7 @@ public sealed class SettingsStore
         (_saved.McpServers ?? new List<McpServerConfig>()).Select(c => new McpServerConfig
         {
             Name = c.Name,
+            Icon = string.IsNullOrWhiteSpace(c.Icon) ? "🔌" : c.Icon,
             Command = c.Command,
             Arguments = (c.Arguments ?? new List<string>()).ToList(),
             Enabled = c.Enabled ?? true,
@@ -369,6 +371,13 @@ public sealed class SettingsStore
             }
         }
         else if (name.Length == 0) name = "test";
+        var icon = (raw.Icon ?? "").Trim();
+        if (icon.Length == 0) icon = "🔌";
+        if (icon.Length > 8 || icon.Contains('\n') || icon.Contains('\r'))
+        {
+            error = "icône de serveur MCP invalide (8 caractères au plus, sans retour à la ligne)";
+            return null;
+        }
         var command = (raw.Command ?? "").Trim();
         if (command.Length is 0 or > 500 || command.Contains('\n') || command.Contains('\r'))
         {
@@ -395,6 +404,7 @@ public sealed class SettingsStore
         return new McpServerConfig
         {
             Name = name,
+            Icon = icon,
             Command = command,
             Arguments = cleanArguments,
             Enabled = raw.Enabled ?? true,

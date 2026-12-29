@@ -108,7 +108,7 @@ def main():
         return request(path, method="POST", data=json.dumps(payload).encode(),
                        headers={"Content-Type": "application/json"})
 
-    demo = {"name": "demo", "command": sys.executable,
+    demo = {"name": "demo", "icon": "🔬", "command": sys.executable,
             "arguments": [str(FAKE), "--pid-file", str(pid_file)], "enabled": True}
 
     try:
@@ -136,10 +136,10 @@ def main():
         payload = json.loads(body)
         check(status == 200 and payload.get("ok") is True, f"serveur MCP enregistré ({status})")
         saved = payload["assistant"].get("mcpServers") or []
-        check(len(saved) == 1 and saved[0]["name"] == "demo" and
+        check(len(saved) == 1 and saved[0]["name"] == "demo" and saved[0].get("icon") == "🔬" and
               saved[0]["command"] == sys.executable and saved[0]["enabled"] is True and
               "--pid-file" in (saved[0].get("arguments") or []),
-              f"serveur MCP exposé dans les réglages ({saved})")
+              f"serveur MCP exposé dans les réglages avec son icône ({saved})")
 
         status, body = post_json("/api/settings", {
             "mcpServers": [{"name": "a__b", "command": sys.executable, "arguments": []}]})
@@ -150,6 +150,11 @@ def main():
                            {"name": "demo", "command": sys.executable, "arguments": []}]})
         check(status == 400 and "double" in json.loads(body).get("error", "").lower(),
               f"nom de serveur MCP en double refusé ({status})")
+        status, body = post_json("/api/settings", {
+            "mcpServers": [{"name": "demo", "icon": "123456789", "command": sys.executable,
+                            "arguments": []}]})
+        check(status == 400 and "icône" in json.loads(body).get("error", "").lower(),
+              f"icône trop longue refusée ({status})")
 
         status, body = post_json("/api/mcp/test", {
             "name": "essaidemo", "command": sys.executable,

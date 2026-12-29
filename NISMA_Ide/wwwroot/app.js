@@ -3976,29 +3976,54 @@
   if (settingsHomeReset) settingsHomeReset.addEventListener('click', function () {
     postSettings({ home: '' }, 'home par défaut rétabli');
   });
-  function mcpServerRow(config) {
+  function mcpServerRow(config, expanded) {
     var row = document.createElement('div');
-    row.className = 'mcp-row';
+    row.className = 'mcp-row mcp-item' + (expanded === true ? '' : ' collapsed');
+    var header = document.createElement('button');
+    header.type = 'button';
+    header.className = 'mcp-header';
+    header.setAttribute('aria-expanded', expanded === true ? 'true' : 'false');
+    var iconBadge = document.createElement('span');
+    iconBadge.className = 'mcp-icon';
+    var title = document.createElement('span');
+    title.className = 'mcp-title';
+    var chevron = document.createElement('span');
+    chevron.className = 'mcp-chevron';
+    header.appendChild(iconBadge);
+    header.appendChild(title);
+    header.appendChild(chevron);
+    row.appendChild(header);
+
+    var body = document.createElement('div');
+    body.className = 'mcp-body';
+    row.appendChild(body);
     function field(labelText, input) {
       var label = document.createElement('label');
       label.appendChild(document.createTextNode(labelText + ' '));
       label.appendChild(input);
       var p = document.createElement('p');
       p.appendChild(label);
-      row.appendChild(p);
+      body.appendChild(p);
       return input;
     }
+    var icon = document.createElement('input');
+    icon.type = 'text'; icon.className = 'mcp-icon-input'; icon.maxLength = 8;
+    icon.spellcheck = false; icon.placeholder = '🔌';
+    icon.title = 'Emoji ou symbole affiché dans l\'en-tête replié (8 caractères au plus)';
+    icon.value = (config && config.icon) || '🔌';
+    field('Icône', icon);
     var name = document.createElement('input');
     name.type = 'text'; name.className = 'mcp-name'; name.spellcheck = false;
     name.placeholder = 'demo'; name.value = (config && config.name) || '';
     field('Nom', name);
     var command = document.createElement('input');
     command.type = 'text'; command.className = 'mcp-command'; command.spellcheck = false;
-    command.placeholder = 'python3 ou /chemin/serveur_mcp'; command.value = (config && config.command) || '';
+    command.placeholder = 'chemin absolu, ex. /home/gladen/.local/bin/uvx';
+    command.value = (config && config.command) || '';
     field('Commande', command);
     var args = document.createElement('textarea');
     args.className = 'mcp-arguments'; args.rows = 2; args.spellcheck = false;
-    args.placeholder = 'un argument par ligne, ex. /chemin/du/serveur.py';
+    args.placeholder = 'un argument par ligne, ex. arxiv-mcp-server';
     args.value = ((config && config.arguments) || []).join('\n');
     field('Arguments', args);
     var enabledLabel = document.createElement('label');
@@ -4007,7 +4032,7 @@
     enabled.checked = !config || config.enabled !== false;
     enabledLabel.appendChild(enabled);
     enabledLabel.appendChild(document.createTextNode(' Activé'));
-    row.appendChild(enabledLabel);
+    body.appendChild(enabledLabel);
     var buttons = document.createElement('p');
     buttons.className = 'settings-buttons';
     var test = document.createElement('button');
@@ -4015,10 +4040,29 @@
     var remove = document.createElement('button');
     remove.type = 'button'; remove.className = 'mcp-remove'; remove.textContent = 'Retirer';
     buttons.appendChild(test); buttons.appendChild(remove);
-    row.appendChild(buttons);
+    body.appendChild(buttons);
     var status = document.createElement('p');
     status.className = 'settings-hint mcp-status';
-    row.appendChild(status);
+    body.appendChild(status);
+
+    function syncHeader() {
+      iconBadge.textContent = icon.value.trim() || '🔌';
+      var label = name.value.trim() || 'Serveur MCP sans nom';
+      if (!enabled.checked) label += ' (désactivé)';
+      title.textContent = label;
+      row.classList.toggle('mcp-disabled', !enabled.checked);
+    }
+    function setExpanded(value) {
+      row.classList.toggle('collapsed', !value);
+      header.setAttribute('aria-expanded', value ? 'true' : 'false');
+      chevron.textContent = value ? '▾' : '▸';
+    }
+    header.addEventListener('click', function () {
+      setExpanded(row.classList.contains('collapsed'));
+    });
+    icon.addEventListener('input', syncHeader);
+    name.addEventListener('input', syncHeader);
+    enabled.addEventListener('change', syncHeader);
     test.addEventListener('click', function () {
       test.disabled = true;
       status.textContent = 'démarrage du serveur MCP…';
@@ -4027,6 +4071,7 @@
         method: 'POST', headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
           name: name.value.trim(),
+          icon: icon.value.trim(),
           command: command.value.trim(),
           arguments: args.value.split(/\r?\n/).map(function (s) { return s.trim(); }).filter(Boolean),
           enabled: enabled.checked
@@ -4046,6 +4091,8 @@
       }).finally(function () { test.disabled = false; });
     });
     remove.addEventListener('click', function () { row.remove(); });
+    syncHeader();
+    setExpanded(expanded === true);
     return row;
   }
 
@@ -4053,7 +4100,7 @@
     var list = document.getElementById('settings-mcp-list');
     if (!list) return;
     list.innerHTML = '';
-    (servers || []).forEach(function (server) { list.appendChild(mcpServerRow(server)); });
+    (servers || []).forEach(function (server) { list.appendChild(mcpServerRow(server, false)); });
   }
 
   function collectMcpServers() {
@@ -4069,7 +4116,10 @@
       var argumentsList = row.querySelector('.mcp-arguments').value.split(/\r?\n/)
         .map(function (s) { return s.trim(); }).filter(function (s) { return s.length > 0; });
       servers.push({
-        name: name, command: command, arguments: argumentsList,
+        name: name,
+        icon: row.querySelector('.mcp-icon-input').value.trim(),
+        command: command,
+        arguments: argumentsList,
         enabled: row.querySelector('.mcp-enabled').checked
       });
     }
@@ -4097,7 +4147,7 @@
   if (settingsMcpAdd) settingsMcpAdd.addEventListener('click', function () {
     var list = document.getElementById('settings-mcp-list');
     if (!list) return;
-    var row = mcpServerRow(null);
+    var row = mcpServerRow(null, true);
     list.appendChild(row);
     var input = row.querySelector('.mcp-name');
     if (input) input.focus();
