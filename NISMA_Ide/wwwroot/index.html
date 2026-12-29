@@ -57,23 +57,15 @@
       <div class="tab active" id="tab-project">
         <p class="project-paul">Projet <b>PAUL</b> — <b>P</b>rototyping <b>A</b>gents and <b>U</b>niverses <b>L</b>ab</p>
         <div class="project-actions">
-          <button id="open-folder" title="Ouvrir un dossier du home PAUL (explorateur intégré) ; en export statique, sélecteur du navigateur">Ouvrir un dossier…</button>
-          <button id="open-project-xml" title="Ouvrir le descripteur de projet &lt;Projet&gt;.paul">Ouvrir un projet (.paul)…</button>
-          <button id="add-resource" hidden title="Ajouter une ou plusieurs ressources au projet : le fichier est copié dans le dossier du projet et déclaré dans son descripteur .paul">Ajouter</button>
+          <button id="open-project" title="Ouvrir un projet : cliquer un dossier contenant un projet ou son fichier &lt;Projet&gt;.paul">Ouvrir un projet…</button>
+          <button id="add-resource" hidden title="Ajouter un fichier (copié ou lien symbolique) ou une URL au projet">Ajouter</button>
           <button id="create-resource" hidden title="Créer un fichier à partir d'un type/template">Créer</button>
           <button id="create-folder" hidden title="Créer un sous-dossier dans le projet">Nouveau dossier…</button>
-          <button id="add-link" hidden title="Ajouter un lien URL au projet (ouvert dans un sous-navigateur de l'atelier)">Ajouter un lien…</button>
-          <button id="add-symlink" hidden title="Ajouter une ressource comme lien symbolique vers un fichier du disque (version locale)">Lien symbolique…</button>
         </div>
         <input id="folder-input" type="file" webkitdirectory multiple hidden>
-        <input id="project-xml-input" type="file" accept=".paul,.xml" hidden>
         <input id="resource-input" type="file" multiple hidden>
         <div class="project-head" id="project-head"></div>
         <ul class="project-files" id="project-files"></ul>
-        <div class="project-viewer-actions" id="project-viewer-actions" hidden>
-          <button id="open-file-tab" type="button" title="Ouvrir ce fichier dans un onglet de la fenêtre de gauche (ou double-clic sur le fichier)">Ouvrir dans un onglet</button>
-        </div>
-        <div class="project-viewer" id="project-viewer"></div>
       </div>
       <div class="tab" id="tab-log">
         <h3 class="log-title">Résumé de compilation</h3>
@@ -113,7 +105,7 @@
         <div class="settings-panel active" data-settings-panel="home" id="settings-panel-home">
           <div class="settings-form">
             <h3>Home des projets NetBioDyn</h3>
-            <p class="settings-hint">Répertoire de départ de l'explorateur « Ouvrir un dossier… » (home par défaut : dossier NetBioDyn_Models du dépôt).</p>
+            <p class="settings-hint">Répertoire de départ de l'explorateur « Ouvrir un projet… » (home par défaut : dossier NetBioDyn_Models du dépôt).</p>
             <p><label>Home <input id="settings-home" type="text" spellcheck="false" autocomplete="off"></label></p>
             <p><button id="settings-home-save" class="primary" type="button">Enregistrer le home</button>
                <button id="settings-home-reset" type="button">Home par défaut</button></p>
@@ -217,6 +209,21 @@
     </form>
   </dialog>
 
+  <div id="project-tooltip" class="project-tooltip" hidden></div>
+
+  <dialog id="add-choice-dialog" class="about" aria-labelledby="add-choice-title">
+    <form method="dialog">
+      <button class="about-close" aria-label="Fermer">×</button>
+      <h2 id="add-choice-title">Ajouter</h2>
+      <p>Que voulez-vous ajouter au projet ?</p>
+      <p class="project-dialog-buttons add-choice-buttons">
+        <button id="add-choice-file" type="button" class="primary">Un fichier</button>
+        <button id="add-choice-url" type="button">Une URL</button>
+        <button value="cancel" type="submit">Annuler</button>
+      </p>
+    </form>
+  </dialog>
+
   <dialog id="confirm-dialog" class="about" aria-labelledby="confirm-title">
     <form method="dialog">
       <h2 id="confirm-title">Confirmer</h2>
@@ -272,29 +279,31 @@
   <dialog id="link-dialog" class="about" aria-labelledby="link-title">
     <form method="dialog">
       <button class="about-close" aria-label="Fermer">×</button>
-      <h2 id="link-title">Ajouter un lien URL</h2>
+      <h2 id="link-title">Ajouter une URL</h2>
       <p><label>Titre du lien <input id="link-name" type="text" spellcheck="false" placeholder="ex. Article de référence"></label></p>
       <p><label>URL <input id="link-url" type="text" spellcheck="false" placeholder="https://…"></label></p>
       <p class="settings-hint">Seules les URL http:// et https:// sont acceptées ; le clic ouvre le lien dans un onglet (sous-navigateur).</p>
       <p class="project-dialog-buttons">
-        <button id="link-confirm" type="button" class="primary">Ajouter le lien</button>
+        <button id="link-confirm" type="button" class="primary">Ajouter l'URL</button>
         <button value="cancel" type="submit">Annuler</button>
       </p>
     </form>
   </dialog>
 
-  <dialog id="symlink-dialog" class="about" aria-labelledby="symlink-title">
-    <form method="dialog">
-      <button class="about-close" aria-label="Fermer">×</button>
-      <h2 id="symlink-title">Ajouter un lien symbolique</h2>
-      <p><label>Chemin du fichier cible <input id="symlink-target" type="text" spellcheck="false" placeholder="/chemin/absolu/vers/fichier ou ~/…"></label></p>
-      <p><label>Nom dans le projet <input id="symlink-name" type="text" spellcheck="false" placeholder="laisser vide pour reprendre le nom du fichier"></label></p>
-      <p class="settings-hint">Version locale uniquement : crée un lien symbolique dans le dossier du projet vers le fichier cible (le contenu n'est pas copié). Un clic sur l'icône 🔗 affiche le chemin ; l'édition est refusée sur un fichier lié.</p>
-      <p class="project-dialog-buttons">
-        <button id="symlink-confirm" type="button" class="primary">Créer le lien</button>
-        <button value="cancel" type="submit">Annuler</button>
-      </p>
-    </form>
+  <dialog id="add-file-dialog" class="about browse-dialog" aria-labelledby="addfile-title">
+    <form method="dialog"><button class="about-close" aria-label="Fermer">×</button></form>
+    <p id="addfile-title" class="about-title">Ajouter un fichier</p>
+    <p class="browse-home">Home : <code id="addfile-home-path"></code></p>
+    <p class="browse-nav"><button id="addfile-up" type="button">↑ Remonter</button> <code id="addfile-current"></code></p>
+    <ul id="addfile-list" class="browse-list"></ul>
+    <p id="addfile-selected" class="settings-hint">Aucun fichier sélectionné.</p>
+    <p><label class="addfile-option"><input id="addfile-symlink" type="checkbox"> En tant que lien symbolique</label></p>
+    <p class="settings-hint">Lien symbolique = aucun contenu copié, le projet pointe vers le fichier choisi (lecture seule, icône 🔗). Décoché = copie du fichier dans le projet.</p>
+    <p id="addfile-message" class="empty"></p>
+    <p class="project-dialog-buttons">
+      <button id="addfile-confirm" class="primary" type="button">Ajouter le fichier sélectionné</button>
+      <button value="cancel" type="submit">Annuler</button>
+    </p>
   </dialog>
 
   <dialog id="info-dialog" class="about" aria-labelledby="info-title">
@@ -310,14 +319,13 @@
 
   <dialog id="browse-dialog" class="about browse-dialog" aria-labelledby="browse-title">
     <form method="dialog"><button class="about-close" aria-label="Fermer">×</button></form>
-    <p id="browse-title" class="about-title">Ouvrir un dossier du home NetBioDyn</p>
+    <p id="browse-title" class="about-title">Ouvrir un projet PAUL</p>
     <p class="browse-home">Home : <code id="browse-home-path"></code></p>
     <p class="browse-nav"><button id="browse-up" type="button">↑ Remonter</button> <code id="browse-current"></code></p>
     <ul id="browse-list" class="browse-list"></ul>
     <p id="browse-message" class="empty"></p>
     <p class="project-dialog-buttons">
-      <button id="browse-open" class="primary" type="button">Ouvrir ce dossier</button>
-      <button value="cancel" type="submit">Fermer</button>
+      <button value="cancel" type="submit" class="primary">Fermer</button>
     </p>
   </dialog>
 

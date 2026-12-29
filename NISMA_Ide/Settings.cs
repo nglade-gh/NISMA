@@ -23,6 +23,9 @@ public sealed record LinkDeleteRequest(string? Path, string? Name);
 /// <summary>Lien symbolique : cible et nom relatif (path de dossier pour le home).</summary>
 public sealed record SymlinkRequest(string? Path, string? Name, string? Target);
 
+/// <summary>Ajout d'un fichier du disque (copie ou lien symbolique) à un projet / dossier du home.</summary>
+public sealed record AttachRequest(string? Path, string? Source, string? Name, bool Symlink);
+
 /// <summary>Nom relatif d'un fichier ou dossier (duplication, création de dossier).</summary>
 public sealed record FileNameRequest(string? Name);
 

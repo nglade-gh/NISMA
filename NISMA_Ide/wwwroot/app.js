@@ -1418,71 +1418,106 @@
     }
   }
 
-  function clearProjectViewer() {
-    var viewer = document.getElementById('project-viewer');
-    var actions = document.getElementById('project-viewer-actions');
-    if (viewer) viewer.innerHTML = '';
-    if (actions) actions.hidden = true;
+  var tooltipTimer = null;
+  var tooltipToken = 0;
+
+  function pseudoFileTitle(name) {
+    return String(name || '').replace(/\.(paul|xml)$/i, '').replace(/_/g, ' ') || name;
   }
 
-  // Simple clic : aperçu dans la mini-vue de l'explorateur (sans reconstruire la liste, pour
-  // que le double-clic reste détectable).
-  function openProjectFile(name) {
-    projectOpened = name;
-    markProjectFileActive();
-    var viewer = document.getElementById('project-viewer');
-    var actions = document.getElementById('project-viewer-actions');
+  function hideProjectTooltip() {
+    if (tooltipTimer) { clearTimeout(tooltipTimer); tooltipTimer = null; }
+    tooltipToken++;
+    var tooltip = document.getElementById('project-tooltip');
+    if (tooltip) {
+      tooltip.hidden = true;
+      tooltip.innerHTML = '';
+    }
+  }
+
+  function clearProjectViewer() { hideProjectTooltip(); }
+
+  function positionProjectTooltip(button) {
+    var tooltip = document.getElementById('project-tooltip');
+    if (!tooltip || !button) return;
+    var rect = button.getBoundingClientRect();
+    var width = 420;
+    var left = rect.left - width - 10;
+    if (left < 8) left = Math.max(8, Math.min(window.innerWidth - width - 8, rect.right + 10));
+    var top = Math.max(8, Math.min(window.innerHeight - 430, rect.top));
+    tooltip.style.left = left + 'px';
+    tooltip.style.top = top + 'px';
+  }
+
+  function scheduleProjectTooltip(button, file) {
+    hideProjectTooltip();
+    tooltipTimer = setTimeout(function () {
+      tooltipTimer = null;
+      showProjectTooltip(button, file);
+    }, 1000);
+  }
+
+  function showProjectTooltip(button, file) {
+    var tooltip = document.getElementById('project-tooltip');
     var project = currentProject ? projectInfo[currentProject] : null;
-    if (!viewer || !project) return;
-    if (actions) actions.hidden = false;
-    viewer.innerHTML = '';
+    if (!tooltip || !project) return;
+    var name = file.name;
+    var token = ++tooltipToken;
+    tooltip.innerHTML = '<p class="empty">lecture…</p>';
+    tooltip.hidden = false;
+    positionProjectTooltip(button);
     var url = projectUrl(project.id, name);
     if (project.local && !url) {
-      viewer.innerHTML = '<p class="empty">Ouvrez le dossier du projet (bouton « Ouvrir un dossier… ») pour lire ses fichiers.</p>';
+      tooltip.innerHTML = '<p class="empty">aperçu indisponible (dossier non chargé).</p>';
       return;
     }
-    var kind = fileViewerKind(name, '');
+    var kind = fileViewerKind(name, file.kind || '');
     if (kind === 'image') {
+      tooltip.innerHTML = '';
       var img = document.createElement('img');
-      img.className = 'project-image';
+      img.className = 'project-tooltip-image';
       img.alt = name;
       img.src = url;
-      viewer.appendChild(img);
+      img.addEventListener('error', function () {
+        if (token === tooltipToken) tooltip.innerHTML = '<p class="empty">image illisible.</p>';
+      });
+      tooltip.appendChild(img);
       return;
     }
     if (kind === 'pdf') {
+      tooltip.innerHTML = '';
       var frame = document.createElement('iframe');
-      frame.className = 'project-pdf';
+      frame.className = 'project-tooltip-pdf';
       frame.title = name;
       frame.src = url;
-      viewer.appendChild(frame);
+      tooltip.appendChild(frame);
       return;
     }
-    viewer.innerHTML = '<p class="empty">lecture…</p>';
     fetch(url).then(function (response) { return response.text(); }).then(function (text) {
-      if (projectOpened !== name) return;
-      viewer.innerHTML = '';
-      if (kind === 'script') {
-        var open = document.createElement('button');
-        open.type = 'button';
-        open.className = 'project-open-script';
-        open.textContent = 'Ouvrir dans l\'éditeur';
-        open.addEventListener('click', function () { openNismaInEditor(name, text); });
-        viewer.appendChild(open);
-      }
+      if (token !== tooltipToken) return;
+      tooltip.innerHTML = '';
       if (isMarkdownFile(name)) {
-        renderMarkdownPreview(viewer, text, project);
+        renderMarkdownPreview(tooltip, text, project);
+        var md = tooltip.querySelector('.project-markdown');
+        if (md) md.classList.add('project-tooltip-markdown');
         return;
       }
       var lang = languageFor(name, '');
       var pre = document.createElement('pre');
-      pre.className = 'project-text code-view';
+      pre.className = 'project-text code-view project-tooltip-text';
       pre.setAttribute('data-lang', lang);
       pre.innerHTML = highlightCode(text, lang);
-      viewer.appendChild(pre);
+      tooltip.appendChild(pre);
     }).catch(function () {
-      viewer.innerHTML = '<p class="empty">fichier illisible.</p>';
+      if (token === tooltipToken) tooltip.innerHTML = '<p class="empty">fichier illisible.</p>';
     });
+  }
+
+  // Simple clic sur un fichier : ouverture directe dans un onglet (édition si éditable,
+  // visualisation sinon). La miniature n'est plus affichée en permanence : elle apparaît en
+  // infobulle après une seconde de survol.
+  function openProjectFile(name) {
+    openFileTab(name);
   }
 
   // ---------------------------------------------------------------- onglets de fichiers (fenêtre de gauche)
@@ -1562,12 +1597,17 @@
     fetch(url).then(function (response) { return response.text(); }).then(function (text) {
       if (!body.parentNode) return;
       body.innerHTML = '';
+      var editable = isEditableFile(name) && !isLinkedFile(project, name);
       if (isMarkdownFile(name)) {
-        renderMarkdownEditor(body, text, project, name, key);
+        if (editable) { renderMarkdownEditor(body, text, project, name, key); return; }
+        var mdPreview = document.createElement('div');
+        mdPreview.className = 'project-markdown';
+        body.appendChild(mdPreview);
+        renderMarkdownPreview(mdPreview, text, project);
         return;
       }
       var lang = languageFor(name, '');
-      if (isEditableFile(name)) {
+      if (editable) {
         renderTextEditor(body, text, project, name, key, lang);
         return;
       }
@@ -1585,7 +1625,9 @@
   function openFileTab(name) {
     var project = currentProject ? projectInfo[currentProject] : null;
     if (!project) { setStatus('aucun projet PAUL ouvert', 'bad'); return; }
-    if (/\.ni$/i.test(name)) {
+    projectOpened = name;
+    markProjectFileActive();
+    if (/\.ni$/i.test(name) && !isLinkedFile(project, name)) {
       if (editorBinding && editorBinding.projectKey === (currentProject || '') && editorBinding.name === name) {
         activateFileTab('editor');
         return;
@@ -2301,9 +2343,9 @@
       var declaredScript = meta.script && meta.files.some(function (item) { return item.name === meta.script; });
       if (declaredScript) {
         bindEditorFile(key, meta.script);
-        loadSourceText('', 'projet ' + meta.id + ' — cliquez « Ouvrir un dossier… » pour lire ses fichiers');
+        loadSourceText('', 'projet ' + meta.id + ' — cliquez « Ouvrir un projet… » pour lire ses fichiers');
         activateTab('project');
-        setStatus('projet ' + meta.id + ' — cliquez « Ouvrir un dossier… » pour lire ses fichiers');
+        setStatus('projet ' + meta.id + ' — cliquez « Ouvrir un projet… » pour lire ses fichiers');
       } else {
         emptyEditorForProject(projectInfo[key]);
       }
@@ -2384,6 +2426,11 @@
       body = mode === 'home'
         ? { path: project.homePath || '', name: args.name || '', target: args.target }
         : { name: args.name || '', target: args.target };
+    } else if (action === 'attach') {
+      url = mode === 'home' ? 'api/home/attach' : 'api/project/' + id + '/attach';
+      body = mode === 'home'
+        ? { path: project.homePath || '', source: args.source, name: args.name || '', symlink: !!args.symlink }
+        : { source: args.source, name: args.name || '', symlink: !!args.symlink };
     } else {
       return Promise.reject(new Error('action inconnue : ' + action));
     }
@@ -2393,10 +2440,23 @@
       options.body = JSON.stringify(body);
     }
     return fetch(url, options).then(function (response) {
-      return response.json().then(function (data) { return { status: response.status, data: data }; });
+      // Certaines réponses d'erreur (404 de routage, 500 sans corps) ne sont pas du JSON :
+      // lire le texte d'abord évite « Failed to execute 'json' on 'Response' ».
+      return response.text().then(function (text) {
+        var data = null;
+        if (text && text.trim()) {
+          try { data = JSON.parse(text); }
+          catch (error) {
+            throw new Error('réponse non JSON du serveur (HTTP ' + response.status + ')' +
+              (text.trim().charAt(0) === '<' ? ' — route indisponible, reconstruire/relancer le serveur' : ''));
+          }
+        }
+        return { status: response.status, data: data, empty: !text || !text.trim() };
+      });
     }).then(function (result) {
       if (result.status !== 200 && result.status !== 201)
-        throw new Error((result.data && result.data.error) || 'opération refusée');
+        throw new Error((result.data && result.data.error) ||
+          ('HTTP ' + result.status + (result.empty ? ' (réponse vide : serveur à reconstruire ?)' : '')));
       return refreshProjectView(project);
     });
   }
@@ -2558,7 +2618,7 @@
     var project = currentProject ? projectInfo[currentProject] : null;
     updateProjectWarning(project);
     var canModify = !!project && !!writableMode(project);
-    ['add-resource', 'create-resource', 'create-folder', 'add-link', 'add-symlink'].forEach(function (id) {
+    ['add-resource', 'create-resource', 'create-folder'].forEach(function (id) {
       var button = document.getElementById(id);
       if (button) {
         button.hidden = !canModify;
@@ -2684,9 +2744,15 @@
         button.title = file.name + ' · ' + (file.kind || '') + ' · ' +
           Math.max(1, Math.round(file.size / 1024)) + ' Ko' +
           (file.linked ? ' · lien symbolique → ' + (file.linkTarget || '?') : '') +
-          ' · clic : aperçu · double-clic : onglet';
-        button.addEventListener('click', function () { openProjectFile(file.name); });
-        button.addEventListener('dblclick', function () { openFileTab(file.name); });
+          ' · clic : ouvrir dans un onglet';
+        button.addEventListener('click', function () {
+          hideProjectTooltip();
+          openFileTab(file.name);
+        });
+        button.addEventListener('mouseenter', function () { scheduleProjectTooltip(button, file); });
+        button.addEventListener('mouseleave', hideProjectTooltip);
+        button.addEventListener('focus', function () { scheduleProjectTooltip(button, file); });
+        button.addEventListener('blur', hideProjectTooltip);
         if (file.linked) {
           var linkIcon = document.createElement('button');
           linkIcon.type = 'button';
@@ -2890,6 +2956,15 @@
   var browseParent = null;
   var browseHasProject = false;
 
+  function openProjectFromBrowse(relPath) {
+    var message = document.getElementById('browse-message');
+    openHomeFolder(relPath).then(function () {
+      if (browseDialog && browseDialog.open) browseDialog.close();
+    }).catch(function (error) {
+      if (message) message.textContent = error.message || 'ouverture impossible';
+    });
+  }
+
   function browseFolder(path) {
     var list = document.getElementById('browse-list');
     var message = document.getElementById('browse-message');
@@ -2908,33 +2983,54 @@
         document.getElementById('browse-home-path').textContent = data.home || '';
         document.getElementById('browse-current').textContent = '/' + browsePath;
         document.getElementById('browse-up').disabled = data.parent === null;
-        document.getElementById('browse-open').disabled = !browseHasProject;
         list.innerHTML = '';
-        if (!data.entries || !data.entries.length) {
-          list.innerHTML = '<li class="browse-empty">aucun sous-dossier</li>';
-        } else {
-          data.entries.forEach(function (entry) {
-            var li = document.createElement('li');
-            var button = document.createElement('button');
-            button.type = 'button';
-            button.className = 'browse-entry';
-            button.textContent = entry.name;
-            if (entry.project) {
-              var badge = document.createElement('span');
-              badge.className = 'browse-badge';
-              badge.textContent = 'projet PAUL';
-              button.appendChild(badge);
-            }
-            button.addEventListener('click', function () {
-              browseFolder(data.path ? data.path + '/' + entry.name : entry.name);
-            });
-            li.appendChild(button);
-            list.appendChild(li);
-          });
-        }
-        if (message) message.textContent = data.hasProject
-          ? 'Ce dossier contient un descripteur : « Ouvrir ce dossier » le charge.'
-          : (data.truncated ? 'Liste tronquée à 500 dossiers.' : 'Entrez dans un dossier marqué « projet PAUL ».');
+        var count = 0;
+        (data.entries || []).forEach(function (entry) {
+          var entryPath = data.path ? data.path + '/' + entry.name : entry.name;
+          var li = document.createElement('li');
+          var button = document.createElement('button');
+          button.type = 'button';
+          button.className = 'browse-entry';
+          button.textContent = (entry.project ? '📁 ' : '') + entry.name;
+          if (entry.project) {
+            var badge = document.createElement('span');
+            badge.className = 'browse-badge';
+            badge.textContent = 'projet PAUL';
+            button.appendChild(badge);
+            button.addEventListener('click', function () { openProjectFromBrowse(entryPath); });
+          } else {
+            button.addEventListener('click', function () { browseFolder(entryPath); });
+          }
+          li.appendChild(button);
+          list.appendChild(li);
+          count++;
+          if (entry.project && entry.descriptor) {
+            var fileLi = document.createElement('li');
+            var fileButton = document.createElement('button');
+            fileButton.type = 'button';
+            fileButton.className = 'browse-entry browse-entry-file';
+            fileButton.textContent = '📄 ' + entry.descriptor;
+            fileButton.title = 'Ouvrir le projet par son descripteur';
+            fileButton.addEventListener('click', function () { openProjectFromBrowse(entryPath); });
+            fileLi.appendChild(fileButton);
+            list.appendChild(fileLi);
+            count++;
+          }
+        });
+        (data.files || []).forEach(function (file) {
+          if (!file.descriptor) return;
+          var li = document.createElement('li');
+          var button = document.createElement('button');
+          button.type = 'button';
+          button.className = 'browse-entry browse-entry-file';
+          button.textContent = '📄 ' + file.name;
+          button.addEventListener('click', function () { openProjectFromBrowse(data.path || ''); });
+          li.appendChild(button);
+          list.appendChild(li);
+          count++;
+        });
+        if (!count) list.innerHTML = '<li class="browse-empty">aucun dossier</li>';
+        if (message) message.textContent = 'Cliquez sur un dossier « projet PAUL » ou sur son fichier .paul pour l’ouvrir.';
       })
       .catch(function (error) {
         if (message) message.textContent = error.message || 'lecture impossible';
@@ -3540,12 +3636,10 @@
     fileInput.value = '';
     loadLocalFile(file);
   });
-  var openFolderBtn = document.getElementById('open-folder');
+  var openProjectBtn = document.getElementById('open-project');
   var folderInput = document.getElementById('folder-input');
-  var openProjectXmlBtn = document.getElementById('open-project-xml');
-  var projectXmlInput = document.getElementById('project-xml-input');
-  if (openFolderBtn && folderInput) {
-    openFolderBtn.addEventListener('click', function () {
+  if (openProjectBtn && folderInput) {
+    openProjectBtn.addEventListener('click', function () {
       if (staticMode) { folderInput.click(); return; }
       openBrowseDialog();
     });
@@ -3554,26 +3648,9 @@
       folderInput.value = '';
     });
   }
-  if (openProjectXmlBtn && projectXmlInput) {
-    openProjectXmlBtn.addEventListener('click', function () { projectXmlInput.click(); });
-    projectXmlInput.addEventListener('change', function () {
-      openProjectXmlFile(projectXmlInput.files && projectXmlInput.files[0]);
-      projectXmlInput.value = '';
-    });
-  }
   var browseUpBtn = document.getElementById('browse-up');
-  var browseOpenBtn = document.getElementById('browse-open');
   if (browseUpBtn) browseUpBtn.addEventListener('click', function () {
     if (browseParent !== null) browseFolder(browseParent);
-  });
-  if (browseOpenBtn) browseOpenBtn.addEventListener('click', function () {
-    if (!browseHasProject) return;
-    openHomeFolder(browsePath).then(function () {
-      if (browseDialog && browseDialog.open) browseDialog.close();
-    }).catch(function (error) {
-      var message = document.getElementById('browse-message');
-      if (message) message.textContent = error.message || 'ouverture impossible';
-    });
   });
 
   var settingsHomeSave = document.getElementById('settings-home-save');
@@ -3779,16 +3856,133 @@
     });
   }
 
-  var addLinkBtn = document.getElementById('add-link');
+  var addChoiceDialog = document.getElementById('add-choice-dialog');
   var linkDialog = document.getElementById('link-dialog');
-  if (addLinkBtn && linkDialog) {
-    addLinkBtn.addEventListener('click', function () {
+  var addFileDialog = document.getElementById('add-file-dialog');
+  var addFileState = { home: '', path: '', parent: null, selected: null, selectedName: '' };
+
+  function resetAddFileSelection() {
+    addFileState.selected = null;
+    addFileState.selectedName = '';
+    var selected = document.getElementById('addfile-selected');
+    if (selected) selected.textContent = 'Aucun fichier sélectionné.';
+    var message = document.getElementById('addfile-message');
+    if (message) message.textContent = '';
+  }
+
+  function addFileBrowse(path) {
+    var list = document.getElementById('addfile-list');
+    var message = document.getElementById('addfile-message');
+    if (!list) return;
+    resetAddFileSelection();
+    if (message) message.textContent = 'lecture…';
+    fetch('api/home/browse?path=' + encodeURIComponent(path || ''), { cache: 'no-store' })
+      .then(function (response) {
+        return response.json().then(function (data) { return { status: response.status, data: data }; });
+      })
+      .then(function (result) {
+        if (result.status !== 200) throw new Error((result.data && result.data.error) || 'lecture refusée');
+        var data = result.data;
+        addFileState.home = data.home || '';
+        addFileState.path = data.path || '';
+        addFileState.parent = data.parent;
+        document.getElementById('addfile-home-path').textContent = addFileState.home;
+        document.getElementById('addfile-current').textContent = '/' + addFileState.path;
+        document.getElementById('addfile-up').disabled = data.parent === null;
+        list.innerHTML = '';
+        var count = 0;
+        (data.entries || []).forEach(function (entry) {
+          var entryPath = data.path ? data.path + '/' + entry.name : entry.name;
+          var li = document.createElement('li');
+          var button = document.createElement('button');
+          button.type = 'button';
+          button.className = 'browse-entry';
+          button.textContent = '📁 ' + entry.name;
+          button.addEventListener('click', function () { addFileBrowse(entryPath); });
+          li.appendChild(button);
+          list.appendChild(li);
+          count++;
+        });
+        (data.files || []).forEach(function (file) {
+          var li = document.createElement('li');
+          var button = document.createElement('button');
+          button.type = 'button';
+          button.className = 'browse-entry browse-entry-file addfile-file';
+          button.textContent = '📄 ' + file.name;
+          button.title = file.name + ' · ' + Math.max(1, Math.round((file.size || 0) / 1024)) + ' Ko';
+          button.addEventListener('click', function () {
+            var active = list.querySelectorAll('.addfile-file.active');
+            for (var i = 0; i < active.length; i++) active[i].classList.remove('active');
+            button.classList.add('active');
+            var relative = addFileState.path ? addFileState.path + '/' + file.name : file.name;
+            addFileState.selected = addFileState.home.replace(/\/$/, '') + '/' + relative;
+            addFileState.selectedName = file.name;
+            document.getElementById('addfile-selected').textContent = 'Fichier sélectionné : ' + relative;
+          });
+          li.appendChild(button);
+          list.appendChild(li);
+          count++;
+        });
+        if (!count) list.innerHTML = '<li class="browse-empty">dossier vide</li>';
+        if (message) message.textContent = 'Cliquez sur un fichier pour le sélectionner puis sur « Ajouter le fichier sélectionné ».';
+      })
+      .catch(function (error) {
+        if (message) message.textContent = error.message || 'lecture impossible';
+      });
+  }
+
+  function openAddFileDialog() {
+    if (!addFileDialog) return;
+    var symlinkBox = document.getElementById('addfile-symlink');
+    if (symlinkBox) symlinkBox.checked = false;
+    resetAddFileSelection();
+    openDialog(addFileDialog);
+    addFileBrowse('');
+  }
+
+  if (addFileDialog) {
+    document.getElementById('addfile-up').addEventListener('click', function () {
+      if (addFileState.parent !== null) addFileBrowse(addFileState.parent);
+    });
+    document.getElementById('addfile-confirm').addEventListener('click', function () {
       var project = currentProject ? projectInfo[currentProject] : null;
-      if (!project || !writableMode(project)) { setStatus('ajout de lien indisponible pour ce projet', 'bad'); return; }
+      if (!project || !writableMode(project)) { setStatus('ajout indisponible pour ce projet', 'bad'); return; }
+      if (!addFileState.selected) {
+        document.getElementById('addfile-message').textContent = 'Aucun fichier sélectionné : cliquez sur un fichier dans la liste, ou entrez dans un dossier.';
+        return;
+      }
+      var symlink = document.getElementById('addfile-symlink').checked;
+      var button = this;
+      button.disabled = true;
+      mutateProject(project, 'attach', {
+        source: addFileState.selected,
+        name: '',
+        symlink: symlink
+      }).then(function () {
+        if (addFileDialog.open) addFileDialog.close();
+        setStatus((symlink ? 'lien symbolique ajouté : ' : 'fichier ajouté : ') + addFileState.selectedName, 'ok');
+      }).catch(function (error) {
+        document.getElementById('addfile-message').textContent = 'ajout impossible : ' + error.message;
+        setStatus('ajout impossible : ' + error.message, 'bad');
+      }).finally(function () { button.disabled = false; });
+    });
+  }
+
+  if (addChoiceDialog) {
+    document.getElementById('add-choice-file').addEventListener('click', function () {
+      if (addChoiceDialog.open) addChoiceDialog.close();
+      openAddFileDialog();
+    });
+    document.getElementById('add-choice-url').addEventListener('click', function () {
+      if (addChoiceDialog.open) addChoiceDialog.close();
+      var project = currentProject ? projectInfo[currentProject] : null;
+      if (!project || !writableMode(project)) { setStatus('ajout d’URL indisponible pour ce projet', 'bad'); return; }
       document.getElementById('link-name').value = '';
       document.getElementById('link-url').value = 'https://';
       openDialog(linkDialog);
     });
+  }
+  if (linkDialog) {
     document.getElementById('link-confirm').addEventListener('click', function () {
       var project = currentProject ? projectInfo[currentProject] : null;
       if (!project) return;
@@ -3804,34 +3998,6 @@
           setStatus('lien ajouté : ' + name, 'ok');
         })
         .catch(function (error) { setStatus('ajout du lien impossible : ' + error.message, 'bad'); })
-        .finally(function () { button.disabled = false; });
-    });
-  }
-
-  var addSymlinkBtn = document.getElementById('add-symlink');
-  var symlinkDialog = document.getElementById('symlink-dialog');
-  if (addSymlinkBtn && symlinkDialog) {
-    addSymlinkBtn.addEventListener('click', function () {
-      var project = currentProject ? projectInfo[currentProject] : null;
-      if (!project || !writableMode(project)) { setStatus('ajout de lien symbolique indisponible pour ce projet', 'bad'); return; }
-      document.getElementById('symlink-target').value = '';
-      document.getElementById('symlink-name').value = '';
-      openDialog(symlinkDialog);
-    });
-    document.getElementById('symlink-confirm').addEventListener('click', function () {
-      var project = currentProject ? projectInfo[currentProject] : null;
-      if (!project) return;
-      var target = document.getElementById('symlink-target').value.trim();
-      var name = document.getElementById('symlink-name').value.trim();
-      if (!target) { setStatus('chemin cible manquant', 'bad'); return; }
-      var button = this;
-      button.disabled = true;
-      mutateProject(project, 'symlink', { target: target, name: name })
-        .then(function () {
-          if (symlinkDialog.open) symlinkDialog.close();
-          setStatus('lien symbolique créé : ' + (name || target), 'ok');
-        })
-        .catch(function (error) { setStatus('lien symbolique impossible : ' + error.message, 'bad'); })
         .finally(function () { button.disabled = false; });
     });
   }
@@ -3854,18 +4020,12 @@
 
   var editorTabButton = document.getElementById('file-tab-editor');
   if (editorTabButton) editorTabButton.addEventListener('click', function () { activateFileTab('editor'); });
-  var openFileTabBtn = document.getElementById('open-file-tab');
-  if (openFileTabBtn) openFileTabBtn.addEventListener('click', function () {
-    if (projectOpened) openFileTab(projectOpened);
-  });
-
   var addResourceBtn = document.getElementById('add-resource');
-  var resourceInput = document.getElementById('resource-input');
-  if (addResourceBtn && resourceInput) {
-    addResourceBtn.addEventListener('click', function () { resourceInput.click(); });
-    resourceInput.addEventListener('change', function () {
-      uploadResources(resourceInput.files || []);
-      resourceInput.value = '';
+  if (addResourceBtn) {
+    addResourceBtn.addEventListener('click', function () {
+      var project = currentProject ? projectInfo[currentProject] : null;
+      if (!project || !writableMode(project)) { setStatus('ajout indisponible pour ce projet', 'bad'); return; }
+      if (addChoiceDialog) openDialog(addChoiceDialog);
     });
   }
   var createProjectBtn = document.getElementById('create-project');
