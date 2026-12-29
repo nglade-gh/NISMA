@@ -508,6 +508,24 @@ case « Joindre le script courant ». `session-config.assistant` signale la disp
   `Program.cs`, `Settings.cs` ; tests : `verify_project_resources.py` (28), `verify_settings.py`
   (38), vérification navigateur CDP (thème, coloration, édition/enregistrement `.ni` et `.md`).
 
+### 2.25 Liaison statique PAUL/NISMA–NetBioDyn (2026-12-29)
+
+- Export statique avec origines autorisées :
+  `DOTNET=/workspace/dotnet/dotnet ./publish_static.sh dist/static https://origine-nf` (ou éditer
+  `allowedReturnOrigins` dans `nisma-config.json`).
+- Côté PAUL (`app.js`) : si l'ouvrant NetBioDyn est joignable, envoi `postMessage` comme en
+  service ; en statique sans ouvrant, repli **même origine** par `localStorage`
+  (`nisma.handoff.<session>` + `?from=nisma&handoff=local&nisma=…&session=…`) puis repli **autre
+  origine** par fragment `#nisma-handoff=<base64url(JSON {ok, nbd2, source, session})>` (plafond
+  700 000 caractères). Sinon message invitant à « Enregistrer sous » et importer le `.nbd2`.
+- Côté NetBioDyn Forever : `nisma.json`, `version.json`, `bugreport.json`, `css/…` et
+  `js/…` sont désormais lus en **chemins relatifs** (hébergement sous un sous-chemin possible) ;
+  `NismaProtocol.base64UrlDecode`, `NismaSession.pendingHandoff` et
+  `ShowPage.consumePendingNismaHandoff` consomment le fragment et le transfert local. Test bout en
+  bout navigateur avec export statique réel : `postMessage` (nbd2 1 502 caractères reçu, origine
+  et session vérifiées), repli fragment (payload décodé, `ok`, session) et repli même origine
+  (`localStorage` relu) vérifiés.
+
 ## 3. Modèle objet
 
 ### 3.1 `Agent` — entité active

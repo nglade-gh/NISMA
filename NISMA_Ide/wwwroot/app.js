@@ -783,6 +783,18 @@
 
   // ---------------------------------------------------------------- session NetBioDyn
 
+  function utf8ToBase64Url(text) {
+    var bytes;
+    if (window.TextEncoder) bytes = new TextEncoder().encode(text);
+    else {
+      bytes = new Uint8Array(text.length);
+      for (var i = 0; i < text.length; i++) bytes[i] = text.charCodeAt(i) & 0xFF;
+    }
+    var binary = '';
+    for (var j = 0; j < bytes.length; j++) binary += String.fromCharCode(bytes[j]);
+    return btoa(binary).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+  }
+
   function base64UrlToUtf8(text) {
     var b64 = text.replace(/-/g, '+').replace(/_/g, '/');
     while (b64.length % 4) b64 += '=';
@@ -895,8 +907,41 @@
       } catch (error) { /* on essaie le jeton de transfert */ }
     }
     if (staticMode) {
-      // pas de serveur en statique : seul postMessage peut renvoyer le modèle
-      setStatus('envoi impossible en mode statique : rouvrez l\'éditeur PAUL depuis NetBioDyn', 'bad');
+      // Pas de serveur en statique : repli 1, même origine → stockage local lu par NetBioDyn ;
+      // repli 2, autre origine → modèle dans le fragment d'URL, lu par NetBioDyn au chargement.
+      var sameOrigin = false;
+      try { sameOrigin = window.location.origin === linked.nfOrigin; } catch (error) { sameOrigin = false; }
+      var sep = linked.nfUrl.indexOf('?') >= 0 ? '&' : '?';
+      if (sameOrigin) {
+        try {
+          localStorage.setItem('nisma.handoff.' + linked.session, JSON.stringify({
+            ok: true, nbd2: lastNbd2, source: source.value, session: linked.session
+          }));
+          var urlLocal = linked.nfUrl + sep + 'from=nisma&handoff=local&nisma=' +
+            encodeURIComponent(window.location.origin) + '&session=' + encodeURIComponent(linked.session);
+          var openedLocal = window.open(urlLocal, '_blank');
+          if (!openedLocal) window.location.href = urlLocal;
+          setStatus('modèle transféré à NetBioDyn (même origine)', 'ok');
+          if (openedLocal) returnToNetBioDyn();
+          return;
+        } catch (error) { /* quota ou stockage indisponible : on essaie le fragment */ }
+      }
+      var encodedHash = '';
+      try {
+        encodedHash = utf8ToBase64Url(JSON.stringify({
+          ok: true, nbd2: lastNbd2, source: source.value, session: linked.session
+        }));
+      } catch (error) { encodedHash = ''; }
+      if (encodedHash && encodedHash.length <= 700000) {
+        var urlHash = linked.nfUrl + '#nisma-handoff=' + encodedHash;
+        var openedHash = window.open(urlHash, '_blank');
+        if (openedHash) {
+          setStatus('modèle transféré à NetBioDyn (fragment d\'URL)', 'ok');
+          returnToNetBioDyn();
+          return;
+        }
+      }
+      setStatus('envoi impossible en mode statique : rouvrez PAUL depuis l\'onglet NetBioDyn ouvert, ou utilisez « Enregistrer sous » puis ouvrez le .nbd2 dans NetBioDyn', 'bad');
       return;
     }
     setStatus('envoi à NetBioDyn…');

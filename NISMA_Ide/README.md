@@ -254,8 +254,19 @@ Sans origine déclarée, `POST /api/handoff` refuse tout jeton et `GET` ne renvo
 le lien `postMessage` fonctionne quand même, le repli par jeton non. Aucune authentification :
 l'autorité est l'origine allowlistée, le nonce d'onglet et le caractère éphémère du jeton (mémoire,
 TTL 10 min, usage unique, `Cache-Control: no-store`, `Vary: Origin`, plafond de 200 jetons et de
-5 Mo pour le modèle, 1 Mo pour la source). Le mode statique optionnel n'a pas ces routes : il ne
-connaît que `postMessage`.
+5 Mo pour le modèle, 1 Mo pour la source). Le mode statique n'a pas ces routes ; il utilise
+`postMessage` si l'onglet NetBioDyn est toujours l'ouvrant, et sinon deux replis sans serveur :
+
+- **même origine** (NetBioDyn et PAUL servis par le même hôte:port) : le modèle est déposé dans
+  `localStorage` (`nisma.handoff.<session>`) et NetBioDyn est ouvert avec
+  `from=nisma&handoff=local&nisma=<origine>&session=<nonce>` ; NetBioDyn lit et supprime la clé ;
+- **autre origine** : le modèle part dans le fragment
+  `nf_url#nisma-handoff=<base64url(JSON {ok, nbd2, source, session})>` (plafond 700 000
+  caractères, soit ~530 Ko de JSON) ; NetBioDyn décode, valide (`ok`, tailles, nonce) puis efface
+  le fragment. Le fragment n'est jamais envoyé au serveur.
+
+Si aucune voie n'aboutit (fenêtre refusée ou modèle trop volumineux), PAUL affiche le message
+d'utilisation de « Enregistrer sous » puis d'import du `.nbd2` dans NetBioDyn.
 
 **Vérification** — `python3 NISMA_Ide/tests/verify_session.py` (après `dotnet build NISMA.sln`) démarre
 le service sur un port libre avec une liste d'origines de test et exerce `/api/session-config`,
