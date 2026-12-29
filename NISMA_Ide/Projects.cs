@@ -14,7 +14,7 @@ public sealed record ProjectFileInfo(string Name, string Kind, long Size);
 /// </summary>
 public sealed record ProjectInfo(
     string Id, string Title, string Description, string Script, bool Archived,
-    IReadOnlyList<ProjectFileInfo> Files);
+    IReadOnlyList<ProjectFileInfo> Files, IReadOnlyList<string> Directories);
 
 /// <summary>
 /// Accès en lecture au dossier des projets (NetBioDyn_Models) et à leurs fichiers.
@@ -24,6 +24,34 @@ public static class Projects
 {
     /// <summary>Extension du descripteur PAUL (contenu XML).</summary>
     public const string DescriptorExtension = ".paul";
+
+    /// <summary>Normalise un chemin relatif (séparateur '/', sans '..', ni segment caché) ; null si invalide.</summary>
+    public static string? NormalizeRelativePath(string? raw, bool allowEmpty = false)
+    {
+        var text = (raw ?? "").Trim().Replace('\\', '/');
+        if (text.Length == 0) return allowEmpty ? "" : null;
+        if (text.StartsWith('/') || text.EndsWith('/')) return null;
+        if (text.Length > 400) return null;
+        var parts = text.Split('/');
+        foreach (var part in parts)
+        {
+            if (part.Length == 0 || part == "." || part == "..") return null;
+            if (part.StartsWith(".", StringComparison.Ordinal)) return null;
+            if (part.IndexOfAny(Path.GetInvalidFileNameChars()) >= 0) return null;
+            if (part.IndexOfAny(new[] { '<', '>', ':', '"', '|', '?', '*' }) >= 0) return null;
+        }
+        return string.Join('/', parts);
+    }
+
+    /// <summary>Chemin absolu d'un chemin relatif dans un dossier projet, ou null s'il en sort.</summary>
+    public static string? SafePath(string root, string relative)
+    {
+        var rootFull = Path.GetFullPath(root);
+        var candidate = Path.GetFullPath(Path.Combine(rootFull, relative.Replace('/', Path.DirectorySeparatorChar)));
+        if (string.Equals(candidate, rootFull, StringComparison.Ordinal)) return candidate;
+        if (!candidate.StartsWith(rootFull + Path.DirectorySeparatorChar, StringComparison.Ordinal)) return null;
+        return candidate;
+    }
 
     private static string? DescriptorPath(string directory, string id)
     {
@@ -102,18 +130,31 @@ public static class Projects
             {
                 var name = (string?)element.Attribute("name");
                 if (string.IsNullOrWhiteSpace(name)) continue;
-                var path = Path.Combine(directory, name!);
-                if (!File.Exists(path)) continue;
+                var path = SafePath(directory, name!);
+                if (path is null || !File.Exists(path)) continue;
                 var kind = (string?)element.Attribute("kind") ?? "resource";
                 files.Add(new ProjectFileInfo(name!, kind, new FileInfo(path).Length));
             }
+            var directories = new List<string>();
+            try
+            {
+                foreach (var sub in Directory.EnumerateDirectories(directory, "*", SearchOption.AllDirectories)
+                             .OrderBy(path => path, StringComparer.Ordinal))
+                {
+                    var rel = Path.GetRelativePath(directory, sub).Replace('\\', '/');
+                    if (rel.Split('/').Any(part => part.StartsWith(".", StringComparison.Ordinal))) continue;
+                    directories.Add(rel);
+                }
+            }
+            catch (Exception) { /* liste de dossiers facultative */ }
             return new ProjectInfo(
                 id,
                 (string?)root.Attribute("title") ?? id,
                 (root.Element("description")?.Value ?? "").Trim(),
                 (string?)root.Attribute("script") ?? "",
                 archived,
-                files);
+                files,
+                directories);
         }
         catch (Exception)
         {
@@ -158,11 +199,13 @@ public static class Projects
     {
         var project = Find(contentRoot, id);
         if (project is null) return null;
-        if (project.Files.All(file => file.Name != name)) return null;
+        var normalized = NormalizeRelativePath(name);
+        if (normalized is null) return null;
+        if (project.Files.All(file => file.Name != normalized)) return null;
         var directory = ProjectDirectory(contentRoot, project);
         if (directory is null) return null;
-        var path = Path.GetFullPath(Path.Combine(directory, name));
-        return File.Exists(path) ? path : null;
+        var path = SafePath(directory, normalized);
+        return path is not null && File.Exists(path) ? path : null;
     }
 
     /// <summary>Nature d'un fichier d'après son extension (mêmes familles que l'atelier).</summary>
@@ -174,11 +217,11 @@ public static class Projects
         ".png" or ".jpg" or ".jpeg" or ".gif" or ".svg" or ".webp" => "image",
         ".pdf" => "pdf",
         ".bib" or ".bibtex" => "bibliography",
-        ".puml" or ".plantuml" => "diagram",
+        ".puml" or ".plantuml" or ".uml" or ".mmd" or ".mermaid" => "diagram",
         ".csv" or ".json" => "data",
-        ".txt" => "text",
+        ".txt" or ".xml" or ".yml" or ".yaml" or ".toml" or ".ini" => "text",
         ".url" or ".webloc" => "link",
-        ".py" => "code",
+        ".py" or ".jl" or ".c" or ".h" or ".cpp" or ".hpp" or ".cs" or ".java" or ".kt" or ".js" or ".ts" or ".sh" or ".r" or ".sql" or ".tex" or ".html" or ".css" => "code",
         ".ipynb" => "notebook",
         _ => "resource",
     };
@@ -296,19 +339,18 @@ public static class Projects
         var project = Find(contentRoot, id);
         if (project is null) return (null, "projet inconnu : " + id, 404);
         if (project.Archived) return (null, "projet archivé : écriture refusée", 400);
-        var name = (rawName ?? "").Trim();
-        if (string.IsNullOrEmpty(name) || name.Length > 300 || name != Path.GetFileName(name) ||
-            name.IndexOfAny(Path.GetInvalidFileNameChars()) >= 0 || name.IndexOfAny(new[] { '/', '\\' }) >= 0 ||
-            name.StartsWith(".", StringComparison.Ordinal) ||
-            name.Equals(id + DescriptorExtension, StringComparison.OrdinalIgnoreCase) ||
-            name.Equals(id + ".xml", StringComparison.OrdinalIgnoreCase))
+        var name = NormalizeRelativePath(rawName);
+        if (name is null)
             return (null, "nom de fichier invalide ou réservé", 400);
+        if (name.Equals(id + DescriptorExtension, StringComparison.OrdinalIgnoreCase) ||
+            name.Equals(id + ".xml", StringComparison.OrdinalIgnoreCase))
+            return (null, "nom de fichier réservé", 400);
         if (content is null) return (null, "contenu manquant", 400);
         if (content.Length > 5_000_000) return (null, "contenu trop volumineux (5 Mo au plus)", 413);
         var directory = ProjectDirectory(contentRoot, project);
         if (directory is null) return (null, "dossier du projet introuvable", 404);
-        var target = Path.GetFullPath(Path.Combine(directory, name));
-        if (!string.Equals(Path.GetDirectoryName(target), Path.GetFullPath(directory), StringComparison.Ordinal))
+        var target = SafePath(directory, name);
+        if (target is null)
             return (null, "nom de fichier invalide", 400);
         if (!File.Exists(target)) return (null, "fichier inconnu : " + name, 404);
         try
@@ -320,6 +362,240 @@ public static class Projects
             return (null, "écriture impossible : " + error.Message, 500);
         }
         return (Parse(directory, id, false), null, 200);
+    }
+
+    /// <summary>Retire des entrées file du descripteur (chemins relatifs avec '/').</summary>
+    public static void RemoveFromDescriptor(XDocument document, Func<string, bool> match)
+    {
+        var files = document.Root?.Element("files");
+        if (files is null) return;
+        foreach (var element in files.Elements("file").ToList())
+        {
+            var name = (string?)element.Attribute("name");
+            if (name is not null && match(name)) element.Remove();
+        }
+    }
+
+    /// <summary>Renomme une entrée file (ou un préfixe de dossier) dans le descripteur.</summary>
+    public static void RenameInDescriptor(XDocument document, string oldName, string newName)
+    {
+        var root = document.Root;
+        var files = root?.Element("files");
+        if (root is null || files is null) return;
+        foreach (var element in files.Elements("file"))
+        {
+            var name = (string?)element.Attribute("name");
+            if (name is null) continue;
+            if (name == oldName) element.SetAttributeValue("name", newName);
+            else if (name.StartsWith(oldName + "/", StringComparison.Ordinal))
+                element.SetAttributeValue("name", newName + name.Substring(oldName.Length));
+        }
+        var script = (string?)root.Attribute("script");
+        if (!string.IsNullOrEmpty(script) && script == oldName) root.SetAttributeValue("script", newName);
+        else if (!string.IsNullOrEmpty(script) && script!.StartsWith(oldName + "/", StringComparison.Ordinal))
+            root.SetAttributeValue("script", newName + script.Substring(oldName.Length));
+    }
+
+    private static (ProjectInfo? Project, string? Error, int Status, string? Directory, string? Descriptor) OpenForWrite(
+        string contentRoot, string id)
+    {
+        var project = Find(contentRoot, id);
+        if (project is null) return (null, "projet inconnu : " + id, 404, null, null);
+        if (project.Archived) return (null, "projet archivé : écriture refusée", 400, null, null);
+        var directory = ProjectDirectory(contentRoot, project);
+        if (directory is null) return (null, "dossier du projet introuvable", 404, null, null);
+        var descriptor = DescriptorPath(directory, id) ?? Path.Combine(directory, id + DescriptorExtension);
+        return (project, null, 200, directory, descriptor);
+    }
+
+    /// <summary>Crée un fichier texte dans un projet actif (chemin relatif, dossiers parents créés).</summary>
+    public static (ProjectInfo? Project, string? Error, int Status) CreateFile(
+        string contentRoot, string id, string? rawName, string? content)
+    {
+        var (project, error, status, directory, descriptor) = OpenForWrite(contentRoot, id);
+        if (error is not null) return (null, error, status);
+        var name = NormalizeRelativePath(rawName);
+        if (name is null) return (null, "nom de fichier invalide", 400);
+        if (name.Equals(id + DescriptorExtension, StringComparison.OrdinalIgnoreCase) ||
+            name.Equals(id + ".xml", StringComparison.OrdinalIgnoreCase))
+            return (null, "nom de fichier réservé", 400);
+        content ??= "";
+        if (content.Length > 5_000_000) return (null, "contenu trop volumineux (5 Mo au plus)", 413);
+        var target = SafePath(directory!, name);
+        if (target is null) return (null, "nom de fichier invalide", 400);
+        if (File.Exists(target) || Directory.Exists(target)) return (null, "fichier déjà présent : " + name, 409);
+        try
+        {
+            Directory.CreateDirectory(Path.GetDirectoryName(target)!);
+            File.WriteAllText(target, content, new System.Text.UTF8Encoding(false));
+        }
+        catch (Exception exception) { return (null, "écriture impossible : " + exception.Message, 500); }
+        try
+        {
+            var document = XDocument.Load(descriptor!);
+            DeclareInDescriptor(document, name, KindFor(name));
+            document.Save(descriptor!);
+        }
+        catch (Exception exception)
+        {
+            try { if (File.Exists(target)) File.Delete(target); } catch { /* ignore */ }
+            return (null, "descripteur non mis à jour : " + exception.Message, 500);
+        }
+        return (Parse(directory!, id, false), null, 201);
+    }
+
+    /// <summary>Supprime un fichier du projet et son entrée dans le descripteur.</summary>
+    public static (ProjectInfo? Project, string? Error, int Status) DeleteFile(
+        string contentRoot, string id, string? rawName)
+    {
+        var (project, error, status, directory, descriptor) = OpenForWrite(contentRoot, id);
+        if (error is not null) return (null, error, status);
+        var name = NormalizeRelativePath(rawName);
+        if (name is null) return (null, "nom de fichier invalide", 400);
+        var target = SafePath(directory!, name);
+        if (target is null) return (null, "nom de fichier invalide", 400);
+        if (!File.Exists(target)) return (null, "fichier inconnu : " + name, 404);
+        try { File.Delete(target); }
+        catch (Exception exception) { return (null, "suppression impossible : " + exception.Message, 500); }
+        try
+        {
+            var document = XDocument.Load(descriptor!);
+            RemoveFromDescriptor(document, n => n == name);
+            document.Save(descriptor!);
+        }
+        catch (Exception exception) { return (null, "descripteur non mis à jour : " + exception.Message, 500); }
+        return (Parse(directory!, id, false), null, 200);
+    }
+
+    /// <summary>Crée un sous-dossier dans un projet actif.</summary>
+    public static (ProjectInfo? Project, string? Error, int Status) CreateFolder(
+        string contentRoot, string id, string? rawPath)
+    {
+        var (project, error, status, directory, descriptor) = OpenForWrite(contentRoot, id);
+        if (error is not null) return (null, error, status);
+        var path = NormalizeRelativePath(rawPath);
+        if (path is null) return (null, "nom de dossier invalide", 400);
+        var target = SafePath(directory!, path);
+        if (target is null) return (null, "nom de dossier invalide", 400);
+        if (Directory.Exists(target)) return (null, "dossier déjà présent : " + path, 409);
+        if (File.Exists(target)) return (null, "un fichier porte déjà ce nom : " + path, 409);
+        try { Directory.CreateDirectory(target); }
+        catch (Exception exception) { return (null, "création impossible : " + exception.Message, 500); }
+        return (Parse(directory!, id, false), null, 201);
+    }
+
+    /// <summary>Supprime un sous-dossier (récursivement) et ses entrées dans le descripteur.</summary>
+    public static (ProjectInfo? Project, string? Error, int Status) DeleteFolder(
+        string contentRoot, string id, string? rawPath)
+    {
+        var (project, error, status, directory, descriptor) = OpenForWrite(contentRoot, id);
+        if (error is not null) return (null, error, status);
+        var path = NormalizeRelativePath(rawPath);
+        if (path is null) return (null, "nom de dossier invalide", 400);
+        var target = SafePath(directory!, path);
+        if (target is null) return (null, "nom de dossier invalide", 400);
+        if (!Directory.Exists(target)) return (null, "dossier inconnu : " + path, 404);
+        try { Directory.Delete(target, recursive: true); }
+        catch (Exception exception) { return (null, "suppression impossible : " + exception.Message, 500); }
+        try
+        {
+            var document = XDocument.Load(descriptor!);
+            RemoveFromDescriptor(document, n => n == path || n.StartsWith(path + "/", StringComparison.Ordinal));
+            document.Save(descriptor!);
+        }
+        catch (Exception exception) { return (null, "descripteur non mis à jour : " + exception.Message, 500); }
+        return (Parse(directory!, id, false), null, 200);
+    }
+
+    /// <summary>Duplique un fichier dans le même dossier (suffixe -copie, -copie-2…).</summary>
+    public static (ProjectInfo? Project, string? Error, int Status) DuplicateFile(
+        string contentRoot, string id, string? rawName)
+    {
+        var (project, error, status, directory, descriptor) = OpenForWrite(contentRoot, id);
+        if (error is not null) return (null, error, status);
+        var name = NormalizeRelativePath(rawName);
+        if (name is null) return (null, "nom de fichier invalide", 400);
+        var source = SafePath(directory!, name);
+        if (source is null) return (null, "nom de fichier invalide", 400);
+        if (!File.Exists(source)) return (null, "fichier inconnu : " + name, 404);
+        var slash = name.LastIndexOf('/');
+        var folder = slash >= 0 ? name.Substring(0, slash + 1) : "";
+        var baseName = slash >= 0 ? name.Substring(slash + 1) : name;
+        var dot = baseName.LastIndexOf('.');
+        var stem = dot > 0 ? baseName.Substring(0, dot) : baseName;
+        var extension = dot > 0 ? baseName.Substring(dot) : "";
+        string copyName = "";
+        string? target = null;
+        for (var index = 1; index <= 999; index++)
+        {
+            copyName = folder + stem + (index == 1 ? "-copie" : "-copie-" + index) + extension;
+            target = SafePath(directory!, copyName);
+            if (target is null) return (null, "nom de fichier invalide", 400);
+            if (!File.Exists(target) && !Directory.Exists(target)) break;
+            target = null;
+        }
+        if (target is null) return (null, "trop de copies existantes", 409);
+        try { File.Copy(source, target); }
+        catch (Exception exception) { return (null, "copie impossible : " + exception.Message, 500); }
+        try
+        {
+            var document = XDocument.Load(descriptor!);
+            DeclareInDescriptor(document, copyName, KindFor(copyName));
+            document.Save(descriptor!);
+        }
+        catch (Exception exception)
+        {
+            try { if (File.Exists(target)) File.Delete(target); } catch { /* ignore */ }
+            return (null, "descripteur non mis à jour : " + exception.Message, 500);
+        }
+        return (Parse(directory!, id, false), null, 201);
+    }
+
+    /// <summary>Déplace un fichier ou un dossier vers un sous-dossier (target vide = racine).</summary>
+    public static (ProjectInfo? Project, string? Error, int Status) MoveEntry(
+        string contentRoot, string id, string? rawSource, string? rawTarget)
+    {
+        var (project, error, status, directory, descriptor) = OpenForWrite(contentRoot, id);
+        if (error is not null) return (null, error, status);
+        var sourceName = NormalizeRelativePath(rawSource);
+        if (sourceName is null) return (null, "chemin source invalide", 400);
+        var targetDir = NormalizeRelativePath(rawTarget, allowEmpty: true);
+        if (targetDir is null) return (null, "dossier de destination invalide", 400);
+        var sourcePath = SafePath(directory!, sourceName);
+        if (sourcePath is null) return (null, "chemin source invalide", 400);
+        var targetDirPath = targetDir.Length == 0 ? directory! : SafePath(directory!, targetDir);
+        if (targetDirPath is null || !Directory.Exists(targetDirPath))
+            return (null, "dossier de destination inconnu : " + targetDir, 404);
+        var baseName = sourceName.Contains('/') ? sourceName.Substring(sourceName.LastIndexOf('/') + 1) : sourceName;
+        var newName = targetDir.Length == 0 ? baseName : targetDir + "/" + baseName;
+        if (newName == sourceName) return (Parse(directory!, id, false), null, 200);
+        if (sourceName == id + DescriptorExtension || sourceName == id + ".xml")
+            return (null, "le descripteur ne peut pas être déplacé", 400);
+        if (Directory.Exists(sourcePath))
+        {
+            if (targetDir == sourceName || targetDir.StartsWith(sourceName + "/", StringComparison.Ordinal))
+                return (null, "impossible de déplacer un dossier dans lui-même", 400);
+        }
+        if (!File.Exists(sourcePath) && !Directory.Exists(sourcePath))
+            return (null, "fichier ou dossier inconnu : " + sourceName, 404);
+        var destination = SafePath(directory!, newName);
+        if (destination is null) return (null, "destination invalide", 400);
+        if (File.Exists(destination) || Directory.Exists(destination))
+            return (null, "la destination existe déjà : " + newName, 409);
+        try
+        {
+            if (Directory.Exists(sourcePath)) Directory.Move(sourcePath, destination);
+            else File.Move(sourcePath, destination);
+        }
+        catch (Exception exception) { return (null, "déplacement impossible : " + exception.Message, 500); }
+        try
+        {
+            var document = XDocument.Load(descriptor!);
+            RenameInDescriptor(document, sourceName, newName);
+            document.Save(descriptor!);
+        }
+        catch (Exception exception) { return (null, "descripteur non mis à jour : " + exception.Message, 500); }
+        return (Parse(directory!, id, false), null, 200);
     }
 
     /// <summary>Type MIME servi pour un fichier du projet (texte par défaut, binaire pour les images/PDF).</summary>
@@ -341,8 +617,12 @@ public static class Projects
     /// <summary>La nature d'un fichier est-elle affichable comme texte dans l'EDI ?</summary>
     public static bool IsText(string name) => Path.GetExtension(name).ToLowerInvariant() switch
     {
-        ".ni" or ".md" or ".txt" or ".bib" or ".bibtex" or ".puml" or ".plantuml" or ".url"
-            or ".json" or ".xml" or ".paul" or ".csv" or ".py" or ".txt" => true,
+        ".ni" or ".md" or ".txt" or ".bib" or ".bibtex" or ".puml" or ".plantuml" or ".uml"
+            or ".mmd" or ".mermaid" or ".url" or ".json" or ".nbd2" or ".xml" or ".paul"
+            or ".csv" or ".py" or ".jl" or ".yml" or ".yaml" or ".toml" or ".ini"
+            or ".c" or ".h" or ".cpp" or ".hpp" or ".cs" or ".java" or ".kt" or ".js"
+            or ".ts" or ".sh" or ".r" or ".sql" or ".tex" or ".html" or ".css"
+            or ".ipynb" => true,
         _ => false,
     };
 }

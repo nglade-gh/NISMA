@@ -56,8 +56,9 @@ du répertoire parent. L'origine autorisée pour la session liée se règle par
   l'insère aussi. Si la ligne commence par `- `, le tiret est conservé. L'autocomplétion est
   entièrement côté navigateur : elle fonctionne en mode service comme en export statique,
   sans modifier le compilateur.
-- **Compilation** par `Ctrl+Entrée` ou le bouton ; le résultat s'affiche en trois onglets :
-  résumé chiffré, `.nbd2` complet, problèmes.
+- **Compilation** par `Ctrl+Entrée` ou le bouton ; le résultat s'affiche dans l'onglet **Log**
+  (résumé chiffré puis problèmes) ; les onglets de droite sont, dans l'ordre : Projet, Assistant,
+  Log, Réglages, Aide.
 - **Erreurs situées** : la ligne fautive est surlignée dans la marge et dans le texte, le
   message est cliquable et place le curseur sur la ligne.
 - **Enregistrer sous** du `.nbd2` par `Ctrl+S` ou le bouton : le sélecteur natif
@@ -103,19 +104,25 @@ du répertoire parent. L'origine autorisée pour la session liée se règle par
   les fichiers demandent le dossier), ou un `.ni`
   chargé par « Ouvrir… » : s'il appartient à un projet, celui-ci s'affiche ; sinon NISMA propose
   de créer le projet manquant (`POST /api/projects/create` : dossier, `<Projet>.paul` et script).
-- **Onglet Projet** (panneau de droite) : titre, description et **liste des fichiers joints** du
-  projet courant (script `.ni`, modèle `.nbd2`, `README.md`, images, PDF, `.bib`, `.puml`,
-  `.url`…). Un simple clic ouvre l'aperçu miniature : image affichée, PDF dans un cadre, texte
-  (`.md`, `.bib`, `.puml`, `.url`, `.csv`, `.json`…) dans un `<pre>` ; un `.ni` propose aussi
-  « Ouvrir dans l'éditeur ». Les fichiers servis sont ceux déclarés dans le XML (`GET
-  /api/projects`, `GET /api/project/{id}/file/{name}`). Les fichiers `.md` ont une bascule
-  **Édition / Visualisation** : en visualisation, le Markdown est rendu en HTML (titres, listes,
-  tableaux, citations, code), les images relatives sont résolues vers les fichiers du projet et
-  les blocs ```mermaid sont dessinés par `wwwroot/vendor/mermaid.min.js` (copie locale, aucun
-  appel réseau). Bouton **« Ajouter une ressource… »** pour un projet serveur actif : envoi
-  multipart `POST /api/project/{id}/file` (une requête par fichier), copie dans le dossier du
-  projet et déclaration dans `<Projet>.paul` (`kind` déduite de l'extension ; refus d'un chemin,
-  d'un fichier déjà présent, d'un projet archivé ou d'un fichier > 50 Mo).
+- **Onglet Projet** (panneau de droite) : titre, description, **arbre des sous-dossiers et
+  fichiers** du projet courant (chemins relatifs, indentation). Un simple clic ouvre l'aperçu
+  miniature sous l'arbre (image, PDF, Markdown rendu, texte coloré ; hauteur minimale 400 px pour
+  les images/PDF/textes/Markdown) ; un double-clic ouvre l'onglet correspondant. Les fichiers
+  servis sont ceux déclarés dans le XML (`GET /api/projects`, `GET
+  /api/project/{id}/file/{name}`). Les `.md` ont une **bascule Markdown (code) / WYSIWYG**
+  (barre d'outils : sections H1–H3, paragraphe, gras/italique, listes, citation, code, lien,
+  image envoyée au projet, ligne horizontale) ; le rendu Markdown résout les images relatives et
+  dessine les blocs ```mermaid (`wwwroot/vendor/mermaid.min.js`, copie locale).
+- **Actions de l'explorateur** (projets modifiables : home local ou `Projects/` serveur) :
+  boutons **Ajouter**, **Créer** et **Nouveau dossier…**. Chaque fichier porte `⇄` (déplacer),
+  `⧉` (dupliquer) et une croix rouge `✕` (supprimer, avec confirmation) ; chaque dossier `⇄` et
+  `✕`. Déplacement par la fenêtre `⇄` ou par glisser-déposer vers un dossier, l'en-tête du projet
+  ou la zone racine. « Créer » ouvre les types templatés déclarés dans les réglages
+  (`default-filetypes.json` / fichier utilisateur) et crée le fichier avec son template dans le
+  dossier choisi. Les `.nbd2` ne sont jamais éditables.
+- **Réglages en sous-onglets** : Home, Assistant IA, Styles, Types de fichiers (JSON des types
+  éditables/ouvrables + templates, enregistrement et retour aux défauts, `.nbd2` non éditable
+  imposé).
 - **Persistance** du script courant dans `localStorage` ; un rechargement ne perd rien. Une
   session liée à NetBioDyn a son propre brouillon (`nisma.ide.session.<nonce>`) et s'ouvre sur un
   éditeur vide si aucune source ne lui a été transmise.
