@@ -272,7 +272,7 @@
           render();
           showProblems([]);
           showSummary(data.summary, data.notes);
-          jsonEl.textContent = data.nbd2;
+          if (jsonEl) jsonEl.textContent = data.nbd2;
           setStatus(data.summary.agents + ' agents · ' + data.summary.behaviours +
             ' comportements · ' + (data.summary.variables || 0) + ' variables · ' +
             data.summary.cells + ' cellules', 'ok');
@@ -578,7 +578,7 @@
     lastSummary = null;
     lastNotes = null;
     downloadBtn.disabled = true;
-    jsonEl.textContent = '';
+    if (jsonEl) jsonEl.textContent = '';
     summaryEl.innerHTML = '<p class="empty">Compilez le script pour voir ce qu\'il produit.</p>';
     showProblems([]);
     render();
@@ -672,6 +672,8 @@
   function setProject(id) {
     currentProject = id && projectInfo[id] ? id : null;
     projectOpened = null;
+    closeProjectFileTabs();
+    clearProjectViewer();
     renderProject();
   }
 
@@ -684,12 +686,31 @@
     return 'text';
   }
 
+  function markProjectFileActive() {
+    var buttons = document.querySelectorAll('#project-files .project-file');
+    for (var i = 0; i < buttons.length; i++) {
+      buttons[i].classList.toggle('active', buttons[i].getAttribute('data-file-name') === projectOpened);
+    }
+  }
+
+  function clearProjectViewer() {
+    var viewer = document.getElementById('project-viewer');
+    var actions = document.getElementById('project-viewer-actions');
+    if (viewer) viewer.innerHTML = '';
+    if (actions) actions.hidden = true;
+  }
+
+  // Simple clic : aperçu dans la mini-vue de l'explorateur (sans reconstruire la liste, pour
+  // que le double-clic reste détectable).
   function openProjectFile(name) {
     projectOpened = name;
-    renderProject();
+    markProjectFileActive();
     var viewer = document.getElementById('project-viewer');
+    var actions = document.getElementById('project-viewer-actions');
     var project = currentProject ? projectInfo[currentProject] : null;
     if (!viewer || !project) return;
+    if (actions) actions.hidden = false;
+    viewer.innerHTML = '';
     var url = projectUrl(project.id, name);
     if (project.local && !url) {
       viewer.innerHTML = '<p class="empty">Ouvrez le dossier du projet (bouton « Ouvrir un dossier… ») pour lire ses fichiers.</p>';
@@ -697,7 +718,6 @@
     }
     var kind = fileViewerKind(name, '');
     if (kind === 'image') {
-      viewer.innerHTML = '';
       var img = document.createElement('img');
       img.className = 'project-image';
       img.alt = name;
@@ -706,7 +726,6 @@
       return;
     }
     if (kind === 'pdf') {
-      viewer.innerHTML = '';
       var frame = document.createElement('iframe');
       frame.className = 'project-pdf';
       frame.title = name;
@@ -722,7 +741,10 @@
         var open = document.createElement('button');
         open.className = 'project-open-script';
         open.textContent = 'Ouvrir dans l\'éditeur';
-        open.addEventListener('click', function () { loadSourceText(text, 'projet : ' + name); });
+        open.addEventListener('click', function () {
+          loadSourceText(text, 'projet : ' + name);
+          activateFileTab('editor');
+        });
         viewer.appendChild(open);
       }
       if (/\.md$/i.test(name)) {
@@ -736,6 +758,149 @@
     }).catch(function () {
       viewer.innerHTML = '<p class="empty">fichier illisible.</p>';
     });
+  }
+
+  // ---------------------------------------------------------------- onglets de fichiers (fenêtre de gauche)
+
+  var openFileTabs = {};   // key -> { key, name, button, pane }
+
+  function fileTabKey(name) {
+    return (currentProject || '') + '::' + name;
+  }
+
+  function activateFileTab(key) {
+    var buttons = document.querySelectorAll('#file-tabs .file-tab');
+    for (var i = 0; i < buttons.length; i++) {
+      var active = buttons[i].getAttribute('data-file-tab') === key;
+      buttons[i].classList.toggle('active', active);
+      buttons[i].setAttribute('aria-selected', active ? 'true' : 'false');
+    }
+    var panes = document.querySelectorAll('#file-panes .file-pane');
+    for (var j = 0; j < panes.length; j++) {
+      panes[j].classList.toggle('active', panes[j].getAttribute('data-file-pane') === key);
+    }
+    if (key === 'editor') syncScroll();
+  }
+
+  function closeFileTab(key) {
+    if (key === 'editor') return;
+    var tab = openFileTabs[key];
+    if (!tab) return;
+    var wasActive = tab.pane.classList.contains('active');
+    if (tab.button.parentNode) tab.button.parentNode.removeChild(tab.button);
+    if (tab.pane.parentNode) tab.pane.parentNode.removeChild(tab.pane);
+    delete openFileTabs[key];
+    if (wasActive) activateFileTab('editor');
+  }
+
+  function closeProjectFileTabs() {
+    Object.keys(openFileTabs).forEach(function (key) { closeFileTab(key); });
+    activateFileTab('editor');
+  }
+
+  function renderFileTab(key, name) {
+    var tab = openFileTabs[key];
+    var project = currentProject ? projectInfo[currentProject] : null;
+    if (!tab || !project) return;
+    var pane = tab.pane;
+    pane.innerHTML = '';
+    var head = document.createElement('div');
+    head.className = 'file-pane-head';
+    head.textContent = name;
+    pane.appendChild(head);
+    var url = projectUrl(project.id, name);
+    if (project.local && !url) {
+      pane.innerHTML = '<p class="empty">fichier indisponible.</p>';
+      return;
+    }
+    var kind = fileViewerKind(name, '');
+    if (kind === 'image') {
+      var img = document.createElement('img');
+      img.className = 'file-image';
+      img.alt = name;
+      img.src = url;
+      pane.appendChild(img);
+      return;
+    }
+    if (kind === 'pdf') {
+      var frame = document.createElement('iframe');
+      frame.className = 'file-pdf';
+      frame.title = name;
+      frame.src = url;
+      pane.appendChild(frame);
+      return;
+    }
+    var body = document.createElement('div');
+    body.className = 'file-pane-body';
+    body.innerHTML = '<p class="empty">lecture…</p>';
+    pane.appendChild(body);
+    fetch(url).then(function (response) { return response.text(); }).then(function (text) {
+      if (!body.parentNode) return;
+      body.innerHTML = '';
+      if (/\.md$/i.test(name)) {
+        renderMarkdownViewer(body, text, project);
+        return;
+      }
+      if (kind === 'script') {
+        var edit = document.createElement('button');
+        edit.type = 'button';
+        edit.className = 'primary';
+        edit.textContent = 'Éditer dans l\'éditeur';
+        edit.addEventListener('click', function () {
+          loadSourceText(text, 'projet : ' + name);
+          closeFileTab(key);
+          activateFileTab('editor');
+        });
+        body.appendChild(edit);
+      }
+      var pre = document.createElement('pre');
+      pre.className = 'file-text';
+      pre.textContent = text;
+      body.appendChild(pre);
+    }).catch(function () {
+      body.innerHTML = '<p class="empty">fichier illisible.</p>';
+    });
+  }
+
+  // Double-clic dans l'explorateur : ouvre le fichier dans un onglet fermable de la fenêtre de gauche.
+  function openFileTab(name) {
+    var project = currentProject ? projectInfo[currentProject] : null;
+    if (!project) { setStatus('aucun projet PAUL ouvert', 'bad'); return; }
+    var key = fileTabKey(name);
+    if (openFileTabs[key]) { activateFileTab(key); return; }
+    var tabsBar = document.getElementById('file-tabs');
+    var panes = document.getElementById('file-panes');
+    if (!tabsBar || !panes) return;
+    var button = document.createElement('div');
+    button.className = 'file-tab';
+    button.setAttribute('data-file-tab', key);
+    button.setAttribute('role', 'tab');
+    button.tabIndex = 0;
+    button.title = name;
+    var label = document.createElement('span');
+    label.textContent = name;
+    button.appendChild(label);
+    var close = document.createElement('button');
+    close.type = 'button';
+    close.className = 'file-tab-close';
+    close.title = 'Fermer l\'onglet';
+    close.setAttribute('aria-label', 'Fermer ' + name);
+    close.textContent = '×';
+    close.addEventListener('click', function (event) { event.stopPropagation(); closeFileTab(key); });
+    button.appendChild(close);
+    button.addEventListener('click', function () { activateFileTab(key); });
+    button.addEventListener('keydown', function (event) {
+      if (event.key === 'Enter' || event.key === ' ') { event.preventDefault(); activateFileTab(key); }
+    });
+    tabsBar.appendChild(button);
+    var pane = document.createElement('div');
+    pane.className = 'file-pane viewer';
+    pane.setAttribute('data-file-pane', key);
+    pane.setAttribute('role', 'tabpanel');
+    panes.appendChild(pane);
+    openFileTabs[key] = { key: key, name: name, button: button, pane: pane };
+    activateFileTab(key);
+    renderFileTab(key, name);
   }
 
   // Visualisation Markdown : mode « visualisation » (HTML rendu, images, mermaid) ou « édition »
@@ -978,6 +1143,8 @@
       };
       currentProject = key;
       projectOpened = null;
+      closeProjectFileTabs();
+      clearProjectViewer();
       renderProject();
       activateTab('project');
       if (meta.script && present[meta.script]) {
@@ -1007,6 +1174,8 @@
       };
       currentProject = key;
       projectOpened = null;
+      closeProjectFileTabs();
+      clearProjectViewer();
       renderProject();
       activateTab('project');
       setStatus('projet ' + meta.id + ' — cliquez « Ouvrir un dossier… » pour lire ses fichiers');
@@ -1053,6 +1222,7 @@
     if (!project) {
       head.innerHTML = '<p class="empty">Aucun projet PAUL associé : chargez un exemple (projet) ou écrivez un script.</p>';
       list.innerHTML = '';
+      clearProjectViewer();
       return;
     }
     head.innerHTML = '<div class="project-title">' + escapeHtml(project.title || project.id) + '</div>' +
@@ -1063,9 +1233,12 @@
       var li = document.createElement('li');
       var button = document.createElement('button');
       button.className = 'project-file' + (projectOpened === file.name ? ' active' : '');
+      button.setAttribute('data-file-name', file.name);
       button.textContent = file.name;
-      button.title = (file.kind || '') + ' · ' + Math.max(1, Math.round(file.size / 1024)) + ' Ko';
+      button.title = (file.kind || '') + ' · ' + Math.max(1, Math.round(file.size / 1024)) + ' Ko' +
+        ' · clic : aperçu · double-clic : onglet';
       button.addEventListener('click', function () { openProjectFile(file.name); });
+      button.addEventListener('dblclick', function () { openFileTab(file.name); });
       li.appendChild(button);
       list.appendChild(li);
     });
@@ -1251,6 +1424,8 @@
         };
         currentProject = key;
         projectOpened = null;
+        closeProjectFileTabs();
+        clearProjectViewer();
         renderProject();
         activateTab('project');
         if (project.script && (project.files || []).some(function (file) { return file.name === project.script; })) {
@@ -1871,6 +2046,13 @@
   var settingsAssistantClear = document.getElementById('settings-assistant-clear-key');
   if (settingsAssistantClear) settingsAssistantClear.addEventListener('click', function () {
     postSettings({ clearAssistantApiKey: true }, 'clé effacée').then(function (data) { if (data) loadAssistantConfig(); });
+  });
+
+  var editorTabButton = document.getElementById('file-tab-editor');
+  if (editorTabButton) editorTabButton.addEventListener('click', function () { activateFileTab('editor'); });
+  var openFileTabBtn = document.getElementById('open-file-tab');
+  if (openFileTabBtn) openFileTabBtn.addEventListener('click', function () {
+    if (projectOpened) openFileTab(projectOpened);
   });
 
   var addResourceBtn = document.getElementById('add-resource');
