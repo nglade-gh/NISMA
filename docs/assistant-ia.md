@@ -128,12 +128,21 @@ Quand un niveau de réflexion est sélectionné :
 
 Sans niveau de réflexion, le comportement précédent est conservé (`temperature: 0.2`,
 `max_tokens`). Le plafond de réponse vaut par défaut **4096** tokens (réponse et raisonnement
-confondus, 16 000 au maximum, `NISMA_ASSISTANT_MAX_TOKENS`) : avec l'ancien défaut de 1200, un
-modèle de raisonnement pouvait consommer tout le budget en réflexion et renvoyer un contenu vide
-(`finish_reason: "length"`). En cas de réponse vide, PAUL réessaie une fois avec un plafond plus
-élevé (jusqu'à 16 000) en conservant les outils, puis sans les outils si le service refuse ou
-ignore encore la requête ; l'erreur finale précise `finish_reason=length` ou « le modèle n'a
-renvoyé que du raisonnement » au lieu de « réponse IA vide ou invalide ».
+confondus) : avec l'ancien défaut de 1200, un modèle de raisonnement pouvait consommer tout le
+budget en réflexion et renvoyer un contenu vide (`finish_reason: "length"`).
+
+Le plafond se règle dans **Réglages → Assistant IA → Plafond de tokens** (champ numérique) :
+- valeur enregistrée dans les réglages utilisateur (prioritaire) ;
+- sinon `NISMA_ASSISTANT_MAX_TOKENS` ou `Nisma:Assistant:MaxTokens` (64 à 128 000 ; défaut 4096) ;
+- champ vidé → retour au défaut ou à la variable d'environnement ;
+- une valeur de 0 avec l'API réinitialise aussi le réglage.
+Le plafond est transmis au fournisseur dans `max_tokens` (ou `max_completion_tokens` chez OpenAI) ;
+il reste soumis à la limite propre du modèle (fenêtre de contexte et sortie maximale).
+
+En cas de réponse vide, PAUL réessaie une fois avec un plafond plus élevé (8192 ou 16 000, tant
+que le plafond courant est inférieur à 16 000) en conservant les outils, puis sans les outils si
+le service refuse ou ignore encore la requête ; l'erreur finale précise `finish_reason=length` ou
+« le modèle n'a renvoyé que du raisonnement » au lieu de « réponse IA vide ou invalide ».
 
 Limites : corps 600 000 caractères, 40 messages, 20 000 caractères par
 message, 80 000 pour le script, 10 000 pour la sélection, 4 000 pour l'erreur, 100 000 pour

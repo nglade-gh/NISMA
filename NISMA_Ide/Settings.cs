@@ -51,7 +51,8 @@ public sealed record SettingsRequest(
     string? AssistantApiKey,
     bool ClearAssistantApiKey,
     bool? AssistantEnabled,
-    string? AssistantReasoningEffort);
+    string? AssistantReasoningEffort,
+    int? AssistantMaxTokens);
 
 /// <summary>
 /// Réglages de PAUL, par utilisateur : home des projets NetBioDyn et, en construction standalone
@@ -288,12 +289,14 @@ public sealed class SettingsStore
 
     public string? SavedAssistantReasoningEffort => _saved.AssistantReasoningEffort;
 
+    public int? SavedAssistantMaxTokens => _saved.AssistantMaxTokens;
+
     /// <summary>
     /// Enregistre le point d'API IA, le modèle et la clé. Une clé vide (ou null) conserve la clé
     /// existante ; <paramref name="clearApiKey"/> la vide explicitement. Retourne une erreur ou null.
     /// </summary>
     public string? SetAssistant(string? url, string? model, string? apiKey, bool clearApiKey, bool? enabled,
-        string? reasoningEffort = null)
+        string? reasoningEffort = null, int? maxTokens = null)
     {
         if (url is not null)
         {
@@ -316,6 +319,15 @@ public sealed class SettingsStore
             // chaîne vide = « défaut du modèle » explicite, qui prime sur une variable d'environnement
             _saved.AssistantReasoningEffort = level;
         }
+        if (maxTokens.HasValue)
+        {
+            if (maxTokens.Value <= 0)
+                _saved.AssistantMaxTokens = null;   // 0 = revenir au plafond par défaut (4096)
+            else if (maxTokens.Value < 64 || maxTokens.Value > 128_000)
+                return "plafond de tokens invalide (64 à 128000)";
+            else
+                _saved.AssistantMaxTokens = maxTokens.Value;
+        }
         return Save() ? null : "écriture des réglages impossible : " + _file;
     }
 #endif
@@ -328,5 +340,6 @@ public sealed class SettingsStore
         [JsonPropertyName("assistantApiKey")] public string? AssistantApiKey { get; set; }
         [JsonPropertyName("assistantEnabled")] public bool? AssistantEnabled { get; set; }
         [JsonPropertyName("assistantReasoningEffort")] public string? AssistantReasoningEffort { get; set; }
+        [JsonPropertyName("assistantMaxTokens")] public int? AssistantMaxTokens { get; set; }
     }
 }

@@ -3227,6 +3227,8 @@
         document.getElementById('settings-assistant-url').value = data.assistant.url || '';
         document.getElementById('settings-assistant-model').value = data.assistant.model || '';
         document.getElementById('settings-assistant-key').value = '';
+        var maxTokensInput = document.getElementById('settings-assistant-max-tokens');
+        if (maxTokensInput) maxTokensInput.value = data.assistant.maxTokens || 4096;
         document.getElementById('settings-assistant-state').textContent =
           (data.assistant.apiKeySet ? 'clé enregistrée (non affichée)' : 'aucune clé enregistrée') +
           (data.assistant.enabled ? ' · assistant actif' : ' · assistant inactif (URL et modèle requis)');
@@ -3976,10 +3978,14 @@
   var settingsAssistantSave = document.getElementById('settings-assistant-save');
   if (settingsAssistantSave) settingsAssistantSave.addEventListener('click', function () {
     var reasoning = document.getElementById('settings-assistant-reasoning');
+    var maxTokensInput = document.getElementById('settings-assistant-max-tokens');
+    var maxTokens = maxTokensInput ? parseInt(maxTokensInput.value, 10) : 4096;
+    if (!isFinite(maxTokens) || maxTokens < 64) maxTokens = 0;
     var payload = {
       assistantUrl: document.getElementById('settings-assistant-url').value.trim(),
       assistantModel: document.getElementById('settings-assistant-model').value.trim(),
-      assistantReasoningEffort: reasoning ? reasoning.value : ''
+      assistantReasoningEffort: reasoning ? reasoning.value : '',
+      assistantMaxTokens: maxTokens
     };
     var key = document.getElementById('settings-assistant-key').value.trim();
     if (key) payload.assistantApiKey = key;
