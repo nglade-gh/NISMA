@@ -490,9 +490,9 @@ public sealed class McpStdioClient : IAsyncDisposable
 public sealed class McpManager : IAsyncDisposable
 {
     public const int MaxResultChars = 20_000;
-    private const int InitializeTimeoutMs = 15_000;
-    private const int ListTimeoutMs = 10_000;
-    private const int CallTimeoutMs = 30_000;
+    private const int InitializeTimeoutMs = 60_000;
+    private const int ListTimeoutMs = 20_000;
+    private const int CallTimeoutMs = 60_000;
 
     private readonly SemaphoreSlim _gate = new(1, 1);
     private readonly Dictionary<string, McpSession> _sessions = new(StringComparer.OrdinalIgnoreCase);

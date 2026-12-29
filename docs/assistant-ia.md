@@ -178,7 +178,8 @@ Endpoints et délais :
   renvoie `{ok, protocolVersion, serverName, tools:[{name, description}]}` et l'arrête ;
 - `POST /api/mcp/call` (corps = `{name: "mcp__serveur__outil", arguments: "{\"...\": ...}"}`)
   → `{ok, content, isError}` ;
-- démarrage/`initialize` 15 s, `tools/list` 10 s, `tools/call` 30 s ; les erreurs d'un serveur
+- démarrage/`initialize` 60 s (premier lancement `npx`/`uvx` compris), `tools/list` 20 s,
+  `tools/call` 60 s ; les erreurs d'un serveur
   sont journalisées sans empêcher l'utilisation des autres outils ; l'arrêt de PAUL tue les
   processus MCP enfants.
 
