@@ -3064,6 +3064,144 @@
     el.className = 'settings-message' + (kind ? ' ' + kind : '');
   }
 
+  // ---------------------------------------------------------------- assistant IA : modèles et réflexion
+
+  var assistantModelInfos = [];
+  var assistantModelMap = {};
+
+  function updateAssistantReasoningOptions(selectedOverride) {
+    var modelInput = document.getElementById('settings-assistant-model');
+    var select = document.getElementById('settings-assistant-reasoning');
+    var note = document.getElementById('settings-assistant-reasoning-note');
+    if (!select) return;
+    var model = (modelInput && modelInput.value || '').trim();
+    var info = assistantModelMap[model] || null;
+    var reasoning = info && info.reasoning ? info.reasoning : null;
+    var efforts = reasoning && reasoning.supportedEfforts ? reasoning.supportedEfforts.slice() : [];
+    var keep = selectedOverride;
+    if (keep === undefined) keep = select.value || '';
+    if (!keep && settingsState && settingsState.assistant)
+      keep = settingsState.assistant.reasoningEffort || '';
+    select.innerHTML = '';
+    var defaultOption = document.createElement('option');
+    defaultOption.value = '';
+    defaultOption.textContent = 'Défaut du modèle';
+    select.appendChild(defaultOption);
+    var seen = {};
+    efforts.forEach(function (effort) {
+      if (!effort || seen[effort]) return;
+      seen[effort] = true;
+      var option = document.createElement('option');
+      option.value = effort;
+      option.textContent = effort + (reasoning && reasoning.defaultEffort === effort ? ' (défaut)' : '');
+      select.appendChild(option);
+    });
+    if (keep && !seen[keep]) {
+      var keepOption = document.createElement('option');
+      keepOption.value = keep;
+      keepOption.textContent = keep;
+      select.appendChild(keepOption);
+    }
+    select.value = keep || '';
+    select.disabled = efforts.length === 0 && !keep;
+    if (note) {
+      if (!info) {
+        note.textContent = assistantModelInfos.length
+          ? 'Modèle absent de la liste détectée : niveaux de réflexion non connus.'
+          : 'Cliquez « Détecter les modèles » pour récupérer les niveaux de réflexion disponibles.';
+      } else if (!reasoning || reasoning.source === 'none') {
+        note.textContent = 'Aucun niveau de réflexion annoncé ou détecté pour ce modèle.';
+      } else if (reasoning.source === 'metadata') {
+        note.textContent = 'Niveaux annoncés par le fournisseur' +
+          (reasoning.mandatory ? ' (réflexion obligatoire)' : '') + '.';
+      } else if (reasoning.source === 'heuristic') {
+        note.textContent = 'Niveaux estimés d\'après le nom du modèle : le fournisseur ne les annonce pas.';
+      } else {
+        note.textContent = 'Le fournisseur annonce le support de la réflexion mais pas la liste des niveaux.';
+      }
+    }
+  }
+
+  function applyAssistantModels(data) {
+    assistantModelInfos = (data && data.models) || [];
+    assistantModelMap = {};
+    assistantModelInfos.forEach(function (info) { if (info && info.id) assistantModelMap[info.id] = info; });
+    var list = document.getElementById('settings-assistant-models');
+    if (list) {
+      list.innerHTML = '';
+      assistantModelInfos.forEach(function (info) {
+        var option = document.createElement('option');
+        option.value = info.id;
+        list.appendChild(option);
+      });
+    }
+    updateAssistantReasoningOptions();
+  }
+
+  function assistantProbeBody() {
+    var url = document.getElementById('settings-assistant-url');
+    var key = document.getElementById('settings-assistant-key');
+    var model = document.getElementById('settings-assistant-model');
+    return {
+      url: url ? url.value.trim() : '',
+      apiKey: key ? key.value.trim() : '',
+      model: model ? model.value.trim() : ''
+    };
+  }
+
+  function setAssistantProbeMessage(text, ok) {
+    var el = document.getElementById('settings-assistant-test-result');
+    if (!el) return;
+    el.textContent = text || '';
+    el.style.color = ok ? '#2f8f46' : (text ? '#b23b3b' : '');
+  }
+
+  function detectAssistantModels() {
+    var detectButton = document.getElementById('settings-assistant-detect');
+    if (detectButton) detectButton.disabled = true;
+    setAssistantProbeMessage('détection des modèles…', true);
+    return fetch('api/assistant/models', {
+      method: 'POST', headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(assistantProbeBody())
+    }).then(function (response) {
+      return response.json().catch(function () { return { ok: false, error: 'HTTP ' + response.status }; });
+    }).then(function (data) {
+      if (!data || !data.ok) throw new Error((data && data.error) || 'détection impossible');
+      applyAssistantModels(data);
+      setAssistantProbeMessage(assistantModelInfos.length + ' modèle(s) détecté(s)' +
+        (data.latencyMs ? ' en ' + data.latencyMs + ' ms' : '') + '.', true);
+      return data;
+    }).catch(function (error) {
+      setAssistantProbeMessage('échec : ' + (error.message || 'détection impossible'), false);
+      return null;
+    }).finally(function () {
+      if (detectButton) detectButton.disabled = false;
+    });
+  }
+
+  function testAssistantConnection() {
+    var testButton = document.getElementById('settings-assistant-test');
+    if (testButton) testButton.disabled = true;
+    setAssistantProbeMessage('test de la connexion…', true);
+    return fetch('api/assistant/test', {
+      method: 'POST', headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(assistantProbeBody())
+    }).then(function (response) {
+      return response.json().catch(function () { return { ok: false, error: 'HTTP ' + response.status }; });
+    }).then(function (data) {
+      if (!data || !data.ok) throw new Error((data && data.error) || 'connexion impossible');
+      if (data.models && data.models.length) applyAssistantModels(data);
+      setAssistantProbeMessage((data.message || 'connexion réussie') +
+        (data.latencyMs ? ' (' + data.latencyMs + ' ms)' : ''), true);
+      return data;
+    }).catch(function (error) {
+      setAssistantProbeMessage('échec : ' + (error.message || 'connexion impossible'), false);
+      return null;
+    }).finally(function () {
+      if (testButton) testButton.disabled = false;
+    });
+  }
+
   function renderSettings(data) {
     settingsState = data;
     var modeLabel = document.getElementById('settings-mode');
@@ -3088,6 +3226,7 @@
         document.getElementById('settings-assistant-state').textContent =
           (data.assistant.apiKeySet ? 'clé enregistrée (non affichée)' : 'aucune clé enregistrée') +
           (data.assistant.enabled ? ' · assistant actif' : ' · assistant inactif (URL et modèle requis)');
+        updateAssistantReasoningOptions(data.assistant.reasoningEffort || '');
       }
     }
   }
@@ -3832,14 +3971,22 @@
   });
   var settingsAssistantSave = document.getElementById('settings-assistant-save');
   if (settingsAssistantSave) settingsAssistantSave.addEventListener('click', function () {
+    var reasoning = document.getElementById('settings-assistant-reasoning');
     var payload = {
       assistantUrl: document.getElementById('settings-assistant-url').value.trim(),
-      assistantModel: document.getElementById('settings-assistant-model').value.trim()
+      assistantModel: document.getElementById('settings-assistant-model').value.trim(),
+      assistantReasoningEffort: reasoning ? reasoning.value : ''
     };
     var key = document.getElementById('settings-assistant-key').value.trim();
     if (key) payload.assistantApiKey = key;
     postSettings(payload, 'assistant enregistré').then(function (data) { if (data) loadAssistantConfig(); });
   });
+  var settingsAssistantDetect = document.getElementById('settings-assistant-detect');
+  if (settingsAssistantDetect) settingsAssistantDetect.addEventListener('click', function () { detectAssistantModels(); });
+  var settingsAssistantTest = document.getElementById('settings-assistant-test');
+  if (settingsAssistantTest) settingsAssistantTest.addEventListener('click', function () { testAssistantConnection(); });
+  var settingsAssistantModel = document.getElementById('settings-assistant-model');
+  if (settingsAssistantModel) settingsAssistantModel.addEventListener('change', function () { updateAssistantReasoningOptions(''); });
   var styleTheme = document.getElementById('style-theme');
   if (styleTheme) styleTheme.addEventListener('change', function () {
     styleSettings.theme = STYLE_THEMES.indexOf(styleTheme.value) >= 0 ? styleTheme.value : 'light';
@@ -4593,7 +4740,11 @@
     assistantAvailable = true;
     if (assistantTabButton) assistantTabButton.hidden = false;
     if (assistantTab) assistantTab.hidden = false;
-    if (assistantStatus) assistantStatus.textContent = config && config.model ? 'modèle : ' + config.model : '';
+    if (assistantStatus) {
+      var status = config && config.model ? 'modèle : ' + config.model : '';
+      if (config && config.reasoningEffort) status += (status ? ' · ' : '') + 'réflexion : ' + config.reasoningEffort;
+      assistantStatus.textContent = status;
+    }
   }
 
   function loadAssistantConfig() {
@@ -4621,6 +4772,70 @@
     assistantLog.scrollTop = assistantLog.scrollHeight;
   }
 
+  var ASSISTANT_MAX_FILE_CHARS = 60000;
+  var ASSISTANT_MAX_TOTAL_CHARS = 180000;
+  var ASSISTANT_BINARY_EXTENSIONS = ['png', 'jpg', 'jpeg', 'gif', 'webp', 'bmp', 'ico', 'pdf', 'zip', 'gz',
+    'tgz', '7z', 'rar', 'mp3', 'mp4', 'wav', 'ogg', 'woff', 'woff2', 'ttf', 'eot'];
+
+  function isAssistantTextFile(file) {
+    var name = String((file && file.name) || '').toLowerCase();
+    var kind = String((file && file.kind) || '').toLowerCase();
+    if (kind && ['image', 'pdf', 'binary', 'archive', 'audio', 'video'].indexOf(kind) >= 0) return false;
+    var ext = name.indexOf('.') >= 0 ? name.split('.').pop() : '';
+    return ext.length > 0 && ASSISTANT_BINARY_EXTENSIONS.indexOf(ext) < 0;
+  }
+
+  // Rassemble tous les fichiers déclarés du projet courant pour l'assistant : le contenu texte
+  // est lu dans la source du projet (serveur, home ou dossier local), plafonné par fichier et au
+  // total ; les fichiers binaires restent listés dans le manifeste sans contenu.
+  function collectAssistantProject() {
+    var project = currentProject ? projectInfo[currentProject] : null;
+    if (!project) return Promise.resolve({ projectId: '', projectTitle: '', projectDescription: '', projectFiles: [] });
+    var declared = (project.files || []).filter(function (file) { return file && file.name; }).slice(0, 200);
+    return Promise.all(declared.map(function (file) {
+      var entry = { name: file.name, kind: file.kind || '', content: null,
+        truncated: false, size: null };
+      if (!isAssistantTextFile(file)) return Promise.resolve(entry);
+      var url = projectUrl(currentProject, file.name);
+      if (!url) return Promise.resolve(entry);
+      return fetch(url, { cache: 'no-store' }).then(function (response) {
+        if (!response.ok) throw new Error('HTTP ' + response.status);
+        return response.text();
+      }).then(function (content) {
+        entry.content = content;
+        entry.size = content.length;
+        return entry;
+      }).catch(function () { return entry; });
+    })).then(function (entries) {
+      var remaining = ASSISTANT_MAX_TOTAL_CHARS;
+      entries.forEach(function (entry) {
+        if (typeof entry.content !== 'string') return;
+        var content = entry.content;
+        if (content.length > ASSISTANT_MAX_FILE_CHARS) {
+          content = content.slice(0, ASSISTANT_MAX_FILE_CHARS);
+          entry.truncated = true;
+        }
+        if (remaining <= 0) {
+          entry.content = null;
+          entry.truncated = true;
+          return;
+        }
+        if (content.length > remaining) {
+          content = content.slice(0, remaining);
+          entry.truncated = true;
+        }
+        remaining -= content.length;
+        entry.content = content;
+      });
+      return {
+        projectId: project.projectId || project.id || currentProject || '',
+        projectTitle: project.title || project.id || '',
+        projectDescription: project.description || '',
+        projectFiles: entries
+      };
+    });
+  }
+
   function sendAssistant() {
     if (!assistantAvailable || assistantBusy || !assistantInput) return;
     var text = assistantInput.value.trim();
@@ -4634,17 +4849,28 @@
     var selection = '';
     if (source.selectionStart !== source.selectionEnd)
       selection = source.value.slice(source.selectionStart, source.selectionEnd);
-    var payload = {
-      messages: assistantHistory.slice(-12),
-      script: assistantIncludeScript && assistantIncludeScript.checked ? source.value : '',
-      selection: selection,
-      compileError: lastErrorMessage || ''
-    };
-    fetch('api/assistant', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify(payload)
-    })
+    var includeProject = !!(assistantIncludeScript && assistantIncludeScript.checked);
+    var contextCount = 0;
+    Promise.resolve()
+      .then(function () { return includeProject ? collectAssistantProject() : { projectFiles: [] }; })
+      .then(function (projectContext) {
+        contextCount = (projectContext.projectFiles || []).length;
+        var payload = {
+          messages: assistantHistory.slice(-12),
+          script: includeProject ? source.value : '',
+          selection: selection,
+          compileError: lastErrorMessage || '',
+          projectId: projectContext.projectId || '',
+          projectTitle: projectContext.projectTitle || '',
+          projectDescription: projectContext.projectDescription || '',
+          projectFiles: projectContext.projectFiles || []
+        };
+        return fetch('api/assistant', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify(payload)
+        });
+      })
       .then(function (response) {
         return response.json().catch(function () {
           return { ok: false, error: 'HTTP ' + response.status };
@@ -4655,7 +4881,12 @@
         var reply = data.reply || '';
         appendAssistantBubble('assistant', reply);
         assistantHistory.push({ role: 'assistant', content: reply });
-        if (assistantStatus) assistantStatus.textContent = data.model ? 'modèle : ' + data.model : '';
+        if (assistantStatus) {
+          var status = data.model ? 'modèle : ' + data.model : '';
+          if (data.reasoningEffort) status += (status ? ' · ' : '') + 'réflexion : ' + data.reasoningEffort;
+          if (contextCount) status += (status ? ' · ' : '') + 'projet : ' + contextCount + ' fichier(s)';
+          assistantStatus.textContent = status;
+        }
       })
       .catch(function (error) {
         appendAssistantBubble('error', 'Échec : ' + error.message);

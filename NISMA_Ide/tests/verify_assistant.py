@@ -1,0 +1,278 @@
+#!/usr/bin/env python3
+"""Vérifie le contexte projet et les réglages de l'assistant IA de PAUL.
+
+Démarre un faux service compatible OpenAI (modèles avec métadonnées de réflexion, chat
+completions) et l'atelier local avec PAUL_SETTINGS_FILE temporaire :
+
+- /api/settings enregistre le niveau de réflexion (valeurs invalides refusées) ;
+- /api/assistant/models détecte les modèles, leurs niveaux de réflexion (métadonnées,
+  métadonnées provider, estimation par nom) ;
+- /api/assistant/test accepte une clé valide, refuse une clé refusée, et bascule sur
+  Chat Completions quand /models n'existe pas ;
+- /api/assistant transmet les niveaux de réflexion, omet temperature, et joint le contexte
+  complet du projet (manifeste + contenus, binaires listés sans contenu).
+
+Usage : python3 NISMA_Ide/tests/verify_assistant.py <chemin/nisma-ide.dll>
+"""
+import json
+import os
+import pathlib
+import shutil
+import socket
+import stat
+import subprocess
+import sys
+import tempfile
+import threading
+import time
+import urllib.error
+import urllib.request
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+
+ROOT = pathlib.Path(__file__).resolve().parents[2]
+DEFAULT_DLL = ROOT / "NISMA_Ide" / "bin" / "Debug" / "net8.0" / "nisma-ide.dll"
+REQUESTS = []
+
+
+def free_port():
+    with socket.socket() as sock:
+        sock.bind(("127.0.0.1", 0))
+        return sock.getsockname()[1]
+
+
+def find_dotnet():
+    for candidate in (os.environ.get("DOTNET"), "/workspace/dotnet/dotnet", shutil.which("dotnet")):
+        if candidate and pathlib.Path(candidate).is_file():
+            return candidate
+    sys.exit("ECHEC : dotnet introuvable")
+
+
+class MockHandler(BaseHTTPRequestHandler):
+    """Faux service compatible OpenAI, avec un préfixe /nomodels sans GET /models."""
+
+    def log_message(self, fmt, *args):
+        pass
+
+    def _send(self, status, payload):
+        body = json.dumps(payload).encode("utf-8")
+        self.send_response(status)
+        self.send_header("Content-Type", "application/json")
+        self.send_header("Content-Length", str(len(body)))
+        self.end_headers()
+        self.wfile.write(body)
+
+    def _authorized(self):
+        return self.headers.get("Authorization") == "Bearer test-key"
+
+    def do_GET(self):
+        if self.path.endswith("/models"):
+            if self.path.startswith("/nomodels/"):
+                self._send(404, {"error": "not found"})
+                return
+            if not self._authorized():
+                self._send(401, {"error": "unauthorized"})
+                return
+            self._send(200, {"object": "list", "data": [
+                {"id": "reasoner-x", "object": "model", "reasoning": {
+                    "supported_efforts": ["high", "medium", "low"], "default_effort": "medium",
+                    "default_enabled": True, "mandatory": False, "supports_max_tokens": False}},
+                {"id": "plain-x", "object": "model", "supported_parameters": []},
+                {"id": "gpt-5-test", "object": "model"},
+                {"id": "provider-flag", "object": "model", "supported_parameters": ["reasoning"]},
+            ]})
+            return
+        self._send(404, {"error": "not found"})
+
+    def do_POST(self):
+        length = int(self.headers.get("Content-Length", 0))
+        raw = self.rfile.read(length)
+        try:
+            payload = json.loads(raw.decode("utf-8"))
+        except Exception:
+            payload = None
+        REQUESTS.append({"path": self.path, "auth": self.headers.get("Authorization"), "json": payload})
+        if self.path.endswith("/chat/completions"):
+            if not self._authorized():
+                self._send(401, {"error": "unauthorized"})
+                return
+            message = (payload or {}).get("messages") or []
+            # En mode test (/nomodels), un simple ping suffit ; sinon réponse de chat normale.
+            reply = "pong" if payload and payload.get("max_tokens") == 1 else "réponse de test"
+            self._send(200, {"choices": [{"message": {"role": "assistant", "content": reply}}]})
+            return
+        self._send(404, {"error": "not found"})
+
+
+def main():
+    dll = pathlib.Path(sys.argv[1]) if len(sys.argv) > 1 else DEFAULT_DLL
+    if not dll.is_file():
+        sys.exit(f"ECHEC : binaire standalone introuvable : {dll}")
+    REQUESTS.clear()
+    mock_port = free_port()
+    mock = ThreadingHTTPServer(("127.0.0.1", mock_port), MockHandler)
+    thread = threading.Thread(target=mock.serve_forever, daemon=True)
+    thread.start()
+    mock_base = f"http://127.0.0.1:{mock_port}"
+
+    temp = pathlib.Path(tempfile.mkdtemp(prefix="paul-assistant-"))
+    settings_file = temp / "settings.json"
+    port = free_port()
+    base = f"http://127.0.0.1:{port}"
+    env = os.environ.copy()
+    env["ASPNETCORE_URLS"] = base
+    env["DOTNET_SYSTEM_GLOBALIZATION_INVARIANT"] = "1"
+    env["PAUL_SETTINGS_FILE"] = str(settings_file)
+    for key in ("NISMA_ASSISTANT_URL", "NISMA_ASSISTANT_MODEL", "NISMA_ASSISTANT_API_KEY",
+                "NISMA_ASSISTANT_ENABLED", "NISMA_ASSISTANT_REASONING_EFFORT"):
+        env.pop(key, None)
+    log = tempfile.NamedTemporaryFile(prefix="nisma-assistant-", suffix=".log", delete=False)
+    proc = subprocess.Popen([find_dotnet(), str(dll)], cwd=str(ROOT / "NISMA_Ide"), env=env,
+                            stdout=log, stderr=subprocess.STDOUT)
+    checks = 0
+
+    def check(condition, message):
+        nonlocal checks
+        checks += 1
+        if not condition:
+            print("ECHEC :", message)
+            raise SystemExit(1)
+
+    def request(path, method="GET", data=None, headers=None):
+        req = urllib.request.Request(base + path, data=data, method=method, headers=headers or {})
+        try:
+            with urllib.request.urlopen(req, timeout=20) as response:
+                return response.status, response.read()
+        except urllib.error.HTTPError as error:
+            return error.code, error.read()
+
+    def post_json(path, payload):
+        return request(path, method="POST", data=json.dumps(payload).encode(),
+                       headers={"Content-Type": "application/json"})
+
+    try:
+        deadline = time.time() + 40
+        while time.time() < deadline and proc.poll() is None:
+            try:
+                if request("/api/health")[0] == 200:
+                    break
+            except Exception:
+                time.sleep(0.2)
+
+        status, body = request("/api/settings")
+        settings = json.loads(body)
+        check(status == 200 and settings["standalone"] is True, "standalone=true")
+        check(settings["assistant"].get("reasoningEffort") in (None, ""),
+              "aucun niveau de réflexion au départ")
+
+        secret = "test-key"
+        status, body = post_json("/api/settings", {
+            "assistantUrl": mock_base + "/v1",
+            "assistantModel": "reasoner-x",
+            "assistantApiKey": secret,
+            "assistantReasoningEffort": "high",
+        })
+        payload = json.loads(body)
+        check(status == 200 and payload.get("ok") is True, f"assistant enregistré ({status})")
+        check(secret.encode() not in body, "la clé n'est jamais renvoyée")
+        check(payload["assistant"]["reasoningEffort"] == "high",
+              "niveau de réflexion enregistré")
+        if os.name != "nt":
+            check(stat.S_IMODE(settings_file.stat().st_mode) == 0o600, "réglages en 600")
+
+        status, body = post_json("/api/settings", {"assistantReasoningEffort": "ultra"})
+        check(status == 400 and "réflexion" in json.loads(body).get("error", ""),
+              f"niveau de réflexion invalide refusé ({status})")
+
+        # Détection des modèles et niveaux de réflexion.
+        status, body = post_json("/api/assistant/models", {"url": mock_base + "/v1", "apiKey": "", "model": ""})
+        data = json.loads(body)
+        check(status == 200 and data.get("ok") is True, f"modèles détectés ({status})")
+        models = {item["id"]: item["reasoning"] for item in data.get("models", [])}
+        check(set(models) == {"reasoner-x", "plain-x", "gpt-5-test", "provider-flag"},
+              f"liste des modèles ({list(models)})")
+        check(models["reasoner-x"]["source"] == "metadata" and
+              models["reasoner-x"]["supportedEfforts"] == ["high", "medium", "low"] and
+              models["reasoner-x"]["defaultEffort"] == "medium",
+              "métadonnées OpenRouter reprises")
+        check(models["gpt-5-test"]["source"] == "heuristic" and
+              "xhigh" in models["gpt-5-test"]["supportedEfforts"],
+              "estimation par nom pour un modèle OpenAI")
+        check(models["provider-flag"]["source"] == "provider",
+              "supported_parameters reconnu")
+        check(models["plain-x"]["source"] == "none", "modèle sans réflexion")
+
+        # Test de connexion : clé valide, puis clé refusée.
+        status, body = post_json("/api/assistant/test", {
+            "url": mock_base + "/v1", "apiKey": "", "model": "reasoner-x"})
+        data = json.loads(body)
+        check(status == 200 and data.get("ok") is True and data.get("modelPresent") is True,
+              f"test de connexion OK ({data.get('error')})")
+        status, body = post_json("/api/assistant/test", {
+            "url": mock_base + "/v1", "apiKey": "bad-key", "model": "reasoner-x"})
+        data = json.loads(body)
+        check(status == 200 and data.get("ok") is False and "401" in (data.get("error") or ""),
+              f"clé refusée signalée ({data.get('error')})")
+        check(b"bad-key" not in body, "la mauvaise clé n'est pas répercutée")
+
+        # Repli sur Chat Completions quand /models répond 404.
+        status, body = post_json("/api/assistant/test", {
+            "url": mock_base + "/nomodels/v1", "apiKey": "test-key", "model": "modele-local"})
+        data = json.loads(body)
+        check(status == 200 and data.get("ok") is True and "Chat Completions" in (data.get("message") or ""),
+              f"repli Chat Completions pour le test ({data.get('error') or data.get('message')})")
+
+        # Envoi d'un message avec le projet complet joint.
+        REQUESTS.clear()
+        project_files = [
+            {"name": "ProjetTest.paul", "kind": "project",
+             "content": "<project id=\"ProjetTest\" title=\"Projet Test\"><files/></project>"},
+            {"name": "test.ni", "kind": "script", "content": "# model\nAgent -> Agent"},
+            {"name": "notes.md", "kind": "doc", "content": "Documentation du projet\n" + ("ligne\n" * 30)},
+            {"name": "photo.png", "kind": "image", "content": None},
+        ]
+        status, body = post_json("/api/assistant", {
+            "messages": [{"role": "user", "content": "Analyse le projet courant."}],
+            "script": "// éditeur courant",
+            "selection": "",
+            "compileError": "",
+            "projectId": "ProjetTest",
+            "projectTitle": "Projet Test",
+            "projectDescription": "Description du projet test",
+            "projectFiles": project_files,
+        })
+        data = json.loads(body)
+        check(status == 200 and data.get("ok") is True and data.get("reply") == "réponse de test",
+              f"réponse de l'assistant ({status})")
+        check(data.get("reasoningEffort") == "high", "niveau de réflexion renvoyé")
+        captured = [r for r in REQUESTS if r["path"].endswith("/chat/completions")]
+        check(len(captured) == 1, "un seul appel Chat Completions")
+        upstream = captured[0]["json"]
+        check(upstream.get("reasoning_effort") == "high", "reasoning_effort transmis")
+        check("temperature" not in upstream, "temperature omise avec la réflexion")
+        check(upstream.get("model") == "reasoner-x" and upstream.get("max_tokens") == 1200,
+              "modèle et max_tokens transmis")
+        system_texts = [m["content"] for m in upstream["messages"] if m["role"] == "system"]
+        context = "\n".join(system_texts)
+        check("Projet courant : Projet Test [ProjetTest]" in context, "en-tête du projet joint")
+        check("Descripteur de projet : ProjetTest.paul" in context, "descripteur annoncé")
+        check("Description : Description du projet test" in context, "description du projet jointe")
+        for expected in ("ProjetTest.paul", "test.ni", "notes.md", "photo.png",
+                         "<project id=\"ProjetTest\"", "# model", "Documentation du projet",
+                         "contenu non joint", "// éditeur courant"):
+            check(expected in context, f"contexte projet contient {expected!r}")
+
+        print(f"OK assistant IA : {checks} contrôles")
+    finally:
+        proc.terminate()
+        try:
+            proc.wait(timeout=10)
+        except Exception:
+            proc.kill()
+        log.close()
+        mock.shutdown()
+        mock.server_close()
+        shutil.rmtree(temp, ignore_errors=True)
+
+
+if __name__ == "__main__":
+    main()

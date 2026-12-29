@@ -466,10 +466,13 @@ L'onglet **Réglages** affiche le mode courant. L'assistant n'est actif que si
 `NISMA_ASSISTANT_API_KEY` optionnelle, jamais exposée) ; `-p:NismaAssistant=false` permet
 encore un service sans IA. Routes : `GET /api/assistant/config` (`{available, model}`) et
 `POST /api/assistant` (proxy OpenAI-compatible `/chat/completions`, prompt système NISMA,
-contexte script/sélection/erreur, limites de taille, origine et débit). L'interface ajoute
-un onglet **Assistant** (visible seulement si disponible) avec historique de dialogue et
-case « Joindre le script courant ». `session-config.assistant` signale la disponibilité sans
-404 en construction publique. Un NISMA local peut se relier à un NF personnel via
+contexte projet complet (manifeste + contenus texte, plafonné), script/sélection/erreur,
+limites de taille, origine et débit ; détection des modèles et test de connexion via
+`/api/assistant/models` et `/api/assistant/test`, niveaux de réflexion par modèle
+(`assistantReasoningEffort` / `NISMA_ASSISTANT_REASONING_EFFORT`). L'interface ajoute un
+onglet **Assistant** (visible seulement si disponible) avec historique de dialogue et case
+« Joindre le projet courant (tous les fichiers) ». Documentation : `docs/assistant-ia.md`.
+`session-config.assistant` signale la disponibilité sans 404 en construction publique. Un NISMA local peut se relier à un NF personnel via
 `NISMA_ALLOWED_RETURN_ORIGINS`/`Nisma:AllowedReturnOrigins` et `nisma.json` (§6.2 de
 `INSTALL.md`). Fichiers : `NISMA_Ide/Program.cs`, `NISMA_Ide.csproj`,
 `wwwroot/index.html`, `app.css`, `app.js`, `NISMA_Ide/README.md`.
