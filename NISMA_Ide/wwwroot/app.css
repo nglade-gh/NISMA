@@ -751,6 +751,13 @@ main {
 
 .about-name b { color: var(--accent); }
 
+.about-title-second { margin-top: 14px; }
+.about-paul-note {
+  margin: 0 0 18px;
+  font-size: 12px;
+  color: var(--dim);
+}
+
 .about dl {
   display: grid;
   grid-template-columns: 72px 1fr;
@@ -787,6 +794,8 @@ main {
 
 /* ---------------------------------------------------------------- onglet Projet */
 
+.project-paul { margin: 0 0 0.5rem; font-size: 0.78rem; color: #555; }
+.project-paul b { color: var(--accent); }
 .project-head { margin-bottom: 0.6rem; }
 .project-title { font-weight: 700; }
 .project-desc { margin: 0.3rem 0 0; color: #444; font-size: 0.85rem; }

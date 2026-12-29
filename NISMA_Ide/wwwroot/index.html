@@ -3,12 +3,12 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>NISMA — atelier</title>
+  <title>PAUL — atelier</title>
   <link rel="stylesheet" href="app.css">
 </head>
 <body>
   <header class="bar">
-    <button id="about" class="brand" title="À propos de NISMA">NISMA <span>atelier</span></button>
+    <button id="about" class="brand" title="À propos de PAUL (éditeur du langage NISMA)">PAUL <span>atelier</span></button>
     <select id="examples" title="Charger un exemple"></select>
     <button id="load" title="Charger un script .ni depuis l'ordinateur (Ctrl+O)">Charger…</button>
     <input id="file" type="file" accept=".ni,.txt,text/plain" hidden>
@@ -40,7 +40,7 @@
         <button data-tab="summary" class="active">Résumé</button>
         <button data-tab="json">.nbd2</button>
         <button data-tab="problems">Problèmes <span id="problemCount" class="badge hidden">0</span></button>
-        <button data-tab="project" title="Projet de recherche : fichiers joints (script, modèle, documentation, images, PDF…)">Projet</button>
+        <button data-tab="project" title="Projet PAUL : recherche entière (script, modèle, documentation, images, PDF…)">Projet</button>
         <button data-tab="assistant" id="assistant-tab-button" hidden>Assistant</button>
         <button data-tab="help">Aide</button>
       </nav>
@@ -55,8 +55,9 @@
         <ul id="problems"></ul>
       </div>
       <div class="tab" id="tab-project">
+        <p class="project-paul">Projet <b>PAUL</b> — <b>P</b>rototyping <b>A</b>gents and <b>U</b>niverses <b>L</b>ab</p>
         <div class="project-actions">
-          <button id="open-folder" title="Ouvrir un dossier de projet NISMA : l'explorateur montre tous ses fichiers">Ouvrir un dossier…</button>
+          <button id="open-folder" title="Ouvrir un dossier de projet PAUL : l'explorateur montre tous ses fichiers">Ouvrir un dossier…</button>
           <button id="open-project-xml" title="Ouvrir le descripteur de projet &lt;Projet&gt;.xml">Ouvrir un projet (.xml)…</button>
         </div>
         <input id="folder-input" type="file" webkitdirectory multiple hidden>
@@ -107,7 +108,7 @@
 
   <dialog id="project-dialog" class="about" aria-labelledby="project-dialog-title">
     <form method="dialog">
-      <h2 id="project-dialog-title">Créer le projet de recherche</h2>
+      <h2 id="project-dialog-title">Créer le projet de recherche PAUL</h2>
       <p id="project-dialog-message"></p>
       <p><label>Identifiant <input id="project-id" type="text" required></label></p>
       <p><label>Titre <input id="project-title" type="text"></label></p>
@@ -138,9 +139,21 @@
     <form method="dialog">
       <button class="about-close" aria-label="Fermer">×</button>
     </form>
-    <p id="about-title" class="about-title">NISMA</p>
+    <p id="about-title" class="about-title">PAUL</p>
+    <p class="about-name">
+      <b>P</b>rototyping <b>A</b>gents and <b>U</b>niverses <b>L</b>ab
+    </p>
+    <p class="about-paul-note">
+      Éditeur et organisateur du projet de recherche (descripteur, script, modèle, documentation,
+      ressources), au-dessus de NISMA et de NetBioDyn Forever.
+    </p>
+    <p class="about-title about-title-second">NISMA</p>
     <p class="about-name">
       <b>N</b>etBioDyn <b>I</b>nstructions for <b>S</b>imulation and <b>M</b>odel <b>A</b>uthoring
+    </p>
+    <p class="about-paul-note">
+      Langage de description des simulations, écrit et compilé dans l'éditeur PAUL ; appliqué par
+      NetBioDyn Forever.
     </p>
     <dl>
       <dt>Auteur</dt>

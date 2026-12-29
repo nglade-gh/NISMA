@@ -1,4 +1,4 @@
-/* NISMA — atelier. Aucune dépendance : le surlignage est lexical, la compilation
+/* PAUL — atelier (éditeur du langage NISMA). Aucune dépendance : le surlignage est lexical, la compilation
    est faite par NISMA Core derrière api/compile. */
 
 (function () {
@@ -519,7 +519,7 @@
     }
     if (staticMode) {
       // pas de serveur en statique : seul postMessage peut renvoyer le modèle
-      setStatus('envoi impossible en mode statique : rouvrez NISMA depuis NetBioDyn', 'bad');
+      setStatus('envoi impossible en mode statique : rouvrez l\'éditeur PAUL depuis NetBioDyn', 'bad');
       return;
     }
     setStatus('envoi à NetBioDyn…');
@@ -917,7 +917,7 @@
     } catch (error) { return null; }
   }
 
-  // Ouvre un dossier de projet NISMA choisi dans le navigateur : l'explorateur liste tous les
+  // Ouvre un dossier de projet PAUL choisi dans le navigateur : l'explorateur liste tous les
   // fichiers et l'onglet Projet les lit (URLs blob), comme pour un projet du serveur.
   function openProjectFolder(fileList) {
     var files = Array.prototype.slice.call(fileList);
@@ -995,7 +995,7 @@
     reader.readAsText(file);
   }
 
-  // Un .ni sans projet : NISMA propose et crée le projet de recherche associé.
+  // Un .ni sans projet : PAUL propose et crée le projet de recherche associé.
   function attachOrCreateProject(fileName, text) {
     if (!/\.ni$/i.test(fileName)) { setProject(null); return; }
     var hit = null;
@@ -1013,8 +1013,8 @@
     document.getElementById('project-title').value = stem;
     document.getElementById('project-description').value = '';
     document.getElementById('project-dialog-message').innerHTML =
-      'Le script « ' + escapeHtml(fileName) + ' » n\'appartient à aucun projet de recherche. ' +
-      'NISMA en crée un : dossier <code>NetBioDyn_Models/Projects/&lt;Id&gt;</code>, ' +
+      'Le script « ' + escapeHtml(fileName) + ' » n\'appartient à aucun projet de recherche PAUL. ' +
+      'PAUL en crée un : dossier <code>NetBioDyn_Models/Projects/&lt;Id&gt;</code>, ' +
       'descripteur <code>&lt;Id&gt;.xml</code> et script.';
     dialog._pending = { fileName: fileName, text: text };
     openDialog(dialog);
@@ -1026,7 +1026,7 @@
     if (!head || !list) return;
     var project = currentProject ? projectInfo[currentProject] : null;
     if (!project) {
-      head.innerHTML = '<p class="empty">Aucun projet associé : chargez un exemple (projet) ou écrivez un script.</p>';
+      head.innerHTML = '<p class="empty">Aucun projet PAUL associé : chargez un exemple (projet) ou écrivez un script.</p>';
       list.innerHTML = '';
       return;
     }
@@ -1668,7 +1668,7 @@
       return;
     }
     source.value = saved || [
-      '// Bienvenue dans l\'atelier NISMA.',
+      '// Bienvenue dans l\'atelier PAUL (langage NISMA).',
       '// Ctrl+Entrée compile, Ctrl+S enregistre le .nbd2.',
       '',
       '# declare',

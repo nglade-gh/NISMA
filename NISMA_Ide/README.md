@@ -72,6 +72,10 @@ du répertoire parent. L'origine autorisée pour la session liée se règle par
   lit un `.ni` (ou `.txt`) sur disque, demande confirmation avant de remplacer un script non vide,
   puis le place dans l'éditeur. La sortie compilée précédente est invalidée : il faut recompiler
   avant de pouvoir l'envoyer ou l'enregistrer sous ce nouveau nom.
+- **Projet PAUL** : chaque projet de recherche est un projet *PAUL* (*Prototyping Agents and
+  Universes Lab*), la couche qui organise et ingère un projet entier au-dessus de NISMA et de
+  NetBioDyn Forever (voir `docs/projets-recherche.md`). L'onglet **Projet**, la boîte de création
+  et la fenêtre **À propos** le nomment.
 - **Exemples** = projets de recherche de `NetBioDyn_Models/Projects/` qui portent un script `.ni`
   (un dossier par projet, décrit par `<Projet>.xml` ; voir `docs/projets-recherche.md`). La liste
   déroulante affiche l'identifiant du projet ; charger un exemple invalide aussi l'ancienne
@@ -94,9 +98,10 @@ du répertoire parent. L'origine autorisée pour la session liée se règle par
 - **Persistance** du script courant dans `localStorage` ; un rechargement ne perd rien. Une
   session liée à NetBioDyn a son propre brouillon (`nisma.ide.session.<nonce>`) et s'ouvre sur un
   éditeur vide si aucune source ne lui a été transmise.
-- **À propos** : le titre `NISMA` est un bouton qui ouvre une fenêtre donnant le nom complet
-  (*NetBioDyn Instructions for Simulation and Model Authoring*, initiales mises en valeur),
-  l'auteur, la version — date et heure de construction plus commit court — et le lien du
+- **À propos** : le titre `PAUL` est un bouton qui ouvre une fenêtre donnant les deux noms
+  complets avec leurs initiales mises en valeur : **PAUL — Prototyping Agents and Universes Lab**
+  (l'éditeur et le projet de recherche, au-dessus de NISMA et de NetBioDyn Forever) puis
+  **NISMA — NetBioDyn Instructions for Simulation and Model Authoring** (le langage), l'auteur, la version — date et heure de construction plus commit court — et le lien du
   dépôt. Les valeurs viennent de `GET /api/about`, qui lit le commit dans le dépôt git
   contenant le binaire et la date dans le fichier de l'assemblage ; si git est absent, le
   commit est annoncé « inconnu » plutôt qu'inventé.

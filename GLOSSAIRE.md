@@ -8,6 +8,11 @@ Les formes marquées **refusé** existent dans le vocabulaire du prototype mais 
 traduisibles en `.nbd2` : le compilateur les rejette avec un message explicite plutôt que de
 les approximer.
 
+**PAUL** (*Prototyping Agents and Universes Lab*) n'est pas un mot du langage : c'est l'éditeur
+et la couche d'organisation d'un projet de recherche entier, au-dessus de NISMA (*NetBioDyn
+Instructions for Simulation and Model Authoring*, le langage `.ni`) et de NetBioDyn Forever
+(moteur `.nbd2`). Voir `docs/projets-recherche.md`.
+
 ## Symboles et sections
 
 ### `#`
