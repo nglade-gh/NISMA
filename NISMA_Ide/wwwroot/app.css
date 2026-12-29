@@ -809,3 +809,29 @@ main {
   font-size: 0.78rem; white-space: pre-wrap;
 }
 .project-open-script { cursor: pointer; margin-bottom: 0.2rem; }
+
+/* ---------------------------------------------------------------- Markdown du projet */
+
+.md-mode { display: flex; gap: 0.3rem; margin-bottom: 0.4rem; }
+.md-mode-button {
+  cursor: pointer; padding: 0.2rem 0.6rem; font-size: 0.8rem;
+  border: 1px solid #ccd; border-radius: 12px; background: #f4f4f8;
+}
+.md-mode-button.active { background: #2f5bd0; border-color: #2f5bd0; color: #fff; }
+.project-markdown { font-size: 0.85rem; line-height: 1.45; }
+.project-markdown h1 { font-size: 1.15rem; }
+.project-markdown h2 { font-size: 1rem; }
+.project-markdown h3 { font-size: 0.92rem; }
+.project-markdown h1, .project-markdown h2, .project-markdown h3 { margin: 0.7rem 0 0.3rem; }
+.project-markdown p { margin: 0.4rem 0; }
+.project-markdown code { background: #f0f0f4; padding: 0 0.2rem; border-radius: 2px; font-size: 0.8rem; }
+.project-markdown pre.md-code, .project-markdown pre.mermaid {
+  background: #fafafa; border: 1px solid #ddd; border-radius: 3px; padding: 0.5rem;
+  overflow: auto; font-size: 0.78rem; white-space: pre;
+}
+.project-markdown pre.mermaid { background: #fff; text-align: center; }
+.project-markdown img { max-width: 100%; border: 1px solid #eee; }
+.project-markdown table { border-collapse: collapse; margin: 0.5rem 0; font-size: 0.8rem; }
+.project-markdown th, .project-markdown td { border: 1px solid #ccd; padding: 0.15rem 0.45rem; }
+.project-markdown th { background: #f2f4fa; }
+.project-markdown blockquote { margin: 0.4rem 0; padding: 0.2rem 0.6rem; border-left: 3px solid #b8c4e0; color: #334; }

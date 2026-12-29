@@ -699,6 +699,10 @@
         open.addEventListener('click', function () { loadSourceText(text, 'projet : ' + name); });
         viewer.appendChild(open);
       }
+      if (/\.md$/i.test(name)) {
+        renderMarkdownViewer(viewer, text, project);
+        return;
+      }
       var pre = document.createElement('pre');
       pre.className = 'project-text';
       pre.textContent = text;
@@ -706,6 +710,182 @@
     }).catch(function () {
       viewer.innerHTML = '<p class="empty">fichier illisible.</p>';
     });
+  }
+
+  // Visualisation Markdown : mode « visualisation » (HTML rendu, images, mermaid) ou « édition »
+  // (source dans un <pre>). Le séparateur est un simple interrupteur à deux boutons.
+  var mermaidLoading = null;
+
+  function ensureMermaid() {
+    if (window.mermaid) return Promise.resolve(window.mermaid);
+    if (mermaidLoading) return mermaidLoading;
+    mermaidLoading = new Promise(function (resolve, reject) {
+      var script = document.createElement('script');
+      script.src = 'vendor/mermaid.min.js';
+      script.onload = function () {
+        window.mermaid.initialize({ startOnLoad: false, securityLevel: 'loose', theme: 'default' });
+        resolve(window.mermaid);
+      };
+      script.onerror = function () { mermaidLoading = null; reject(new Error('mermaid absent')); };
+      document.head.appendChild(script);
+    });
+    return mermaidLoading;
+  }
+
+  function renderMermaidDiagrams(root) {
+    var blocks = Array.prototype.slice.call(root.querySelectorAll('pre.mermaid'));
+    if (!blocks.length) return;
+    ensureMermaid().then(function (mermaid) {
+      mermaid.run({ nodes: blocks }).catch(function () { /* diagramme invalide : le source reste lisible */ });
+    }).catch(function () {
+      blocks.forEach(function (block) { block.className = 'mermaid-source'; });
+    });
+  }
+
+  function markdownInline(source, project) {
+    var html = escapeHtml(source);
+    html = html.replace(/`([^`]+)`/g, '<code>$1</code>');
+    html = html.replace(/!\[([^\]]*)\]\(([^)\s]+)\)/g, function (match, alt, src) {
+      var resolved = src;
+      if (!/^(https?:|data:|\/)/.test(src)) {
+        var base = src.split('/').pop();
+        var known = (project && project.files || []).some(function (f) { return f.name === base; });
+        if (known) resolved = projectUrl(project.id, base);
+      }
+      return '<img alt="' + alt + '" src="' + resolved + '">';
+    });
+    html = html.replace(/\[([^\]]+)\]\(([^)\s]+)\)/g, function (match, label, href) {
+      if (!/^(https?:|mailto:|#)/.test(href)) return label;
+      return '<a href="' + href + '" target="_blank" rel="noopener">' + label + '</a>';
+    });
+    html = html.replace(/\*\*([^*]+)\*\*/g, '<strong>$1</strong>');
+    html = html.replace(/(^|[^*])\*([^*\n]+)\*/g, '$1<em>$2</em>');
+    return html;
+  }
+
+  function renderMarkdown(text, project) {
+    var lines = text.replace(/\r\n?/g, '\n').split('\n');
+    var out = [];
+    var i = 0;
+    var list = null;          // 'ul' | 'ol' | null
+    function closeList() { if (list) { out.push('</' + list + '>'); list = null; } }
+    while (i < lines.length) {
+      var line = lines[i];
+      var fence = line.match(/^\s*(```|~~~)\s*([A-Za-z0-9_+-]*)/);
+      if (fence) {
+        closeList();
+        var marker = fence[1];
+        var language = (fence[2] || '').toLowerCase();
+        var code = [];
+        i += 1;
+        while (i < lines.length && lines[i].trim().indexOf(marker) !== 0) { code.push(lines[i]); i += 1; }
+        i += 1;
+        if (language === 'mermaid') {
+          out.push('<pre class="mermaid">' + escapeHtml(code.join('\n')) + '</pre>');
+        } else {
+          out.push('<pre class="md-code"><code>' + escapeHtml(code.join('\n')) + '</code></pre>');
+        }
+        continue;
+      }
+      var heading = line.match(/^(#{1,6})\s+(.*)$/);
+      if (heading) {
+        closeList();
+        out.push('<h' + heading[1].length + '>' + markdownInline(heading[2], project) + '</h' + heading[1].length + '>');
+        i += 1;
+        continue;
+      }
+      if (/^\s*([-*_])\1{2,}\s*$/.test(line)) { closeList(); out.push('<hr>'); i += 1; continue; }
+      if (/^\s*>/.test(line)) {
+        closeList();
+        var quote = [];
+        while (i < lines.length && /^\s*>/.test(lines[i])) { quote.push(lines[i].replace(/^\s*>\s?/, '')); i += 1; }
+        out.push('<blockquote>' + markdownInline(quote.join(' '), project) + '</blockquote>');
+        continue;
+      }
+      // tableau : ligne | ... | suivie d'une ligne de séparateurs |---|---|
+      if (/^\s*\|/.test(line) && i + 1 < lines.length && /^\s*\|?[\s:|-]+\|/.test(lines[i + 1]) && /-/.test(lines[i + 1])) {
+        closeList();
+        var cells = function (row) {
+          return row.trim().replace(/^\|/, '').replace(/\|$/, '').split('|').map(function (c) { return c.trim(); });
+        };
+        var head = cells(line);
+        i += 2;
+        var body = [];
+        while (i < lines.length && /^\s*\|/.test(lines[i])) { body.push(cells(lines[i])); i += 1; }
+        var table = ['<table><thead><tr>'];
+        head.forEach(function (c) { table.push('<th>' + markdownInline(c, project) + '</th>'); });
+        table.push('</tr></thead><tbody>');
+        body.forEach(function (row) {
+          table.push('<tr>');
+          row.forEach(function (c) { table.push('<td>' + markdownInline(c, project) + '</td>'); });
+          table.push('</tr>');
+        });
+        table.push('</tbody></table>');
+        out.push(table.join(''));
+        continue;
+      }
+      var item = line.match(/^\s*([-*+]|\d+\.)\s+(.*)$/);
+      if (item) {
+        var order = /\d+\./.test(item[1]) ? 'ol' : 'ul';
+        if (list !== order) { closeList(); out.push('<' + order + '>'); list = order; }
+        out.push('<li>' + markdownInline(item[2], project) + '</li>');
+        i += 1;
+        continue;
+      }
+      if (!line.trim()) { closeList(); i += 1; continue; }
+      closeList();
+      var paragraph = [line];
+      i += 1;
+      while (i < lines.length && lines[i].trim() && !/^(#{1,6}\s|\s*(```|~~~)|\s*([-*+]|\d+\.)\s|\s*>|\s*\|)/.test(lines[i])) {
+        paragraph.push(lines[i]); i += 1;
+      }
+      out.push('<p>' + markdownInline(paragraph.join(' '), project) + '</p>');
+    }
+    closeList();
+    return out.join('\n');
+  }
+
+  window.__renderMarkdown = function (text, project) { return renderMarkdown(text, project); };
+
+  function renderMarkdownViewer(viewer, text, project) {
+    var bar = document.createElement('div');
+    bar.className = 'md-mode';
+    var editButton = document.createElement('button');
+    editButton.textContent = 'Édition';
+    editButton.className = 'md-mode-button';
+    var viewButton = document.createElement('button');
+    viewButton.textContent = 'Visualisation';
+    viewButton.className = 'md-mode-button';
+    bar.appendChild(editButton);
+    bar.appendChild(viewButton);
+    viewer.appendChild(bar);
+    var body = document.createElement('div');
+    body.className = 'project-markdown';
+    viewer.appendChild(body);
+    var source = null;
+    var shown = null;
+
+    function showMode(mode) {
+      if (shown === mode) return;
+      shown = mode;
+      editButton.classList.toggle('active', mode === 'edit');
+      viewButton.classList.toggle('active', mode === 'view');
+      body.innerHTML = '';
+      if (mode === 'view') {
+        body.innerHTML = renderMarkdown(text, project);
+        renderMermaidDiagrams(body);
+      } else {
+        if (!source) {
+          source = document.createElement('pre');
+          source.className = 'project-text';
+          source.textContent = text;
+        }
+        body.appendChild(source);
+      }
+    }
+    editButton.addEventListener('click', function () { showMode('edit'); });
+    viewButton.addEventListener('click', function () { showMode('view'); });
+    showMode('view');
   }
 
   function renderProject() {

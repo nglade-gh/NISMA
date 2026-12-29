@@ -69,7 +69,7 @@ L'atelier ouvre sans conversion tout ce qui suit (onglet **Projet**) :
 |---|---|---|
 | `script` | `.ni` | texte + bouton « Ouvrir dans l'éditeur » |
 | `model` | `.nbd2`, `.netbiodyn` | texte (JSON) pour inspection ; le `.nbd2` est aussi ce que produit « Enregistrer sous » |
-| `documentation` | `.md` | texte (Markdown source) |
+| `documentation` | `.md` | bascule Édition (source) / Visualisation (HTML rendu : titres, listes, tableaux, images du projet, blocs ```mermaid dessinés par `vendor/mermaid.min.js`) |
 | `image` | `.png`, `.jpg`, `.jpeg`, `.gif`, `.svg`, `.webp` | image affichée dans l'onglet |
 | `pdf` | `.pdf` | PDF affiché dans un cadre |
 | `bibliography` | `.bib`, `.bibtex` | texte (BibTeX) |

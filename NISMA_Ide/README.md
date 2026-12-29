@@ -81,7 +81,11 @@ du répertoire parent. L'origine autorisée pour la session liée se règle par
   `.url`…). Un clic ouvre le fichier dans l'onglet : image affichée, PDF dans un cadre, texte
   (`.md`, `.bib`, `.puml`, `.url`, `.csv`, `.json`…) dans un `<pre>` ; un `.ni` propose aussi
   « Ouvrir dans l'éditeur ». Les fichiers servis sont ceux déclarés dans le XML (`GET
-  /api/projects`, `GET /api/project/{id}/file/{name}`).
+  /api/projects`, `GET /api/project/{id}/file/{name}`). Les fichiers `.md` ont une bascule
+  **Édition / Visualisation** : en visualisation, le Markdown est rendu en HTML (titres, listes,
+  tableaux, citations, code), les images relatives sont résolues vers les fichiers du projet et
+  les blocs ```mermaid sont dessinés par `wwwroot/vendor/mermaid.min.js` (copie locale, aucun
+  appel réseau).
 - **Persistance** du script courant dans `localStorage` ; un rechargement ne perd rien. Une
   session liée à NetBioDyn a son propre brouillon (`nisma.ide.session.<nonce>`) et s'ouvre sur un
   éditeur vide si aucune source ne lui a été transmise.
