@@ -4143,15 +4143,67 @@
     if (key) payload.assistantApiKey = key;
     postSettings(payload, 'assistant enregistré').then(function (data) { if (data) loadAssistantConfig(); });
   });
+  var mcpPresets = {};
+  function updateMcpPresetNote() {
+    var select = document.getElementById('settings-mcp-preset');
+    var note = document.getElementById('settings-mcp-preset-note');
+    if (!select || !note) return;
+    var preset = mcpPresets[select.value];
+    if (!preset) {
+      note.textContent = 'Choisissez un serveur dans la liste (arXiv, PubMed, fetch…) puis cliquez sur « Ajouter ce serveur MCP » : nom, icône, commande et arguments sont préremplis. « Personnalisé » crée un serveur vide à configurer à la main.';
+      return;
+    }
+    note.textContent = (preset.description || '') +
+      (preset.command ? ' Commande résolue : ' + preset.command : '');
+  }
+  function loadMcpPresets() {
+    var select = document.getElementById('settings-mcp-preset');
+    if (!select) return Promise.resolve();
+    return fetch('api/mcp/presets', { cache: 'no-store' })
+      .then(function (response) { return response.json(); })
+      .then(function (data) {
+        if (!data || !data.ok) return;
+        (data.presets || []).forEach(function (preset) {
+          if (!preset || !preset.id) return;
+          mcpPresets[preset.id] = preset;
+          var option = document.createElement('option');
+          option.value = preset.id;
+          option.textContent = preset.label || preset.id;
+          select.appendChild(option);
+        });
+        updateMcpPresetNote();
+      }).catch(function () { /* catalogue indisponible : « Personnalisé » reste utilisable */ });
+  }
+  var settingsMcpPreset = document.getElementById('settings-mcp-preset');
+  if (settingsMcpPreset) settingsMcpPreset.addEventListener('change', updateMcpPresetNote);
   var settingsMcpAdd = document.getElementById('settings-mcp-add');
   if (settingsMcpAdd) settingsMcpAdd.addEventListener('click', function () {
     var list = document.getElementById('settings-mcp-list');
     if (!list) return;
-    var row = mcpServerRow(null, true);
+    var select = document.getElementById('settings-mcp-preset');
+    var preset = select ? mcpPresets[select.value] : null;
+    var config = preset ? {
+      name: preset.name, icon: preset.icon, command: preset.command,
+      arguments: preset.arguments || [], enabled: preset.enabled !== false
+    } : null;
+    var row = mcpServerRow(config, true);
     list.appendChild(row);
-    var input = row.querySelector('.mcp-name');
-    if (input) input.focus();
+    if (typeof row.scrollIntoView === 'function') row.scrollIntoView({ block: 'nearest' });
+    if (preset) {
+      var test = row.querySelector('.mcp-test');
+      if (test) test.focus();
+    } else {
+      var input = row.querySelector('.mcp-name');
+      if (input) input.focus();
+    }
   });
+  var settingsAiHelpOpen = document.getElementById('settings-ai-help-open');
+  if (settingsAiHelpOpen) settingsAiHelpOpen.addEventListener('click', function () {
+    var dialog = document.getElementById('settings-ai-help-dialog');
+    if (!dialog) return;
+    if (dialog.open) dialog.close(); else dialog.showModal();
+  });
+  loadMcpPresets();
   var settingsAssistantDetect = document.getElementById('settings-assistant-detect');
   if (settingsAssistantDetect) settingsAssistantDetect.addEventListener('click', function () { detectAssistantModels(); });
   var settingsAssistantTest = document.getElementById('settings-assistant-test');
