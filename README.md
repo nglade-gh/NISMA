@@ -486,6 +486,28 @@ case « Joindre le script courant ». `session-config.assistant` signale la disp
   déclencheurs par seuil de densité du modèle slug (`Dictyostelium_hybrid_v2_slug`).
 - Documentation `LANGAGE.md` §8, `GUIDE.md` §5 ; test `verify_slug.py`.
 
+### 2.24 Onglets coloriés, `.ni`/`.md` éditables, apparence (2026-12-29)
+
+- Le premier onglet de la fenêtre de gauche est désormais **le script `.ni` lui-même** (nommé
+  d'après le fichier, « Sans titre.ni » sinon) : plus d'onglet « Éditeur ». Ouvrir un `.ni`
+  l'active en édition ; un `.md` s'ouvre dans un onglet **éditable par défaut** (source surlignée,
+  bouton « Enregistrer », bascule « Visualisation » avec rendu HTML/images/mermaid).
+- **Coloration syntaxique** des onglets visualiseurs et de la mini-vue : NISMA, PlantUML/UML,
+  Mermaid, Graphviz, XML/HTML, JSON, Markdown, Python, Julia, C/C++, C#, Java, Kotlin,
+  JavaScript/TS, CSS, shell, R, YAML, TOML/INI, SQL, LaTeX/BibTeX, Makefile ; moteurs locaux
+  (`highlightCode`/`languageOf` dans `app.js`, aucune dépendance externe).
+- **Enregistrement** des fichiers texte : `PUT /api/project/{id}/file/{name}` et
+  `PUT /api/home/file?path=&name=` (`Projects.SaveFile`, `HomeBrowser.SaveFile`, corps
+  `{content}`, 200/400/404/413, texte existant uniquement, UTF-8 sans BOM) ; bouton
+  « Enregistrer le `.ni` » dans l'en-tête, enregistrement automatique du `.ni` lié à une
+  compilation réussie ; indisponible en version statique (message).
+- **Apparence** dans l'onglet Réglages (client, `localStorage` `paul.style`, aussi en statique) :
+  thème Clair/Sombre, profil de coloration (Classique, Vif, Monokai, Solarized, Contraste), police
+  et taille (9–28 px) de l'éditeur.
+- Fichiers : `NISMA_Ide/wwwroot/{index.html,app.css,app.js}`, `Projects.cs`, `HomeBrowser.cs`,
+  `Program.cs`, `Settings.cs` ; tests : `verify_project_resources.py` (28), `verify_settings.py`
+  (38), vérification navigateur CDP (thème, coloration, édition/enregistrement `.ni` et `.md`).
+
 ## 3. Modèle objet
 
 ### 3.1 `Agent` — entité active

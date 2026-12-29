@@ -156,6 +156,25 @@ def main():
         check(status == 400, f"chemin de modèle refusé 400 (reçu {status})")
         check(not (MODELS / "evade.nbd2").exists(), "aucun modèle écrit hors du projet")
 
+        # enregistrement du texte d'un fichier existant du projet
+        put_body = json.dumps({"content": "bonjour PAUL modifié\n"}).encode()
+        status, body = request(f"/api/project/{project_id}/file/note.txt", method="PUT", data=put_body,
+                               headers={"Content-Type": "application/json"})
+        check(status == 200, f"enregistrement de note.txt ({status}) : {body[:200]!r}")
+        check((project_dir / "note.txt").read_text(encoding="utf-8") == "bonjour PAUL modifié\n",
+              "note.txt modifié sur disque")
+        status, body = request(f"/api/project/{project_id}/file/note.txt")
+        check(status == 200 and body.decode("utf-8") == "bonjour PAUL modifié\n", "note.txt relu par l'API")
+        status, _ = request(f"/api/project/{project_id}/file/absent.txt", method="PUT",
+                            data=put_body, headers={"Content-Type": "application/json"})
+        check(status == 404, f"enregistrement d'un fichier absent refusé 404 (reçu {status})")
+        status, _ = request(f"/api/project/{project_id}/file/{project_id}.paul", method="PUT",
+                            data=put_body, headers={"Content-Type": "application/json"})
+        check(status == 400, f"enregistrement du descripteur refusé 400 (reçu {status})")
+        status, _ = request(f"/api/project/{project_id}/file/note.txt", method="PUT",
+                            data=json.dumps({}).encode(), headers={"Content-Type": "application/json"})
+        check(status == 400, f"contenu manquant refusé 400 (reçu {status})")
+
         print(f"OK ressources PAUL : {checks} contrôles (projet de test {project_id})")
     finally:
         proc.terminate()

@@ -114,10 +114,14 @@ export de mesures.
   « Ouvrir ce dossier » lit le descripteur et les fichiers par le serveur et charge le `.ni`.
   En export statique, le bouton garde le sélecteur de dossier du navigateur.
 - **Aperçu et onglets** : dans l'explorateur, un **simple clic** sur un fichier l'affiche dans la
-  mini-vue sous la liste (taille réduite) ; un **double-clic** (ou le bouton « Ouvrir dans un
-  onglet ») l'ouvre dans un onglet fermable de la fenêtre de gauche, aux côtés de l'onglet
-  **Éditeur** du script NISMA (ouvert par défaut). Tous les types y sont visualisés : `.ni` et
-  textes/code (avec « Éditer dans l'éditeur »), images, PDF, Markdown rendu.
+  mini-vue sous la liste (taille réduite, texte coloré) ; un **double-clic** (ou le bouton
+  « Ouvrir dans un onglet ») l'ouvre dans un onglet fermable de la fenêtre de gauche. L'onglet du
+  script `.ni` est le premier onglet (nommé d'après le fichier, éditable par défaut) ; ouvrir un
+  `.ni` l'active, ouvrir un `.md` l'édite par défaut (bascule Visualisation) et les autres
+  textes/codes sont colorés selon l'extension (NISMA, PlantUML/UML, Mermaid, XML/HTML, JSON, YAML,
+  Python, Julia, C/C++, C#, Java, Kotlin, JS, CSS, shell, R, SQL, LaTeX, Makefile). Images et PDF
+  restent des visualiseurs. Les `.ni` et `.md` ouverts depuis un projet modifiable sont
+  enregistrables (`PUT /api/project/{id}/file/{name}` ou `PUT /api/home/file?path=&name=`).
 - **Descripteur** : « Ouvrir un projet (.paul)… » lit `<Projet>.paul` (titre, description, liste
   des fichiers déclarés) ; cliquer un fichier demande d'ouvrir le dossier.
 - **Script seul** : un `.ni` chargé hors projet déclenche la proposition de créer le projet

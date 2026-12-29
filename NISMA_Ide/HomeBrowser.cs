@@ -258,6 +258,35 @@ public static class HomeBrowser
         }
         return SaveDescriptor(descriptorPath, name, "model", home, relative, path);
     }
+
+    /// <summary>Enregistre le texte d'un fichier texte existant d'un dossier du home (UTF-8 sans BOM).</summary>
+    public static (HomeFolderInfo? Info, string? Error, int Status) SaveFile(
+        string home, string? relative, string? rawName, string? content)
+    {
+        var target = Resolve(home, relative);
+        if (target is null) return (null, "dossier introuvable ou hors du home", 400);
+        var folderName = Path.GetFileName(target.TrimEnd(Path.DirectorySeparatorChar));
+        var error = ValidateName(rawName, folderName, out var name);
+        if (error is not null) return (null, error, 400);
+        if (content is null) return (null, "contenu manquant", 400);
+        if (content.Length > 5_000_000) return (null, "contenu trop volumineux (5 Mo au plus)", 413);
+        if (Descriptor(target, folderName) is null)
+            return (null, "aucun descripteur <Projet>.paul dans ce dossier", 400);
+        var path = Path.GetFullPath(Path.Combine(target, name));
+        if (!string.Equals(Path.GetDirectoryName(path), target, StringComparison.Ordinal))
+            return (null, "nom de fichier invalide", 400);
+        if (!File.Exists(path)) return (null, "fichier inconnu : " + name, 404);
+        try
+        {
+            File.WriteAllText(path, content, new System.Text.UTF8Encoding(false));
+        }
+        catch (Exception exception)
+        {
+            return (null, "écriture impossible : " + exception.Message, 500);
+        }
+        var (info, folderError) = Folder(home, relative);
+        return info is null ? (null, folderError, 500) : (info, null, 200);
+    }
 }
 
 public sealed record HomeFolderInfo(

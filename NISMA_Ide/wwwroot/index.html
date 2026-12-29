@@ -18,6 +18,7 @@
     <span id="status" class="status">prêt</span>
     <button id="compile" class="primary" title="Compiler le script (Ctrl+Entrée)">Compiler <kbd>Ctrl+↵</kbd></button>
     <button id="send" hidden title="Envoyer le modèle compilé à NetBioDyn Forever et revenir à son onglet">Envoyer et revenir à NetBioDyn Forever</button>
+    <button id="save-script" hidden title="Enregistrer le script .ni dans son projet (version locale)">Enregistrer le .ni</button>
     <button id="download" disabled title="Enregistrer le .nbd2 sous un nom et un emplacement (Ctrl+S)">Enregistrer sous</button>
   </header>
   <div id="session-banner" class="session-banner" hidden>Session liée à NetBioDyn Forever — compilez, puis « Envoyer et revenir » pour transférer le modèle et retrouver NetBioDyn.</div>
@@ -25,7 +26,7 @@
   <main>
     <section class="workspace" id="workspace">
       <nav class="file-tabs" id="file-tabs" role="tablist" aria-label="Fichiers ouverts">
-        <div class="file-tab active" id="file-tab-editor" data-file-tab="editor" role="tab" tabindex="0" title="Éditeur du script NISMA (ouvert par défaut)">Éditeur</div>
+        <div class="file-tab active" id="file-tab-editor" data-file-tab="editor" role="tab" tabindex="0" title="Script NISMA (éditable)"><span id="file-tab-editor-label">Sans titre.ni</span></div>
       </nav>
       <div class="project-warning" id="project-warning" hidden></div>
       <div class="file-panes" id="file-panes">
@@ -116,6 +117,34 @@
                  <button id="settings-assistant-clear-key" type="button">Effacer la clé</button></p>
             </div>
             <p id="settings-message" class="settings-message"></p>
+          </div>
+          <div id="settings-style">
+            <h3>Apparence</h3>
+            <p><label>Profil de couleur
+              <select id="style-theme">
+                <option value="light">Clair</option>
+                <option value="dark">Sombre</option>
+              </select></label></p>
+            <p><label>Coloration syntaxique
+              <select id="style-syntax">
+                <option value="default">Classique</option>
+                <option value="vivid">Vif</option>
+                <option value="monokai">Monokai</option>
+                <option value="solarized">Solarized</option>
+                <option value="contrast">Contraste</option>
+              </select></label></p>
+            <p><label>Police de l'éditeur
+              <select id="style-font">
+                <option value="system">Monospace système</option>
+                <option value="fira">Fira Code / JetBrains Mono / Cascadia</option>
+                <option value="classic">Menlo / Consolas / Courier New</option>
+                <option value="sans">Sans-serif</option>
+                <option value="serif">Serif</option>
+              </select></label></p>
+            <p><label>Taille de la police de l'éditeur (px)
+              <input id="style-size" type="number" min="9" max="28" step="1" value="13"></label></p>
+            <p><button id="style-reset" type="button">Réinitialiser l'apparence</button></p>
+            <p class="settings-hint">L'apparence est propre à ce navigateur (stockée localement) et s'applique aussi en version statique.</p>
           </div>
         </div>
       </div>

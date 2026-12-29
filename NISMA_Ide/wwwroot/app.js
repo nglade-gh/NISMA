@@ -80,6 +80,66 @@
   var staticMode = false;          // export statique : compileur WASM + données JSON locales
   var staticCompilerReady = null;  // promesse de chargement de nisma-wasm.js
 
+  // ---------------------------------------------------------------- apparence (réglages client)
+  // Stockée dans localStorage : thème (clair/sombre), profil de coloration, police et taille du code.
+
+  var STYLE_KEY = 'paul.style';
+  var STYLE_DEFAULTS = { theme: 'light', syntax: 'default', font: 'system', size: 13 };
+  var STYLE_THEMES = ['light', 'dark'];
+  var STYLE_SYNTAX = ['default', 'vivid', 'monokai', 'solarized', 'contrast'];
+  var STYLE_FONTS = {
+    system: 'ui-monospace, "SF Mono", "Cascadia Mono", "Roboto Mono", Menlo, Consolas, monospace',
+    fira: '"Fira Code", "JetBrains Mono", "Cascadia Code", "Cascadia Mono", Menlo, Consolas, monospace',
+    classic: 'Menlo, Consolas, "Courier New", monospace',
+    sans: 'system-ui, -apple-system, "Segoe UI", Roboto, sans-serif',
+    serif: 'Georgia, "Times New Roman", serif'
+  };
+  var styleSettings = STYLE_DEFAULTS;
+
+  function loadStyleSettings() {
+    var raw = null;
+    try { raw = JSON.parse(localStorage.getItem(STYLE_KEY) || 'null'); } catch (error) { raw = null; }
+    var loaded = { theme: STYLE_DEFAULTS.theme, syntax: STYLE_DEFAULTS.syntax,
+      font: STYLE_DEFAULTS.font, size: STYLE_DEFAULTS.size };
+    if (raw && typeof raw === 'object') {
+      if (STYLE_THEMES.indexOf(raw.theme) >= 0) loaded.theme = raw.theme;
+      if (STYLE_SYNTAX.indexOf(raw.syntax) >= 0) loaded.syntax = raw.syntax;
+      if (STYLE_FONTS[raw.font]) loaded.font = raw.font;
+      var size = parseInt(raw.size, 10);
+      if (isFinite(size) && size >= 9 && size <= 28) loaded.size = size;
+    }
+    styleSettings = loaded;
+  }
+
+  function applyStyleSettings() {
+    var root = document.documentElement;
+    root.setAttribute('data-theme', styleSettings.theme);
+    root.setAttribute('data-syntax', styleSettings.syntax);
+    root.style.setProperty('--mono', STYLE_FONTS[styleSettings.font] || STYLE_FONTS.system);
+    root.style.setProperty('--code-size', styleSettings.size + 'px');
+    root.style.setProperty('--code-line-height', Math.round(styleSettings.size * 1.6) + 'px');
+  }
+
+  function saveStyleSettings() {
+    applyStyleSettings();
+    try { localStorage.setItem(STYLE_KEY, JSON.stringify(styleSettings)); } catch (error) { /* mode privé */ }
+    syncStyleControls();
+  }
+
+  function syncStyleControls() {
+    var theme = document.getElementById('style-theme');
+    if (theme) theme.value = styleSettings.theme;
+    var syntax = document.getElementById('style-syntax');
+    if (syntax) syntax.value = styleSettings.syntax;
+    var font = document.getElementById('style-font');
+    if (font) font.value = styleSettings.font;
+    var size = document.getElementById('style-size');
+    if (size) size.value = String(styleSettings.size);
+  }
+
+  loadStyleSettings();
+  applyStyleSettings();
+
   // ---------------------------------------------------------------- surlignage
 
   function escapeHtml(text) {
@@ -139,6 +199,291 @@
     gutter.scrollTop = source.scrollTop;
   }
 
+  // ---------------------------------------------------------------- coloration syntaxique des visualiseurs
+
+  function escapeRegex(text) { return text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'); }
+
+  function wordSet(words) {
+    var map = {};
+    (words || '').split(/\s+/).forEach(function (word) { if (word) map[word.toLowerCase()] = true; });
+    return map;
+  }
+
+  var LANG_DEFS = {
+    python: { line: '#', block: null,
+      kw: 'and as assert async await break class continue def del elif else except finally for from global if import in is lambda nonlocal not or pass raise return try while with yield match case',
+      types: 'bool bytes dict float int list object set str tuple None True False self' },
+    julia: { line: '#', block: ['#=', '=#'],
+      kw: 'abstract type struct mutable function end for while if elseif else begin let local global const return break continue module baremodule using import export where do try catch finally quote macro in isa',
+      types: 'Bool Char String Int Int64 Float64 Array Vector Tuple Dict Any Nothing true false' },
+    csharp: { line: '//', block: ['/*', '*/'],
+      kw: 'abstract as async await base bool break byte case catch char checked class const continue decimal default delegate do double else enum event explicit extern false finally fixed float for foreach goto if implicit in int interface internal is lock long namespace new null object operator out override params private protected public readonly ref return sbyte sealed short sizeof stackalloc static string struct switch this throw true try typeof uint ulong unchecked unsafe ushort using var virtual void volatile while',
+      types: 'bool byte char decimal double float int long object sbyte short string uint ulong ushort void' },
+    c: { line: '//', block: ['/*', '*/'],
+      kw: 'auto break case char const continue default do double else enum extern float for goto if inline int long register restrict return short signed sizeof static struct switch typedef union unsigned void volatile while',
+      types: 'char double float int long short signed unsigned void size_t' },
+    cpp: { line: '//', block: ['/*', '*/'],
+      kw: 'alignas alignof and asm auto bool break case catch char class const constexpr const_cast continue decltype default delete do double dynamic_cast else enum explicit export extern false float for friend goto if inline int long mutable namespace new noexcept nullptr operator or private protected public register reinterpret_cast return short signed sizeof static static_assert static_cast struct switch template this thread_local throw true try typedef typeid typename union unsigned using virtual void volatile while',
+      types: 'bool char double float int long short unsigned void size_t string vector map' },
+    java: { line: '//', block: ['/*', '*/'],
+      kw: 'abstract assert boolean break byte case catch char class const continue default do double else enum extends final finally float for goto if implements import instanceof int interface long native new package private protected public return short static strictfp super switch synchronized this throw throws transient try void volatile while',
+      types: 'boolean byte char double float int long short void String' },
+    kotlin: { line: '//', block: ['/*', '*/'],
+      kw: 'as break class continue do else false for fun if in interface is null object package return super this throw true try typealias typeof val var when while by catch constructor delegate dynamic field file finally get import init param property receiver set setparam where actual abstract annotation companion const crossinline data enum expect external final infix inline inner internal lateinit noinline open operator out override private protected public reified sealed suspend tailrec vararg',
+      types: 'Boolean Byte Char Double Float Int Long Short String Unit Any Nothing List Map Set Array' },
+    javascript: { line: '//', block: ['/*', '*/'],
+      kw: 'async await break case catch class const continue debugger default delete do else export extends false finally for from function get if import in instanceof let new null of return set static super switch this throw true try typeof undefined var void while with yield',
+      types: 'Array Boolean Date Error Function JSON Map Math Number Object Promise RegExp Set String Symbol console document window' },
+    css: { line: null, block: ['/*', '*/'],
+      kw: 'important media keyframes import supports font-face root',
+      types: '' },
+    shell: { line: '#', block: null,
+      kw: 'if then else elif fi while until do done case esac function in select return exit export local readonly declare typeset unset shift break continue source eval exec trap set',
+      types: '' },
+    r: { line: '#', block: null,
+      kw: 'if else repeat while function for next break return library require',
+      types: 'TRUE FALSE NULL NA Inf NaN c list data.frame matrix vector' },
+    yaml: { line: '#', block: null, kw: 'true false null yes no on off', types: '' },
+    toml: { line: '#', block: null, kw: 'true false', types: '' },
+    sql: { line: '--', block: ['/*', '*/'], ci: true,
+      kw: 'select from where insert into values update set delete create table drop alter add primary key foreign references join inner left right outer on group by order having limit offset as distinct union all and or not null is in between like case when then else end exists index view',
+      types: 'int integer varchar text boolean date timestamp float double numeric' },
+    latex: { line: '%', block: null,
+      kw: 'begin end section subsection subsubsection paragraph chapter part documentclass usepackage newcommand renewcommand def label ref eqref cite bibliography bibliographystyle title author date maketitle item textbf textit emph verb include input',
+      types: '' },
+    make: { line: '#', block: null,
+      kw: 'ifeq ifneq ifdef ifndef else endif include define endef override export unexport',
+      types: '' },
+    graphviz: { line: '//', block: ['/*', '*/'], kw: 'strict digraph graph subgraph node edge', types: '' },
+    plantuml: { line: "'", block: null, noSingle: true,
+      kw: 'startuml enduml class interface abstract enum annotation entity actor boundary control database component package namespace node rectangle folder frame cloud note legend title header footer skinparam hide show scale left to right top bottom together',
+      types: 'String Integer Boolean void' },
+    mermaid: { line: '%%', block: null, noSingle: true,
+      kw: 'graph flowchart sequenceDiagram classDiagram stateDiagram erDiagram gantt pie journey mindmap subgraph end participant actor loop alt else opt par and rect note over right of participant class style click linkStyle classDef',
+      types: '' }
+  };
+  Object.keys(LANG_DEFS).forEach(function (key) {
+    LANG_DEFS[key].kwSet = wordSet(LANG_DEFS[key].kw);
+    LANG_DEFS[key].typeSet = wordSet(LANG_DEFS[key].types);
+  });
+
+  var LANG_LEXERS = {};
+
+  function buildLangLexer(lang) {
+    var def = LANG_DEFS[lang];
+    var parts = [];
+    var kinds = [];
+    if (def.block) {
+      parts.push(escapeRegex(def.block[0]) + '[\\s\\S]*?' + escapeRegex(def.block[1]));
+      kinds.push('com');
+    }
+    if (def.line) {
+      parts.push('(?:' + escapeRegex(def.line) + ')[^\\n]*');
+      kinds.push('com');
+    }
+    if (lang === 'python' || lang === 'julia') {
+      parts.push('"""[\\s\\S]*?"""');
+      kinds.push('str');
+      parts.push("'''[\\s\\S]*?'''");
+      kinds.push('str');
+    }
+    parts.push('"(?:[^"\\\\\\n]|\\\\.)*"');
+    kinds.push('str');
+    if (!def.noSingle) {
+      parts.push("'(?:[^'\\\\\\n]|\\\\.)*'");
+      kinds.push('str');
+    }
+    if (lang === 'javascript' || lang === 'kotlin') {
+      parts.push('`(?:[^`\\\\]|\\\\.)*`');
+      kinds.push('str');
+    }
+    if (lang === 'css') {
+      parts.push('#[0-9a-fA-F]{3,8}\\b');
+      kinds.push('num');
+    }
+    if (lang === 'latex') {
+      parts.push('\\\\[A-Za-z@]+');
+      kinds.push('cmd');
+    }
+    parts.push('\\b0[xX][0-9a-fA-F]+\\b|\\b\\d+(?:\\.\\d+)?(?:[eE][+-]?\\d+)?\\b');
+    kinds.push('num');
+    parts.push('[A-Za-z_$][A-Za-z0-9_$]*');
+    kinds.push('word');
+    parts.push('[-+*/%=<>!&|^~?:]+');
+    kinds.push('op');
+    parts.push('[()[\\]{},;.]+');
+    kinds.push('pun');
+    var regex = new RegExp(parts.map(function (part) { return '(' + part + ')'; }).join('|'), 'g');
+    return { regex: regex, kinds: kinds };
+  }
+
+  function classifyLangWord(word, def, lang) {
+    var key = def.ci ? word.toLowerCase() : word;
+    var lower = word.toLowerCase();
+    if (def.kwSet[key] || def.kwSet[lower]) return span('kw', word);
+    if (def.typeSet[key] || def.typeSet[lower]) return span('typ', word);
+    if (/^[A-Z\u00C0-\u00DE]/.test(word) && lang !== 'shell' && lang !== 'make') return span('typ', word);
+    return escapeHtml(word);
+  }
+
+  function highlightGeneric(text, lang) {
+    var def = LANG_DEFS[lang];
+    if (!def) return escapeHtml(text);
+    var lexer = LANG_LEXERS[lang] || (LANG_LEXERS[lang] = buildLangLexer(lang));
+    var out = '';
+    var last = 0;
+    var match;
+    lexer.regex.lastIndex = 0;
+    while ((match = lexer.regex.exec(text)) !== null) {
+      if (match[0].length === 0) { lexer.regex.lastIndex += 1; continue; }
+      if (match.index > last) out += escapeHtml(text.slice(last, match.index));
+      var kind = 'plain';
+      for (var i = 1; i < match.length; i++) {
+        if (match[i] !== undefined) { kind = lexer.kinds[i - 1]; break; }
+      }
+      var token = match[0];
+      if (kind === 'com') out += span('com', token);
+      else if (kind === 'str') out += span('str', token);
+      else if (kind === 'num') out += span('num', token);
+      else if (kind === 'op') out += span('op', token);
+      else if (kind === 'pun') out += span('pun', token);
+      else if (kind === 'cmd') out += span('kw', token);
+      else if (kind === 'word') out += classifyLangWord(token, def, lang);
+      else out += escapeHtml(token);
+      last = match.index + token.length;
+    }
+    out += escapeHtml(text.slice(last));
+    return out;
+  }
+
+  function highlightXml(text) {
+    var re = /(<!--[\s\S]*?-->)|(<!\[CDATA\[[\s\S]*?\]\]>)|(<\?[\s\S]*?\?>)|(<!DOCTYPE[^>]*>)|(<\/?)([A-Za-z_][\w:.-]*)|([A-Za-z_][\w:.-]*)(?=\s*=)|("(?:[^"\\]|\\.)*"|'(?:[^'\\]|\\.)*')|([<>/=])|([^<>]+)/g;
+    var out = '';
+    var last = 0;
+    var m;
+    while ((m = re.exec(text)) !== null) {
+      if (m[0].length === 0) { re.lastIndex += 1; continue; }
+      if (m.index > last) out += escapeHtml(text.slice(last, m.index));
+      if (m[1]) out += span('com', m[1]);
+      else if (m[2]) out += span('str', m[2]);
+      else if (m[3] || m[4]) out += span('com', m[0]);
+      else if (m[5]) { out += span('pun', m[5]); out += span('tag', m[6]); }
+      else if (m[7]) out += span('attr', m[7]);
+      else if (m[8]) out += span('str', m[8]);
+      else if (m[9]) out += span('pun', m[9]);
+      else if (m[10]) out += escapeHtml(m[10]);
+      else out += escapeHtml(m[0]);
+      last = m.index + m[0].length;
+    }
+    out += escapeHtml(text.slice(last));
+    return out;
+  }
+
+  function highlightJson(text) {
+    var re = /("(?:[^"\\]|\\.)*")(?=\s*:)|("(?:[^"\\]|\\.)*")|(-?\b\d+(?:\.\d+)?(?:[eE][+-]?\d+)?\b)|\b(true|false|null)\b|([{}\[\],:])/g;
+    var out = '';
+    var last = 0;
+    var m;
+    while ((m = re.exec(text)) !== null) {
+      if (m[0].length === 0) { re.lastIndex += 1; continue; }
+      if (m.index > last) out += escapeHtml(text.slice(last, m.index));
+      if (m[1]) out += span('key', m[1]);
+      else if (m[2]) out += span('str', m[2]);
+      else if (m[3]) out += span('num', m[3]);
+      else if (m[4]) out += span('kw', m[4]);
+      else if (m[5]) out += span('pun', m[5]);
+      else out += escapeHtml(m[0]);
+      last = m.index + m[0].length;
+    }
+    out += escapeHtml(text.slice(last));
+    return out;
+  }
+
+  function highlightMarkdownLine(line) {
+    if (/^\s*#{1,6}\s/.test(line)) return span('hdr', line);
+    var out = '';
+    var rest = line;
+    var quote = rest.match(/^(\s*(?:>\s*)+)/);
+    if (quote) { out += span('com', quote[1]); rest = rest.slice(quote[1].length); }
+    var list = rest.match(/^(\s*(?:[-*+]|\d+\.)\s+)/);
+    if (list) { out += span('bul', list[1]); rest = rest.slice(list[1].length); }
+    var tokenRe = /(`[^`]*`)|(\*\*[^*]+\*\*)|(__[^_]+__)|(\*[^*\n]+\*)|(_[^_\n]+_)|(!?\[[^\]]*\]\([^)]*\))|(https?:\/\/[^\s)]+)/g;
+    var last = 0;
+    var m;
+    while ((m = tokenRe.exec(rest)) !== null) {
+      if (m.index > last) out += escapeHtml(rest.slice(last, m.index));
+      if (m[1]) out += span('str', m[1]);
+      else if (m[2] || m[3]) out += span('kw', m[0]);
+      else if (m[4] || m[5]) out += span('typ', m[0]);
+      else if (m[6]) out += span('tag', m[0]);
+      else if (m[7]) out += span('str', m[7]);
+      else out += escapeHtml(m[0]);
+      last = m.index + m[0].length;
+    }
+    out += escapeHtml(rest.slice(last));
+    return out || '\u200b';
+  }
+
+  function highlightMarkdown(text) {
+    var lines = text.split('\n');
+    var out = [];
+    var inCode = false;
+    for (var i = 0; i < lines.length; i++) {
+      var line = lines[i];
+      if (/^\s*(```|~~~)/.test(line)) { inCode = !inCode; out.push(span('hdr', line)); continue; }
+      if (inCode) out.push(line ? span('str', line) : '\u200b');
+      else out.push(highlightMarkdownLine(line));
+    }
+    return out.join('\n');
+  }
+
+  function languageOf(name, kind) {
+    var lower = (name || '').toLowerCase();
+    var ext = (lower.match(/\.[a-z0-9]+$/) || [''])[0];
+    if (ext === '.ni') return 'nisma';
+    if (lower === 'makefile') return 'make';
+    if (ext === '.puml' || ext === '.plantuml' || ext === '.pu' || ext === '.iuml' || ext === '.wsd') return 'plantuml';
+    if (ext === '.uml') return 'plantuml';
+    if (ext === '.mmd' || ext === '.mermaid') return 'mermaid';
+    if (ext === '.dot' || ext === '.gv') return 'graphviz';
+    if (ext === '.paul' || ext === '.xml' || ext === '.xsd' || ext === '.xsl' || ext === '.xslt' || ext === '.svg') return 'xml';
+    if (ext === '.html' || ext === '.htm') return 'html';
+    if (ext === '.nbd2' || ext === '.json') return 'json';
+    if (ext === '.md' || ext === '.markdown') return 'markdown';
+    if (ext === '.py' || ext === '.pyw') return 'python';
+    if (ext === '.jl') return 'julia';
+    if (ext === '.cs') return 'csharp';
+    if (ext === '.c' || ext === '.h') return 'c';
+    if (ext === '.cpp' || ext === '.cc' || ext === '.cxx' || ext === '.hpp' || ext === '.hh' || ext === '.hxx') return 'cpp';
+    if (ext === '.java') return 'java';
+    if (ext === '.kt' || ext === '.kts') return 'kotlin';
+    if (ext === '.js' || ext === '.mjs' || ext === '.cjs' || ext === '.ts' || ext === '.tsx' || ext === '.jsx') return 'javascript';
+    if (ext === '.css' || ext === '.scss' || ext === '.less') return 'css';
+    if (ext === '.sh' || ext === '.bash' || ext === '.zsh') return 'shell';
+    if (ext === '.r') return 'r';
+    if (ext === '.yaml' || ext === '.yml') return 'yaml';
+    if (ext === '.toml' || ext === '.ini' || ext === '.cfg' || ext === '.conf') return 'toml';
+    if (ext === '.sql') return 'sql';
+    if (ext === '.tex' || ext === '.sty' || ext === '.cls' || ext === '.bib') return 'latex';
+    if (kind === 'script') return 'nisma';
+    if (kind === 'bibliography') return 'latex';
+    if (kind === 'diagram') return 'plantuml';
+    return 'text';
+  }
+
+  function highlightCode(text, lang) {
+    if (text === null || text === undefined) return '';
+    var value = String(text);
+    if (lang === 'nisma') {
+      return value.split('\n').map(function (line) { return highlightLine(line) || '\u200b'; }).join('\n');
+    }
+    if (lang === 'markdown') return highlightMarkdown(value);
+    if (lang === 'xml' || lang === 'html') return highlightXml(value);
+    if (lang === 'json') return highlightJson(value);
+    if (LANG_DEFS[lang]) return highlightGeneric(value, lang);
+    return escapeHtml(value);
+  }
+
   // ---------------------------------------------------------------- état
 
   function setStatus(text, kind) {
@@ -177,6 +522,7 @@
     if (name === 'help') loadHelp();
     if (name === 'project') renderProject();
     if (name === 'settings') {
+      syncStyleControls();
       var note = document.getElementById('settings-static-note');
       var server = document.getElementById('settings-server');
       if (staticMode) {
@@ -283,6 +629,12 @@
             data.summary.cells + ' cellules';
           setStatus(summaryStatus, 'ok');
           activateTab('summary');
+          if (editorBinding && editorBinding.name) {
+            var boundProject = projectInfo[editorBinding.projectKey];
+            if (boundProject && writableMode(boundProject) && source.value !== editorSavedValue) {
+              saveScriptToProject(true).catch(function () { /* déjà signalé */ });
+            }
+          }
           saveCompiledModel(data.nbd2).then(function (modelName) {
             if (modelName) setStatus(summaryStatus + ' · modèle écrit : ' + modelName, 'ok');
           }).catch(function (error) {
@@ -507,6 +859,8 @@
     }
     render();
     updateSendState();
+    updateEditorTabLabel();
+    updateSaveScriptButton();
     loadExamples();
     loadProjects();
   }
@@ -582,6 +936,8 @@
   function loadSourceText(text, label) {
     closeCompletion();
     source.value = text;
+    editorSavedValue = text;
+    updateSaveScriptButton();
     errorLine = 0;
     lastErrorMessage = '';
     lastNbd2 = null;
@@ -608,6 +964,7 @@
           !window.confirm('Remplacer le script actuel par « ' + file.name + ' » ?')) {
         return;
       }
+      bindEditorFile(null, file.name);
       loadSourceText(text, 'chargé : ' + file.name);
       attachOrCreateProject(file.name, text);
     };
@@ -645,6 +1002,8 @@
     if (!example) return;
     loadSourceText(example.source, example.name);
     setProject(example.project || null);
+    var exampleProject = example.project ? projectInfo[example.project] : null;
+    bindEditorFile(example.project || null, exampleProject ? (exampleProject.script || null) : example.name);
   });
 
   // ---------------------------------------------------------------- projet
@@ -700,6 +1059,7 @@
 
   // Vide l'éditeur quand on ouvre un projet sans .ni (aucun texte du projet précédent ne doit rester).
   function emptyEditorForProject(project) {
+    bindEditorFile(currentProject, null);
     loadSourceText('', 'projet sans script .ni : ' + ((project && (project.title || project.id)) || ''));
     activateTab('project');
     setStatus('attention : ce projet n\'a pas de script .ni', 'bad');
@@ -778,6 +1138,80 @@
     });
   }
 
+  // ---------------------------------------------------------------- éditeur lié au script .ni
+
+  var editorBinding = null;      // { projectKey, name } : fichier .ni édité dans l'onglet script
+  var editorSavedValue = '';     // dernière version chargée ou enregistrée du script lié
+
+  function updateEditorTabLabel() {
+    var label = document.getElementById('file-tab-editor-label');
+    var tab = document.getElementById('file-tab-editor');
+    var name = (editorBinding && editorBinding.name) || 'Sans titre.ni';
+    if (label) label.textContent = name;
+    if (tab) tab.title = editorBinding && editorBinding.name
+      ? 'Script ' + editorBinding.name + ' (éditable)' : 'Script NISMA (éditable)';
+  }
+
+  function updateSaveScriptButton() {
+    var btn = document.getElementById('save-script');
+    if (!btn) return;
+    var project = editorBinding ? projectInfo[editorBinding.projectKey] : null;
+    var canSave = !!project && !!writableMode(project) && !!(editorBinding && editorBinding.name);
+    btn.hidden = !canSave;
+    btn.disabled = !canSave || source.value === editorSavedValue;
+    if (canSave) btn.title = 'Enregistrer ' + editorBinding.name + ' dans le dossier du projet';
+  }
+
+  function bindEditorFile(projectKey, name) {
+    if (name) editorBinding = { projectKey: projectKey || null, name: name };
+    else editorBinding = null;
+    editorSavedValue = source.value;
+    updateEditorTabLabel();
+    updateSaveScriptButton();
+  }
+
+  function saveTextFile(project, name, content) {
+    var mode = writableMode(project);
+    if (!mode) return Promise.reject(new Error('enregistrement indisponible (version statique ou dossier local)'));
+    var url = mode === 'home'
+      ? 'api/home/file?path=' + encodeURIComponent(project.homePath || '') + '&name=' + encodeURIComponent(name)
+      : 'api/project/' + encodeURIComponent(project.id) + '/file/' + encodeURIComponent(name);
+    return fetch(url, {
+      method: 'PUT', headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ content: content })
+    }).then(function (response) {
+      return response.json().then(function (data) { return { status: response.status, data: data }; });
+    }).then(function (result) {
+      if (result.status !== 200 && result.status !== 201)
+        throw new Error((result.data && result.data.error) || 'enregistrement refusé');
+      return result.data;
+    });
+  }
+
+  function saveScriptToProject(silent) {
+    if (!editorBinding || !editorBinding.name) return Promise.resolve(false);
+    var project = projectInfo[editorBinding.projectKey];
+    if (!project) return Promise.resolve(false);
+    var content = source.value;
+    var name = editorBinding.name;
+    return saveTextFile(project, name, content).then(function () {
+      editorSavedValue = content;
+      updateSaveScriptButton();
+      if (!silent) setStatus('script enregistré : ' + name, 'ok');
+      return true;
+    }).catch(function (error) {
+      setStatus('enregistrement impossible : ' + error.message, 'bad');
+      throw error;
+    });
+  }
+
+  function openNismaInEditor(name, text) {
+    var projectKey = currentProject;
+    bindEditorFile(projectKey, name);
+    loadSourceText(text, 'projet : ' + name);
+    activateFileTab('editor');
+  }
+
   function fileViewerKind(name, kind) {
     var ext = (name.match(/\.[A-Za-z0-9]+$/) || [''])[0].toLowerCase();
     if (ext === '.png' || ext === '.jpg' || ext === '.jpeg' || ext === '.gif' || ext === '.svg' || ext === '.webp') return 'image';
@@ -840,21 +1274,21 @@
       viewer.innerHTML = '';
       if (kind === 'script') {
         var open = document.createElement('button');
+        open.type = 'button';
         open.className = 'project-open-script';
         open.textContent = 'Ouvrir dans l\'éditeur';
-        open.addEventListener('click', function () {
-          loadSourceText(text, 'projet : ' + name);
-          activateFileTab('editor');
-        });
+        open.addEventListener('click', function () { openNismaInEditor(name, text); });
         viewer.appendChild(open);
       }
       if (/\.md$/i.test(name)) {
-        renderMarkdownViewer(viewer, text, project);
+        renderMarkdownPreview(viewer, text, project);
         return;
       }
+      var lang = languageOf(name, '');
       var pre = document.createElement('pre');
-      pre.className = 'project-text';
-      pre.textContent = text;
+      pre.className = 'project-text code-view';
+      pre.setAttribute('data-lang', lang);
+      pre.innerHTML = highlightCode(text, lang);
       viewer.appendChild(pre);
     }).catch(function () {
       viewer.innerHTML = '<p class="empty">fichier illisible.</p>';
@@ -939,24 +1373,14 @@
       if (!body.parentNode) return;
       body.innerHTML = '';
       if (/\.md$/i.test(name)) {
-        renderMarkdownViewer(body, text, project);
+        renderMarkdownEditor(body, text, project, name, key);
         return;
       }
-      if (kind === 'script') {
-        var edit = document.createElement('button');
-        edit.type = 'button';
-        edit.className = 'primary';
-        edit.textContent = 'Éditer dans l\'éditeur';
-        edit.addEventListener('click', function () {
-          loadSourceText(text, 'projet : ' + name);
-          closeFileTab(key);
-          activateFileTab('editor');
-        });
-        body.appendChild(edit);
-      }
+      var lang = languageOf(name, '');
       var pre = document.createElement('pre');
-      pre.className = 'file-text';
-      pre.textContent = text;
+      pre.className = 'file-text code-view';
+      pre.setAttribute('data-lang', lang);
+      pre.innerHTML = highlightCode(text, lang);
       body.appendChild(pre);
     }).catch(function () {
       body.innerHTML = '<p class="empty">fichier illisible.</p>';
@@ -967,6 +1391,20 @@
   function openFileTab(name) {
     var project = currentProject ? projectInfo[currentProject] : null;
     if (!project) { setStatus('aucun projet PAUL ouvert', 'bad'); return; }
+    if (/\.ni$/i.test(name)) {
+      if (editorBinding && editorBinding.projectKey === (currentProject || '') && editorBinding.name === name) {
+        activateFileTab('editor');
+        return;
+      }
+      var niUrl = projectUrl(project.id, name);
+      if (project.local && !niUrl) { setStatus('ouvrez le dossier du projet pour lire ' + name, 'bad'); return; }
+      fetch(niUrl).then(function (response) { return response.text(); }).then(function (text) {
+        projectOpened = name;
+        markProjectFileActive();
+        openNismaInEditor(name, text);
+      }).catch(function () { setStatus('fichier illisible : ' + name, 'bad'); });
+      return;
+    }
     var key = fileTabKey(name);
     if (openFileTabs[key]) { activateFileTab(key); return; }
     var tabsBar = document.getElementById('file-tabs');
@@ -1139,45 +1577,132 @@
 
   window.__renderMarkdown = function (text, project) { return renderMarkdown(text, project); };
 
-  function renderMarkdownViewer(viewer, text, project) {
+  function renderMarkdownPreview(container, text, project) {
+    var div = document.createElement('div');
+    div.className = 'project-markdown';
+    div.innerHTML = renderMarkdown(text, project);
+    container.appendChild(div);
+    renderMermaidDiagrams(div);
+  }
+
+  // Onglet Markdown : édition par défaut (source surlignée, enregistrable dans le projet),
+  // bascule vers le rendu (HTML, images, mermaid) par le bouton Visualisation.
+  function renderMarkdownEditor(container, text, project, name, key) {
+    var wrap = document.createElement('div');
+    wrap.className = 'file-pane-edit';
     var bar = document.createElement('div');
     bar.className = 'md-mode';
     var editButton = document.createElement('button');
+    editButton.type = 'button';
     editButton.textContent = 'Édition';
     editButton.className = 'md-mode-button';
     var viewButton = document.createElement('button');
+    viewButton.type = 'button';
     viewButton.textContent = 'Visualisation';
     viewButton.className = 'md-mode-button';
+    var saveButton = document.createElement('button');
+    saveButton.type = 'button';
+    saveButton.textContent = 'Enregistrer';
+    saveButton.className = 'md-save-button';
+    var stateEl = document.createElement('span');
+    stateEl.className = 'md-save-state';
     bar.appendChild(editButton);
     bar.appendChild(viewButton);
-    viewer.appendChild(bar);
+    bar.appendChild(saveButton);
+    bar.appendChild(stateEl);
+    wrap.appendChild(bar);
     var body = document.createElement('div');
-    body.className = 'project-markdown';
-    viewer.appendChild(body);
-    var source = null;
-    var shown = null;
+    body.className = 'file-pane-body';
+    wrap.appendChild(body);
+    container.appendChild(wrap);
 
-    function showMode(mode) {
-      if (shown === mode) return;
-      shown = mode;
+    var currentText = text;
+    var savedText = text;
+    var mode = null;
+    var editorHost = null;
+    var textarea = null;
+    var highlightPre = null;
+
+    function writable() { return !!writableMode(project); }
+    function updateState(message, kind) {
+      var dirty = currentText !== savedText;
+      saveButton.hidden = !writable();
+      saveButton.disabled = !writable() || !dirty;
+      if (message) { stateEl.textContent = message; stateEl.className = 'md-save-state ' + (kind || ''); return; }
+      if (!writable()) stateEl.textContent = 'enregistrement indisponible hors version locale';
+      else stateEl.textContent = dirty ? 'modifié (non enregistré)' : 'enregistré';
+      stateEl.className = 'md-save-state';
+    }
+    function renderHighlight() {
+      if (highlightPre) highlightPre.innerHTML = highlightCode(currentText, 'markdown');
+    }
+    function ensureEditor() {
+      if (editorHost) return;
+      editorHost = document.createElement('div');
+      editorHost.className = 'code-editor';
+      highlightPre = document.createElement('pre');
+      highlightPre.className = 'code-highlight';
+      highlightPre.setAttribute('aria-hidden', 'true');
+      textarea = document.createElement('textarea');
+      textarea.className = 'code-input';
+      textarea.spellcheck = false;
+      textarea.value = currentText;
+      textarea.setAttribute('aria-label', 'Source Markdown de ' + name);
+      textarea.addEventListener('input', function () {
+        currentText = textarea.value;
+        renderHighlight();
+        updateState();
+      });
+      textarea.addEventListener('scroll', function () {
+        highlightPre.scrollTop = textarea.scrollTop;
+        highlightPre.scrollLeft = textarea.scrollLeft;
+      });
+      textarea.addEventListener('keydown', function (event) {
+        if ((event.ctrlKey || event.metaKey) && (event.key === 's' || event.key === 'S')) {
+          event.preventDefault();
+          save();
+        }
+      });
+      editorHost.appendChild(highlightPre);
+      editorHost.appendChild(textarea);
+      renderHighlight();
+    }
+    function save() {
+      if (!writable()) { updateState('enregistrement indisponible hors version locale'); return; }
+      if (currentText === savedText) { updateState('déjà enregistré'); return; }
+      var content = currentText;
+      saveTextFile(project, name, content).then(function () {
+        savedText = content;
+        updateState('enregistré');
+        setStatus('fichier enregistré : ' + name, 'ok');
+      }).catch(function (error) {
+        updateState('échec : ' + error.message);
+        setStatus('enregistrement impossible : ' + error.message, 'bad');
+      });
+    }
+    function showMode(next) {
+      if (mode === next) return;
+      mode = next;
       editButton.classList.toggle('active', mode === 'edit');
       viewButton.classList.toggle('active', mode === 'view');
       body.innerHTML = '';
-      if (mode === 'view') {
-        body.innerHTML = renderMarkdown(text, project);
-        renderMermaidDiagrams(body);
+      if (mode === 'edit') {
+        ensureEditor();
+        body.appendChild(editorHost);
+        renderHighlight();
       } else {
-        if (!source) {
-          source = document.createElement('pre');
-          source.className = 'project-text';
-          source.textContent = text;
-        }
-        body.appendChild(source);
+        var preview = document.createElement('div');
+        preview.className = 'project-markdown';
+        preview.innerHTML = renderMarkdown(currentText, project);
+        body.appendChild(preview);
+        renderMermaidDiagrams(preview);
       }
     }
     editButton.addEventListener('click', function () { showMode('edit'); });
     viewButton.addEventListener('click', function () { showMode('view'); });
-    showMode('view');
+    saveButton.addEventListener('click', save);
+    updateState();
+    showMode('edit');
   }
 
   function parseProjectXml(text) {
@@ -1249,6 +1774,7 @@
       renderProject();
       activateTab('project');
       if (meta.script && present[meta.script]) {
+        bindEditorFile(key, meta.script);
         var scriptReader = new FileReader();
         scriptReader.onload = function () {
           loadSourceText(String(scriptReader.result || ''), 'projet : ' + meta.id);
@@ -1283,6 +1809,7 @@
       activateTab('project');
       var declaredScript = meta.script && meta.files.some(function (item) { return item.name === meta.script; });
       if (declaredScript) {
+        bindEditorFile(key, meta.script);
         loadSourceText('', 'projet ' + meta.id + ' — cliquez « Ouvrir un dossier… » pour lire ses fichiers');
         activateTab('project');
         setStatus('projet ' + meta.id + ' — cliquez « Ouvrir un dossier… » pour lire ses fichiers');
@@ -1555,6 +2082,7 @@
         activateTab('project');
         var scriptPresent = project.script && (project.files || []).some(function (file) { return file.name === project.script; });
         if (scriptPresent) {
+          bindEditorFile(key, project.script);
           fetch(projectUrl(key, project.script))
             .then(function (response) { return response.text(); })
             .then(function (text) { loadSourceText(text, 'projet : ' + (project.title || project.id)); })
@@ -1575,6 +2103,7 @@
     render();
     save();
     updateSendState();
+    updateSaveScriptButton();
   });
   source.addEventListener('scroll', function () {
     syncScroll();
@@ -2171,6 +2700,36 @@
     if (key) payload.assistantApiKey = key;
     postSettings(payload, 'assistant enregistré').then(function (data) { if (data) loadAssistantConfig(); });
   });
+  var styleTheme = document.getElementById('style-theme');
+  if (styleTheme) styleTheme.addEventListener('change', function () {
+    styleSettings.theme = STYLE_THEMES.indexOf(styleTheme.value) >= 0 ? styleTheme.value : 'light';
+    saveStyleSettings();
+  });
+  var styleSyntax = document.getElementById('style-syntax');
+  if (styleSyntax) styleSyntax.addEventListener('change', function () {
+    styleSettings.syntax = STYLE_SYNTAX.indexOf(styleSyntax.value) >= 0 ? styleSyntax.value : 'default';
+    saveStyleSettings();
+  });
+  var styleFont = document.getElementById('style-font');
+  if (styleFont) styleFont.addEventListener('change', function () {
+    styleSettings.font = STYLE_FONTS[styleFont.value] ? styleFont.value : 'system';
+    saveStyleSettings();
+  });
+  var styleSize = document.getElementById('style-size');
+  if (styleSize) styleSize.addEventListener('change', function () {
+    var size = parseInt(styleSize.value, 10);
+    if (!isFinite(size)) size = STYLE_DEFAULTS.size;
+    styleSettings.size = Math.max(9, Math.min(28, size));
+    saveStyleSettings();
+  });
+  var styleReset = document.getElementById('style-reset');
+  if (styleReset) styleReset.addEventListener('click', function () {
+    styleSettings = { theme: STYLE_DEFAULTS.theme, syntax: STYLE_DEFAULTS.syntax,
+      font: STYLE_DEFAULTS.font, size: STYLE_DEFAULTS.size };
+    saveStyleSettings();
+  });
+  syncStyleControls();
+
   var settingsAssistantClear = document.getElementById('settings-assistant-clear-key');
   if (settingsAssistantClear) settingsAssistantClear.addEventListener('click', function () {
     postSettings({ clearAssistantApiKey: true }, 'clé effacée').then(function (data) { if (data) loadAssistantConfig(); });
@@ -2247,6 +2806,10 @@
     }).catch(function (error) { setStatus('création impossible : ' + error.message, 'bad'); });
   });
   if (sendBtn) sendBtn.addEventListener('click', sendToNetBioDyn);
+  var saveScriptBtn = document.getElementById('save-script');
+  if (saveScriptBtn) saveScriptBtn.addEventListener('click', function () {
+    saveScriptToProject(false).catch(function () { /* signalé */ });
+  });
 
   var tabButtons = document.querySelectorAll('.tabs button');
   for (var i = 0; i < tabButtons.length; i++) {

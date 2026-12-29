@@ -12,6 +12,12 @@
   --com: #9aa1ac;
   --op: #be123c;
   --hdr: #1d4ed8;
+  --pun: #6b7280;
+  --tag: #0e7490;
+  --attr: #b45309;
+  --key: #1d4ed8;
+  --code-size: 13px;
+  --code-line-height: 21px;
   --mono: ui-monospace, "SF Mono", "Cascadia Mono", "Roboto Mono", Menlo, Consolas, monospace;
 }
 
@@ -209,7 +215,7 @@ main {
   background: #fafafa;
   border: 1px solid #ddd;
   border-radius: 3px;
-  font: 0.8rem var(--mono);
+  font: calc(var(--code-size) - 1px)/1.5 var(--mono);
   white-space: pre-wrap;
   overflow: auto;
 }
@@ -224,7 +230,7 @@ main {
   border-right: 1px solid var(--line);
   background: #f7f8fa;
   color: #b6bcc6;
-  font: 13px/21px var(--mono);
+  font: var(--code-size)/var(--code-line-height) var(--mono);
   overflow: hidden;
   user-select: none;
 }
@@ -244,7 +250,7 @@ main {
   margin: 0;
   padding: 10px 14px;
   border: 0;
-  font: 13px/21px var(--mono);
+  font: var(--code-size)/var(--code-line-height) var(--mono);
   tab-size: 2;
   white-space: pre;
   overflow: auto;
@@ -337,7 +343,7 @@ main {
 .op   { color: var(--op); }
 .hdr  { color: var(--hdr); font-weight: 700; }
 .bul  { color: var(--dim); }
-.pun  { color: #6b7280; }
+.pun  { color: var(--pun); }
 
 /* ---------------- panneau ---------------- */
 
@@ -995,3 +1001,177 @@ main {
 .browse-entry:hover { background: #eef; }
 .browse-entry .browse-badge { margin-left: auto; font-size: 0.68rem; color: #1a7f37; background: #e7f6ec; border: 1px solid #b7e1c1; border-radius: 8px; padding: 0 5px; }
 .browse-empty { padding: 0.5rem; color: #777; font-size: 0.8rem; }
+
+/* ---------------------------------------------------------------- apparence : coloration et thème */
+
+/* classes de jetons des langages (en plus des classes NISMA) */
+.tag  { color: var(--tag); font-weight: 600; }
+.attr { color: var(--attr); }
+.key  { color: var(--key); }
+.fn   { color: var(--typ); }
+
+/* profils de coloration syntaxique */
+html[data-syntax="vivid"] {
+  --kw: #6d28d9; --typ: #0e7490; --num: #c2410c; --str: #047857;
+  --com: #64748b; --op: #be123c; --hdr: #1d4ed8; --pun: #475569;
+  --tag: #0e7490; --attr: #b45309; --key: #1d4ed8;
+}
+html[data-syntax="monokai"] {
+  --kw: #b91c6b; --typ: #0f766e; --num: #7c3aed; --str: #4d7c0f;
+  --com: #8a8f98; --op: #d81b60; --hdr: #0a7c6e; --pun: #4b5563;
+  --tag: #b91c6b; --attr: #4d7c0f; --key: #0f766e;
+}
+html[data-syntax="solarized"] {
+  --kw: #859900; --typ: #b58900; --num: #d33682; --str: #2aa198;
+  --com: #93a1a1; --op: #dc322f; --hdr: #268bd2; --pun: #657b83;
+  --tag: #268bd2; --attr: #b58900; --key: #2aa198;
+}
+html[data-syntax="contrast"] {
+  --kw: #0000cc; --typ: #005580; --num: #8a2c00; --str: #006400;
+  --com: #555555; --op: #aa0044; --hdr: #000080; --pun: #222222;
+  --tag: #0000cc; --attr: #8a2c00; --key: #005580;
+}
+
+/* profil de couleur sombre */
+html[data-theme="dark"] {
+  color-scheme: dark;
+  --ink: #e5e7eb;
+  --dim: #9ca3af;
+  --line: #374151;
+  --bg: #111827;
+  --panel: #1f2937;
+  --accent: #60a5fa;
+}
+html[data-theme="dark"] .bar,
+html[data-theme="dark"] .panel,
+html[data-theme="dark"] .workspace,
+html[data-theme="dark"] .hint,
+html[data-theme="dark"] .doc-bar,
+html[data-theme="dark"] .doc-index,
+html[data-theme="dark"] .file-tab.active,
+html[data-theme="dark"] .about,
+html[data-theme="dark"] .tutorial,
+html[data-theme="dark"] dialog,
+html[data-theme="dark"] .code-box .code-open {
+  background: var(--panel);
+  color: var(--ink);
+}
+html[data-theme="dark"] .file-tabs { background: #18212f; border-color: var(--line); }
+html[data-theme="dark"] .file-tab { background: #2a3547; color: #cbd5e1; border-color: var(--line); }
+html[data-theme="dark"] button:not(.primary):not(.brand),
+html[data-theme="dark"] select {
+  background: #2a3444;
+  color: var(--ink);
+  border-color: #3b4759;
+}
+html[data-theme="dark"] button:hover:not(:disabled):not(.primary):not(.brand),
+html[data-theme="dark"] .brand:hover { background: #334155; }
+html[data-theme="dark"] .brand { color: var(--ink); }
+html[data-theme="dark"] .status.ok,
+html[data-theme="dark"] .settings-message.ok { color: #4ade80; }
+html[data-theme="dark"] .status.bad,
+html[data-theme="dark"] .settings-message.bad { color: #f87171; }
+html[data-theme="dark"] .gutter { background: #18212f; color: #64748b; border-color: var(--line); }
+html[data-theme="dark"] #source { caret-color: #e5e7eb; }
+html[data-theme="dark"] #source::selection { background: rgba(96, 165, 250, .3); }
+html[data-theme="dark"] .file-text,
+html[data-theme="dark"] .project-text,
+html[data-theme="dark"] .project-markdown pre.md-code,
+html[data-theme="dark"] .project-markdown code,
+html[data-theme="dark"] .doc code,
+html[data-theme="dark"] .hint code,
+html[data-theme="dark"] .about code,
+html[data-theme="dark"] .doc pre.code,
+html[data-theme="dark"] .project-markdown th,
+html[data-theme="dark"] .doc th,
+html[data-theme="dark"] .doc blockquote,
+html[data-theme="dark"] .assistant-msg.assistant,
+html[data-theme="dark"] .notes li,
+html[data-theme="dark"] .project-file,
+html[data-theme="dark"] .md-mode-button,
+html[data-theme="dark"] .project-viewer-actions button,
+html[data-theme="dark"] .project-actions button,
+html[data-theme="dark"] .settings-form button,
+html[data-theme="dark"] .settings-form input,
+html[data-theme="dark"] .assistant-form textarea,
+html[data-theme="dark"] .doc-bar #help-search,
+html[data-theme="dark"] .browse-list {
+  background: #18212f;
+  color: var(--ink);
+  border-color: #374151;
+}
+html[data-theme="dark"] .doc details.chapter { background: #18212f; border-color: var(--line); }
+html[data-theme="dark"] .assistant-msg.user { background: #1e2a44; border-color: #334b7a; }
+html[data-theme="dark"] .notes li { color: #93c5fd; border-left-color: #3b5b95; }
+html[data-theme="dark"] .assistant-msg.error,
+html[data-theme="dark"] #problems li { background: #3b1c1c; border-color: #7f1d1d; color: #fca5a5; }
+html[data-theme="dark"] #problems .where { color: #fca5a5; }
+html[data-theme="dark"] .project-paul,
+html[data-theme="dark"] .project-desc,
+html[data-theme="dark"] .settings-hint,
+html[data-theme="dark"] .settings-form label,
+html[data-theme="dark"] .browse-home,
+html[data-theme="dark"] .browse-empty,
+html[data-theme="dark"] .settings-mode { color: var(--dim); }
+html[data-theme="dark"] .project-file:hover,
+html[data-theme="dark"] .browse-entry:hover,
+html[data-theme="dark"] .tutorial-item:hover,
+html[data-theme="dark"] .index-item:hover,
+html[data-theme="dark"] .completion-item:hover,
+html[data-theme="dark"] .completion-item.active { background: #2a3444; }
+html[data-theme="dark"] .project-file.active { background: #1e3a5f; border-color: #3b82f6; }
+html[data-theme="dark"] .browse-entry { background: transparent; color: var(--ink); }
+html[data-theme="dark"] .browse-entry .browse-badge { background: #14352a; border-color: #2d6a4f; color: #6ee7b7; }
+html[data-theme="dark"] .project-warning { background: #3b2a12; color: #fbbf24; border-color: #7c5a1a; }
+html[data-theme="dark"] .settings-mode { background: #18212f; border-color: #374151; }
+html[data-theme="dark"] .project-markdown pre.mermaid { background: #ffffff; }
+html[data-theme="dark"] .md-mode-button.active,
+html[data-theme="dark"] .doc-nav button.active { background: var(--accent); border-color: var(--accent); color: #0b1220; }
+html[data-theme="dark"] .project-markdown blockquote { color: #cbd5e1; }
+html[data-theme="dark"] .doc .code-open { background: var(--panel); color: var(--ink); }
+
+html[data-theme="dark"][data-syntax="vivid"] {
+  --kw: #a78bfa; --typ: #22d3ee; --num: #fb923c; --str: #34d399;
+  --com: #94a3b8; --op: #f43f5e; --hdr: #60a5fa; --pun: #94a3b8;
+  --tag: #22d3ee; --attr: #fb923c; --key: #60a5fa;
+}
+html[data-theme="dark"][data-syntax="monokai"] {
+  --kw: #f92672; --typ: #66d9ef; --num: #ae81ff; --str: #e6db74;
+  --com: #75715e; --op: #f92672; --hdr: #a6e22e; --pun: #f8f8f2;
+  --tag: #f92672; --attr: #a6e22e; --key: #66d9ef;
+}
+html[data-theme="dark"][data-syntax="solarized"] {
+  --kw: #859900; --typ: #b58900; --num: #d33682; --str: #2aa198;
+  --com: #93a1a1; --op: #dc322f; --hdr: #268bd2; --pun: #93a1a1;
+  --tag: #268bd2; --attr: #b58900; --key: #2aa198;
+}
+html[data-theme="dark"][data-syntax="contrast"] {
+  --kw: #93c5fd; --typ: #67e8f9; --num: #fdba74; --str: #86efac;
+  --com: #9ca3af; --op: #fda4af; --hdr: #bfdbfe; --pun: #e5e7eb;
+  --tag: #67e8f9; --attr: #fdba74; --key: #93c5fd;
+}
+
+/* éditeurs secondaires (Markdown) : zone de texte transparente sur surlignage */
+.code-editor { position: relative; flex: 1; min-height: 12rem; border: 1px solid var(--line); border-radius: 4px; background: var(--bg); overflow: hidden; }
+.code-editor .code-highlight,
+.code-editor .code-input {
+  position: absolute; inset: 0; margin: 0; padding: 8px 10px; border: 0;
+  font: var(--code-size)/var(--code-line-height) var(--mono);
+  tab-size: 2; white-space: pre; overflow: auto;
+}
+.code-editor .code-highlight { pointer-events: none; color: var(--ink); }
+.code-editor .code-input { background: transparent; color: transparent; caret-color: var(--ink); resize: none; outline: none; }
+.code-editor .code-input::selection { background: rgba(37, 99, 235, .18); }
+html[data-theme="dark"] .code-editor .code-input::selection { background: rgba(96, 165, 250, .3); }
+.settings-form select { display: block; width: 100%; box-sizing: border-box; margin-top: 0.2rem; padding: 0.3rem 0.45rem; font: 0.82rem system-ui, sans-serif; border: 1px solid #ccd; border-radius: 3px; background: #fff; }
+html[data-theme="dark"] .settings-form select { background: #2a3444; color: var(--ink); border-color: #3b4759; }
+.file-pane-edit { display: flex; flex-direction: column; gap: 6px; flex: 1; min-height: 0; }
+.md-save-state { font-size: 0.78rem; color: var(--dim); margin-left: auto; align-self: center; }
+
+.project-text { font-family: var(--mono); }
+.file-pane-edit .code-editor { flex: 1; }
+.file-pane-edit .project-markdown { flex: 1; overflow: auto; }
+.md-save-button { cursor: pointer; padding: 0.2rem 0.6rem; font-size: 0.8rem; border: 1px solid #ccd; border-radius: 12px; background: #f4f4f8; }
+.md-save-button:disabled { opacity: .5; cursor: default; }
+.md-save-state { font-size: 0.78rem; color: var(--dim); margin-left: auto; align-self: center; }
+.code-view { white-space: pre-wrap; word-break: break-word; }

@@ -76,13 +76,22 @@ du répertoire parent. L'origine autorisée pour la session liée se règle par
   Universes Lab*), la couche qui organise et ingère un projet entier au-dessus de NISMA et de
   NetBioDyn Forever (voir `docs/projets-recherche.md`). L'onglet **Projet**, la boîte de création
   et la fenêtre **À propos** le nomment.
-- **Fenêtre de gauche : onglets de fichiers** : l'onglet **Éditeur** (script NISMA) est ouvert
-  par défaut et non fermable ; un **double-clic** sur un fichier de l'explorateur ouvre un onglet
-  fermable (`×`) qui le visualise — texte/code (`.ni` avec bouton « Éditer dans l'éditeur »,
-  `.txt`, `.json`…), image, PDF, Markdown rendu (bascule Édition/Visualisation, images relatives,
-  mermaid). Un **simple clic** n'ouvre que l'aperçu miniature sous l'explorateur (taille réduite ;
-  bouton « Ouvrir dans un onglet »). Changer de projet ferme les onglets de fichiers ouverts.
-  L'onglet `.nbd2` (JSON compilé) est supprimé ; le JSON reste disponible par « Enregistrer sous ».
+- **Fenêtre de gauche : onglets de fichiers** : le premier onglet (non fermable) est l'**onglet
+  du script `.ni`**, nommé d'après le fichier (`demo.ni`, sinon `Sans titre.ni`) ; il est éditable.
+  Aucun onglet nommé « Éditeur » : un **double-clic** sur le `.ni` du projet active cet onglet
+  (un autre `.ni` du projet y est chargé). Un **double-clic** sur un autre fichier ouvre un onglet
+  fermable (`×`) : images et PDF, **Markdown éditable par défaut** (source surlignée, bouton
+  « Enregistrer », bascule Édition/Visualisation avec rendu HTML, images relatives et mermaid),
+  et tout fichier texte/code **coloré selon son extension** — NISMA (`.ni`), PlantUML/UML
+  (`.puml`, `.plantuml`, `.uml`), Mermaid (`.mmd`), Graphviz (`.dot`), XML (`.xml`, `.paul`),
+  HTML, JSON (`.json`, `.nbd2`), Markdown, Python, Julia, C/C++, C#, Java, Kotlin, JavaScript/TS,
+  CSS, shell, R, YAML, TOML/INI, SQL, LaTeX/BibTeX, Makefile. Un **simple clic** n'ouvre que
+  l'aperçu miniature sous l'explorateur (coloré, bouton « Ouvrir dans un onglet »). Changer de
+  projet ferme les onglets de fichiers ouverts. L'onglet `.nbd2` (JSON compilé) reste supprimé.
+  Les modifications sont enregistrées dans le fichier par `PUT /api/project/{id}/file/{name}`
+  ou `PUT /api/home/file?path=&name=` (bouton « Enregistrer le `.ni` » dans l'en-tête,
+  « Enregistrer » pour un `.md`, `Ctrl+S` dans un `.md`, enregistrement automatique du `.ni` lié
+  à une compilation réussie) ; en version statique l'enregistrement est indisponible (message).
 - **Exemples** = projets de recherche de `NetBioDyn_Models/Projects/` qui portent un script `.ni`
   (un dossier par projet, décrit par `<Projet>.paul` ; voir `docs/projets-recherche.md`). La liste
   déroulante affiche l'identifiant du projet ; charger un exemple invalide aussi l'ancienne
@@ -130,8 +139,12 @@ du répertoire parent. L'origine autorisée pour la session liée se règle par
   réaffichée : l'API n'expose que `apiKeySet`), bouton « Effacer la clé ». Les réglages
   enregistrés priment sur `appsettings.json` et les variables `NISMA_ASSISTANT_*` ; l'assistant
   devient actif (onglet Assistant) dès que l'URL et le modèle sont valides, sans redémarrage.
-- L'onglet est inactif en export statique (message à la place) ; la construction publique
-  n'affiche que le home (aucun endpoint `/api/settings` d'assistant n'y est compilé).
+- **Apparence** (client, stockée dans `localStorage` sous `paul.style`, visible aussi en export
+  statique) : profil de couleur **Clair / Sombre**, profil de **coloration syntaxique**
+  (Classique, Vif, Monokai, Solarized, Contraste), **police** de l'éditeur (monospace système,
+  Fira Code/JetBrains Mono/Cascadia, Menlo/Consolas, sans-serif, serif) et **taille** (9–28 px,
+  ligne = 1,6 × taille), bouton « Réinitialiser l'apparence ».
+- En export statique, les réglages serveur (home, assistant IA) sont remplacés par un message.
 
 Endpoints : `GET /api/settings` (`home`, `defaultHome`, `standalone`, et `assistant` en
 standalone), `POST /api/settings` (`home`, `assistantUrl`, `assistantModel`, `assistantApiKey`,
