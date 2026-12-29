@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Vérifie le modèle compilé depuis NetBioDyn_Models/Variables/variables.ni.
+"""Vérifie le modèle compilé depuis NetBioDyn_Models/Projects/Variables/variables.ni.
 
 Contrôle la section # variables, les propriétés typées (vecteurs et matrices),
 les conditions get(P, nom) et les actions set(P, nom, valeur).
@@ -23,7 +23,7 @@ def check(condition, message):
 
 def main():
     if len(sys.argv) < 2:
-        fail("argument attendu : modèle .nbd2 compilé depuis NetBioDyn_Models/Variables/variables.ni")
+        fail("argument attendu : modèle .nbd2 compilé depuis NetBioDyn_Models/Projects/Variables/variables.ni")
     model = json.load(open(sys.argv[1], encoding="utf-8"))["model"]
 
     variables = {v["name"]: v for v in model.get("variables", [])}

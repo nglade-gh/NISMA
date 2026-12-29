@@ -1,8 +1,8 @@
 # Dictyostelium discoideum — modèle hybride, version 2 (zoom spatial, dx = 0.5)
 
-Ce document accompagne `NetBioDyn_Models/Dictyostelium_hybrid_v2/dictyostelium_hybrid_v2.ni` et le modèle compilé
-`NetBioDyn_Models/Dictyostelium_hybrid_v2/Dictyostelium_hybrid_v2.nbd2`. Il conserve la mécanique de la version 1
-(`NetBioDyn_Models/Dictyostelium_hybrid/dictyostelium_hybrid.ni`, documentée dans `docs/dictyostelium-modele-hybride.md`)
+Ce document accompagne `NetBioDyn_Models/Projects/Dictyostelium_hybrid_v2/dictyostelium_hybrid_v2.ni` et le modèle compilé
+`NetBioDyn_Models/Projects/Dictyostelium_hybrid_v2/Dictyostelium_hybrid_v2.nbd2`. Il conserve la mécanique de la version 1
+(`NetBioDyn_Models/Projects/Dictyostelium_hybrid/dictyostelium_hybrid.ni`, documentée dans `docs/dictyostelium-modele-hybride.md`)
 mais change le **pas spatial de la grille** pour zoomer sur une région de la simulation de
 référence.
 

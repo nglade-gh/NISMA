@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Vérifie le modèle compilé depuis NetBioDyn_Models/Mass_geom2/mass_geom2.ni.
+"""Vérifie le modèle compilé depuis NetBioDyn_Models/Projects/Mass_geom2/mass_geom2.ni.
 
 Démo fondée sur MASS_geom2 (Galerie de NetBioDyn Forever) : deux agents avec une
 propriété masse, règles de masse par prédicat et action de propriété, trois capteurs,
@@ -24,7 +24,7 @@ def check(condition, message):
 
 def main():
     if len(sys.argv) < 2:
-        fail("argument attendu : modèle .nbd2 compilé depuis NetBioDyn_Models/Mass_geom2/mass_geom2.ni")
+        fail("argument attendu : modèle .nbd2 compilé depuis NetBioDyn_Models/Projects/Mass_geom2/mass_geom2.ni")
     data = json.load(open(sys.argv[1], encoding="utf-8"))
     model = data["model"]
     simulation = data["simulation"]

@@ -1,6 +1,6 @@
 # Dictyostelium hybride v2 — phase slug auto-organisée
 
-Fichier livré : `NetBioDyn_Models/Dictyostelium_hybrid_v2_slug/Dictyostelium_hybrid_v2_slug.nbd2` (le modèle original
+Fichier livré : `NetBioDyn_Models/Projects/Dictyostelium_hybrid_v2_slug/Dictyostelium_hybrid_v2_slug.nbd2` (le modèle original
 `Dictyostelium_hybrid_v2.nbd2` n'est pas modifié). Test : `DictyosteliumSlugModelTest.kt`.
 
 ## 1. Principe

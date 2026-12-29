@@ -72,8 +72,8 @@ du répertoire parent. L'origine autorisée pour la session liée se règle par
   lit un `.ni` (ou `.txt`) sur disque, demande confirmation avant de remplacer un script non vide,
   puis le place dans l'éditeur. La sortie compilée précédente est invalidée : il faut recompiler
   avant de pouvoir l'envoyer ou l'enregistrer sous ce nouveau nom.
-- **Exemples** = projets de recherche de `NetBioDyn_Models/` qui portent un script `.ni` (un
-  dossier par projet, décrit par `<Projet>.xml` ; voir `docs/projets-recherche.md`). La liste
+- **Exemples** = projets de recherche de `NetBioDyn_Models/Projects/` qui portent un script `.ni`
+  (un dossier par projet, décrit par `<Projet>.xml` ; voir `docs/projets-recherche.md`). La liste
   déroulante affiche l'identifiant du projet ; charger un exemple invalide aussi l'ancienne
   sortie compilée.
 - **Onglet Projet** (panneau de droite) : titre, description et **liste des fichiers joints** du

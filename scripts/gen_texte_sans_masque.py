@@ -79,6 +79,6 @@ system "Brusselator autocatalytique localisé" edp euler dt 0.2 substeps 2 on fi
   d(Texte)/dt = 0.008 * laplacian(Texte) + 0.65 * Texte * Texte / (Texte * Texte + 0.0064) - 3.5 * Texte + 10 * Texte * Texte * V
   d(V)/dt = 0.005 * laplacian(V) + 0.25 * Texte - Texte * Texte * V
 '''
-out = Path(__file__).resolve().parents[2] / "NetBioDyn_Models" / "Texte_sans_masque" / "texte_sans_masque.ni"
+out = Path(__file__).resolve().parents[2] / "NetBioDyn_Models" / "Projects" / "Texte_sans_masque" / "texte_sans_masque.ni"
 out.write_text(script, encoding="utf-8")
 print(f"écrit {out} ({grid_w}x{grid_h}, {len(runs)} segments de masque)")

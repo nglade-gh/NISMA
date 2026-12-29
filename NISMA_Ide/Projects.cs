@@ -28,22 +28,38 @@ public static class Projects
         return Directory.Exists(directory) ? directory : null;
     }
 
+    /// <summary>Dossier `NetBioDyn_Models/Projects` où vivent les projets actifs.</summary>
+    public static string? ProjectsFolder(string contentRoot)
+    {
+        var root = Folder(contentRoot);
+        if (root is null) return null;
+        var directory = Path.Combine(root, "Projects");
+        return Directory.Exists(directory) ? directory : null;
+    }
+
+    /// <summary>Dossier du projet : `Projects/&lt;Id&gt;` ou `Old_Models/&lt;Id&gt;` s'il est archivé.</summary>
+    public static string? ProjectDirectory(string contentRoot, ProjectInfo project)
+    {
+        var root = Folder(contentRoot);
+        if (root is null) return null;
+        return project.Archived
+            ? Path.Combine(root, "Old_Models", project.Id)
+            : Path.Combine(root, "Projects", project.Id);
+    }
+
     public static List<ProjectInfo> All(string contentRoot)
     {
         var root = Folder(contentRoot);
         var projects = new List<ProjectInfo>();
         if (root is null) return projects;
-        foreach (var directory in Directory.EnumerateDirectories(root).OrderBy(path => path, StringComparer.Ordinal))
-        {
-            var name = Path.GetFileName(directory);
-            if (name == "Old_Models")
-            {
-                foreach (var archived in Directory.EnumerateDirectories(directory).OrderBy(path => path, StringComparer.Ordinal))
-                    Add(projects, archived, archived: true);
-                continue;
-            }
-            Add(projects, directory, archived: false);
-        }
+        var active = ProjectsFolder(contentRoot);
+        if (active is not null)
+            foreach (var directory in System.IO.Directory.EnumerateDirectories(active).OrderBy(path => path, StringComparer.Ordinal))
+                Add(projects, directory, archived: false);
+        var old = Path.Combine(root, "Old_Models");
+        if (System.IO.Directory.Exists(old))
+            foreach (var archived in System.IO.Directory.EnumerateDirectories(old).OrderBy(path => path, StringComparer.Ordinal))
+                Add(projects, archived, archived: true);
         return projects;
     }
 
@@ -99,10 +115,8 @@ public static class Projects
         var project = Find(contentRoot, id);
         if (project is null) return null;
         if (project.Files.All(file => file.Name != name)) return null;
-        var root = Folder(contentRoot)!;
-        var directory = project.Archived
-            ? Path.Combine(root, "Old_Models", id)
-            : Path.Combine(root, id);
+        var directory = ProjectDirectory(contentRoot, project);
+        if (directory is null) return null;
         var path = Path.GetFullPath(Path.Combine(directory, name));
         return File.Exists(path) ? path : null;
     }

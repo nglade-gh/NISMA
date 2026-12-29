@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Vérifie le modèle compilé depuis NetBioDyn_Models/Champ_formule/champ_formule.ni (nature Champ).
+"""Vérifie le modèle compilé depuis NetBioDyn_Models/Projects/Champ_formule/champ_formule.ni (nature Champ).
 
 Usage : python3 verify_champ.py <champ_formule.nbd2>
 """
@@ -20,7 +20,7 @@ def check(condition, message):
 
 def main():
     if len(sys.argv) < 2:
-        fail("argument attendu : modèle .nbd2 compilé depuis NetBioDyn_Models/Champ_formule/champ_formule.ni")
+        fail("argument attendu : modèle .nbd2 compilé depuis NetBioDyn_Models/Projects/Champ_formule/champ_formule.ni")
     model = json.load(open(sys.argv[1], encoding="utf-8"))["model"]
     systems = model.get("equationSystems", [])
     check(len(systems) == 1, f"1 système attendu, trouvé {len(systems)}")

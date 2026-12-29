@@ -53,7 +53,7 @@ Systèmes d'équations différentielles et noyaux. Chaque système commence par
 `system "Nom" ode|field|kernel …`, suivi de ses lignes `d(état)/dt = taux` et, pour un
 système `field` ou `kernel`, de lignes `initial Champ = expression`. Les expressions sont
 recopiées telles quelles dans `model.equationSystems`. Vient après `# process` et avant
-`# start`. Exemple : `NetBioDyn_Models/Systems_demo/systems_demo.ni`.
+`# start`. Exemple : `NetBioDyn_Models/Projects/Systems_demo/systems_demo.ni`.
 
 ### `# start`
 État initial de la grille. Exemple : `800 Cell random`.

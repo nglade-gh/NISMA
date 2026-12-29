@@ -67,12 +67,13 @@ public static class StaticExport
 
         // Exemples = projets de recherche de NetBioDyn_Models qui portent un script .ni.
         var projectRoot = Projects.Folder(root);
+        var projectsRoot = Projects.ProjectsFolder(root);
         var projectList = Projects.All(root);
         var examples = new List<object>();
         foreach (var project in projectList.Where(p => p.Script.Length > 0 && !p.Archived)
                      .OrderBy(p => p.Id, StringComparer.Ordinal))
         {
-            var scriptPath = Path.Combine(projectRoot!, project.Id, project.Script);
+            var scriptPath = Path.Combine(projectsRoot!, project.Id, project.Script);
             if (!File.Exists(scriptPath)) continue;
             examples.Add(new { name = project.Id, title = project.Title, project = project.Id, source = File.ReadAllText(scriptPath) });
         }
@@ -86,9 +87,8 @@ public static class StaticExport
             Directory.CreateDirectory(projectsTarget);
             foreach (var project in projectList)
             {
-                var source = project.Archived
-                    ? Path.Combine(projectRoot, "Old_Models", project.Id)
-                    : Path.Combine(projectRoot, project.Id);
+                var source = Projects.ProjectDirectory(root, project);
+                if (source is null) continue;
                 var destination = Path.Combine(projectsTarget, project.Id);
                 Directory.CreateDirectory(destination);
                 foreach (var file in project.Files)

@@ -86,6 +86,6 @@ system "Brusselator confiné" edp euler dt 0.2 substeps 2 on fields Texte, V
   d(V)/dt = 0.01 * laplacian(V) + Mot * (0.25 * Texte - Texte * Texte * V) - (1 - Mot) * 3 * V
 '''
 
-out = Path(__file__).resolve().parents[2] / "NetBioDyn_Models" / "Texte_vivant" / "texte_vivant.ni"
+out = Path(__file__).resolve().parents[2] / "NetBioDyn_Models" / "Projects" / "Texte_vivant" / "texte_vivant.ni"
 out.write_text(script, encoding="utf-8")
 print(f"écrit {out} ({grid_w}x{grid_h}, {len(runs)} segments de masque)")

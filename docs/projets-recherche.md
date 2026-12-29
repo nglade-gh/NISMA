@@ -1,28 +1,35 @@
 # Projets de recherche NISMA
 
-Un projet de recherche réunit, dans un dossier de `NetBioDyn_Models/`, le code NISMA (`.ni`), le
-modèle compilé (`.nbd2`) et les ressources qui s'y rattachent (documentation, images, PDF,
-bibliographie…). L'atelier NISMA lit ces projets : la liste déroulante « exemples » propose les
+Un projet de recherche réunit, dans un dossier de `NetBioDyn_Models/Projects/`, le code NISMA
+(`.ni`), le modèle compilé (`.nbd2`) et les ressources qui s'y rattachent (documentation, images,
+PDF, bibliographie…). L'atelier NISMA lit ces projets : la liste déroulante « exemples » propose les
 projets qui portent un script, et l'onglet **Projet** (panneau de droite) affiche leurs fichiers.
 
 ## 1. Arborescence
 
 ```
 NetBioDyn_Models/
-  <Projet>/
-    <Projet>.xml          description du projet (obligatoire)
-    <Projet>.ni           script NISMA (optionnel : un projet peut n'être qu'un modèle)
-    <Projet>.nbd2         modèle compilé (ou <Projet>.netbiodyn historique)
-    README.md             documentation libre (optionnel)
-    figure.png            ressource (optionnel)
-    article.pdf           ressource (optionnel)
-    references.bib        ressource (optionnel)
+  Projects/
+    <Projet>/
+      <Projet>.xml        description du projet (obligatoire)
+      <Projet>.ni         script NISMA (optionnel : un projet peut n'être qu'un modèle)
+      <Projet>.nbd2       modèle compilé (ou <Projet>.netbiodyn historique)
+      README.md           documentation libre (optionnel)
+      figure.png          ressource (optionnel)
+      article.pdf         ressource (optionnel)
+      references.bib      ressource (optionnel)
   Old_Models/
     <AncienProjet>/       modèles NetBioDyn non portables vers NISMA (archivés)
+  captures/               captures d'écran de NetBioDyn Forever (<modèle>/<modèle>__<pas>.jpg)
+  galerie/                galerie personnelle (galerie.json + vignettes)
+  exports/                exports CSV des modèles
 ```
 
 - Le nom du dossier est l'identifiant du projet (`GoL_Engine`, `Dictyostelium_hybrid_v2`…).
-- Tous les fichiers d'un projet vivent à plat dans son dossier (pas de sous-dossier).
+- Les projets actifs vivent sous `Projects/` ; les fichiers d'un projet sont à plat dans son
+dossier (pas de sous-dossier).
+- `captures/`, `galerie/` et `exports/` sont les dossiers de travail de NetBioDyn Forever
+(images capturées, galerie personnelle, exports CSV) : ils ne contiennent pas de projet.
 - `Old_Models/` contient les modèles `.netbiodyn` de l'ancien NetBioDyn, non portables vers
   NISMA : ils gardent leur description XML et restent consultables, mais ne sont pas proposés
   comme exemples.
@@ -56,7 +63,7 @@ Un fichier n'est visible dans l'atelier que s'il est déclaré dans ce fichier.
 
 ## 3. Ajouter un projet à la main
 
-1. Créer `NetBioDyn_Models/<Projet>/`.
+1. Créer `NetBioDyn_Models/Projects/<Projet>/`.
 2. Y déposer le script `<Projet>.ni` (et le modèle compilé si disponible).
 3. Écrire `<Projet>.xml` avec la liste des fichiers.
 4. (Optionnel) déposer un `README.md`, des images, etc., et les déclarer dans `<files>`.

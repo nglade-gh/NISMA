@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Vérifie le modèle compilé depuis NetBioDyn_Models/TuringMachine/turing.ni.
+"""Vérifie le modèle compilé depuis NetBioDyn_Models/Projects/TuringMachine/turing.ni.
 
 Machine de Turing : bande non torique (parois fermées) d'agents Bande (un seul type,
 propriété booléenne valeur), tête Tete (propriété texte etat : "a", "b", "c", "d"),
@@ -70,7 +70,7 @@ def simulate(tape, max_steps=5000):
 
 def main():
     if len(sys.argv) < 2:
-        fail("argument attendu : modèle .nbd2 compilé depuis NetBioDyn_Models/TuringMachine/turing.ni")
+        fail("argument attendu : modèle .nbd2 compilé depuis NetBioDyn_Models/Projects/TuringMachine/turing.ni")
     data = json.load(open(sys.argv[1], encoding="utf-8"))
     model = data["model"]
     simulation = data["simulation"]

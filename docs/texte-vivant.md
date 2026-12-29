@@ -1,7 +1,7 @@
 # Texte vivant — « Joyeux Noël » en champ réaction-diffusion
 
-`NetBioDyn_Models/Texte_vivant/texte_vivant.ni` (généré par `NISMA/scripts/gen_texte_vivant.py`) produit
-`NetBioDyn_Models/Texte_vivant/Texte_vivant.nbd2` : un champ continu où le texte **« Joyeux Noël »** reste
+`NetBioDyn_Models/Projects/Texte_vivant/texte_vivant.ni` (généré par `NISMA/scripts/gen_texte_vivant.py`) produit
+`NetBioDyn_Models/Projects/Texte_vivant/Texte_vivant.nbd2` : un champ continu où le texte **« Joyeux Noël »** reste
 lisible en permanence tout en présentant des **fluctuations internes visibles** (ondes et
 variations de luminosité dans les traits des lettres).
 
@@ -53,7 +53,7 @@ Pour changer le texte : modifier `TEXT` (et au besoin `SCALE`) dans
 
 ## Vérification dans le moteur NF (24 décembre 2026)
 
-Test JVM éphémère sur `NetBioDyn_Models/Texte_vivant/Texte_vivant.nbd2` (supprimé après contrôle) :
+Test JVM éphémère sur `NetBioDyn_Models/Projects/Texte_vivant/Texte_vivant.nbd2` (supprimé après contrôle) :
 
 - diagnostic du modèle : vide ;
 - 220 pas : le masque garde ses 1134 cellules ; moyenne lumineuse **à l'intérieur du texte
@@ -77,7 +77,7 @@ Test JVM éphémère sur `NetBioDyn_Models/Texte_vivant/Texte_vivant.nbd2` (supp
 
 ## Variante auto-entretenue sans masque figé (`Texte_vivant_auto.nbd2`)
 
-`NetBioDyn_Models/Texte_vivant_auto/texte_vivant_auto.ni` (généré par `scripts/gen_texte_vivant_auto.py`) est
+`NetBioDyn_Models/Projects/Texte_vivant_auto/texte_vivant_auto.ni` (généré par `scripts/gen_texte_vivant_auto.py`) est
 la variante où le support n'est **plus figé** : `Mot` évolue par une réaction-diffusion
 bistable auto-entretenue
 
@@ -113,7 +113,7 @@ forme) plutôt qu'un noyau Lenia pur.
 
 ## Version sans masque ni agent (`Texte_sans_masque.nbd2`)
 
-`NetBioDyn_Models/Texte_sans_masque/texte_sans_masque.ni` (généré par `scripts/gen_texte_sans_masque.py`)
+`NetBioDyn_Models/Projects/Texte_sans_masque/texte_sans_masque.ni` (généré par `scripts/gen_texte_sans_masque.py`)
 répond à la contrainte « ni masque, ni agent » : il n'y a **que deux champs**
 (`Texte`, affiché, et `V`, inhibiteur), tous deux dynamiques, et **aucun agent placé**
 (aucun type d'agent n'est déclaré et toutes les cases sont à −1). Un seul système EDP :
@@ -149,7 +149,7 @@ seule), contrairement à la variante à support bistable ; l'aire perd environ 1
 
 ## Version avec amorçage puis relâche (`Texte_amorce.nbd2`)
 
-`NetBioDyn_Models/Texte_amorce/texte_amorce.ni` (généré par `scripts/gen_texte_amorce.py`) sépare le
+`NetBioDyn_Models/Projects/Texte_amorce/texte_amorce.ni` (généré par `scripts/gen_texte_amorce.py`) sépare le
 **forçage initial** de la **dynamique autonome**. Quatre champs sans agent : `Texte` et `V`
 (Brusselator affiché), `Mot` (support) et `Amorce` (pochoir temporaire).
 

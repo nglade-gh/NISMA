@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Vérifie le modèle compilé depuis NetBioDyn_Models/Capteurs/capteurs.ni.
+"""Vérifie le modèle compilé depuis NetBioDyn_Models/Projects/Capteurs/capteurs.ni.
 
 Contrôle les trois sections ajoutées au langage : mesures (formes et propriétés),
 géométrie (formes et cibles agent/champ) et export (fichier, séparateurs, colonnes).
@@ -23,7 +23,7 @@ def check(condition, message):
 
 def main():
     if len(sys.argv) < 2:
-        fail("argument attendu : modèle .nbd2 compilé depuis NetBioDyn_Models/Capteurs/capteurs.ni")
+        fail("argument attendu : modèle .nbd2 compilé depuis NetBioDyn_Models/Projects/Capteurs/capteurs.ni")
     model = json.load(open(sys.argv[1], encoding="utf-8"))["model"]
 
     measures = model.get("measures", [])

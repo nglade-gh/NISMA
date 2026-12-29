@@ -193,7 +193,7 @@ public static class Program
                 .OrderBy(project => project.Id, StringComparer.Ordinal)
                 .Select(project =>
                 {
-                    var folder = Path.Combine(root, project.Id);
+                    var folder = Projects.ProjectDirectory(app.Environment.ContentRootPath, project) ?? root;
                     var path = Path.Combine(folder, project.Script);
                     return File.Exists(path)
                         ? new
