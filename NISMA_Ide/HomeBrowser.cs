@@ -115,22 +115,33 @@ public static class HomeBrowser
             var document = XDocument.Load(descriptorPath);
             var root = document.Root ?? throw new InvalidOperationException("descripteur vide");
             var declared = new Dictionary<string, string>(StringComparer.Ordinal);
+            var declaredElements = new Dictionary<string, XElement>(StringComparer.Ordinal);
             foreach (var element in root.Element("files")?.Elements("file") ?? Enumerable.Empty<XElement>())
             {
                 var itemName = (string?)element.Attribute("name");
                 if (!string.IsNullOrWhiteSpace(itemName))
+                {
                     declared[itemName!] = (string?)element.Attribute("kind") ?? "resource";
+                    declaredElements[itemName!] = element;
+                }
             }
             var files = new List<ProjectFileInfo>();
             var present = new HashSet<string>(StringComparer.Ordinal);
             foreach (var entry in declared)
             {
+                var descriptorElement = declaredElements[entry.Key];
                 var normalized = Projects.NormalizeRelativePath(entry.Key);
                 if (normalized is null) continue;
                 var path = Projects.SafePath(target, normalized);
                 if (path is not null && File.Exists(path))
                 {
-                    files.Add(new ProjectFileInfo(normalized, entry.Value, new FileInfo(path).Length));
+                    var (linked, linkTarget) = Projects.LinkInfoFor(path);
+                    if (!linked)
+                    {
+                        var declaredTarget = (string?)descriptorElement.Attribute("linkTarget");
+                        if (!string.IsNullOrWhiteSpace(declaredTarget)) { linked = true; linkTarget = declaredTarget; }
+                    }
+                    files.Add(new ProjectFileInfo(normalized, entry.Value, new FileInfo(path).Length, linked, linkTarget));
                     present.Add(normalized);
                 }
             }
@@ -158,6 +169,14 @@ public static class HomeBrowser
                 if (rel.Split('/').Any(part => part.StartsWith(".", StringComparison.Ordinal))) continue;
                 directories.Add(rel);
             }
+            var links = new List<ProjectLinkInfo>();
+            foreach (var element in root.Element("links")?.Elements("link") ?? Enumerable.Empty<XElement>())
+            {
+                var linkName = (string?)element.Attribute("name");
+                var linkUrl = (string?)element.Attribute("url");
+                if (!string.IsNullOrWhiteSpace(linkName) && Projects.ValidateUrl(linkUrl) is null)
+                    links.Add(new ProjectLinkInfo(linkName!.Trim(), linkUrl!.Trim()));
+            }
             var id = (string?)root.Attribute("id");
             if (string.IsNullOrWhiteSpace(id)) id = name;
             var info = new HomeFolderInfo(
@@ -168,7 +187,8 @@ public static class HomeBrowser
                 (string?)root.Attribute("script") ?? "",
                 Path.GetFileName(descriptorPath),
                 files,
-                directories);
+                directories,
+                links);
             return (info, null);
         }
         catch (Exception error)
@@ -212,6 +232,101 @@ public static class HomeBrowser
         {
             try { if (File.Exists(writtenPath)) File.Delete(writtenPath); } catch { /* ignore */ }
             return (null, "descripteur non mis à jour : " + error.Message, 500);
+        }
+        var (info, folderError) = Folder(home, relative);
+        return info is null ? (null, folderError, 500) : (info, null, 201);
+    }
+
+    /// <summary>Ajoute un lien URL dans un dossier du home (descripteur .paul).</summary>
+    public static (HomeFolderInfo? Info, string? Error, int Status) AddLink(
+        string home, string? relative, string? rawName, string? rawUrl)
+    {
+        var (target, descriptorPath, _folderName, error, status) = OpenProject(home, relative);
+        if (error is not null) return (null, error, status);
+        var name = (rawName ?? "").Trim();
+        if (name.Length == 0 || name.Length > 200 || name.IndexOfAny(new[] { '<', '>', '&', '"', '\n', '\r', '\t' }) >= 0)
+            return (null, "nom de lien invalide", 400);
+        var urlError = Projects.ValidateUrl(rawUrl);
+        if (urlError is not null) return (null, urlError, 400);
+        var (existing, _) = Folder(home, relative);
+        if (existing is not null && (existing.Links.Any(l => string.Equals(l.Name, name, StringComparison.Ordinal)) ||
+                                     existing.Files.Any(f => string.Equals(f.Name, name, StringComparison.Ordinal))))
+            return (null, "un élément porte déjà ce nom : " + name, 409);
+        try
+        {
+            var document = XDocument.Load(descriptorPath!);
+            Projects.DeclareLinkInDescriptor(document, name, rawUrl!.Trim());
+            document.Save(descriptorPath!);
+        }
+        catch (Exception exception) { return (null, "descripteur non mis à jour : " + exception.Message, 500); }
+        var (info, folderError) = Folder(home, relative);
+        return info is null ? (null, folderError, 500) : (info, null, 201);
+    }
+
+    /// <summary>Supprime un lien URL d'un dossier du home.</summary>
+    public static (HomeFolderInfo? Info, string? Error, int Status) DeleteLink(
+        string home, string? relative, string? rawName)
+    {
+        var (target, descriptorPath, _folderName, error, status) = OpenProject(home, relative);
+        if (error is not null) return (null, error, status);
+        var name = (rawName ?? "").Trim();
+        var (existing, _) = Folder(home, relative);
+        if (existing is null || !existing.Links.Any(l => string.Equals(l.Name, name, StringComparison.Ordinal)))
+            return (null, "lien inconnu : " + name, 404);
+        try
+        {
+            var document = XDocument.Load(descriptorPath!);
+            Projects.RemoveLinkFromDescriptor(document, name);
+            document.Save(descriptorPath!);
+        }
+        catch (Exception exception) { return (null, "descripteur non mis à jour : " + exception.Message, 500); }
+        var (info, folderError) = Folder(home, relative);
+        return info is null ? (null, folderError, 500) : (info, null, 200);
+    }
+
+    /// <summary>Crée un lien symbolique dans un dossier du home et le déclare dans le .paul.</summary>
+    public static (HomeFolderInfo? Info, string? Error, int Status) AddSymlink(
+        string home, string? relative, string? rawTarget, string? rawName)
+    {
+        var (target, descriptorPath, folderName, error, status) = OpenProject(home, relative);
+        if (error is not null) return (null, error, status);
+        var targetRaw = (rawTarget ?? "").Trim();
+        if (targetRaw.Length == 0) return (null, "chemin cible manquant", 400);
+        if (targetRaw == "~" || targetRaw.StartsWith("~/", StringComparison.Ordinal))
+        {
+            var userHome = Environment.GetFolderPath(Environment.SpecialFolder.UserProfile);
+            targetRaw = targetRaw == "~" ? userHome : Path.Combine(userHome, targetRaw[2..]);
+        }
+        string fullTarget;
+        try { fullTarget = Path.GetFullPath(targetRaw); }
+        catch (Exception exception) { return (null, "chemin cible invalide : " + exception.Message, 400); }
+        if (!File.Exists(fullTarget)) return (null, "fichier cible introuvable : " + fullTarget, 404);
+        var name = string.IsNullOrWhiteSpace(rawName) ? Path.GetFileName(fullTarget) : rawName.Trim();
+        var normalized = Projects.NormalizeRelativePath(name);
+        if (normalized is null) return (null, "nom de lien invalide", 400);
+        if (normalized.Equals(folderName + Projects.DescriptorExtension, StringComparison.OrdinalIgnoreCase) ||
+            normalized.Equals(folderName + ".xml", StringComparison.OrdinalIgnoreCase))
+            return (null, "nom de fichier réservé", 400);
+        var destination = Projects.SafePath(target!, normalized);
+        if (destination is null) return (null, "nom de lien invalide", 400);
+        if (File.Exists(destination) || Directory.Exists(destination))
+            return (null, "un fichier porte déjà ce nom : " + normalized, 409);
+        try
+        {
+            Directory.CreateDirectory(Path.GetDirectoryName(destination)!);
+            File.CreateSymbolicLink(destination, fullTarget);
+        }
+        catch (Exception exception) { return (null, "création du lien symbolique impossible : " + exception.Message, 500); }
+        try
+        {
+            var document = XDocument.Load(descriptorPath!);
+            Projects.DeclareSymlinkInDescriptor(document, normalized, Projects.KindFor(normalized), fullTarget);
+            document.Save(descriptorPath!);
+        }
+        catch (Exception exception)
+        {
+            try { if (File.Exists(destination)) File.Delete(destination); } catch { /* ignore */ }
+            return (null, "descripteur non mis à jour : " + exception.Message, 500);
         }
         var (info, folderError) = Folder(home, relative);
         return info is null ? (null, folderError, 500) : (info, null, 201);
@@ -289,6 +404,8 @@ public static class HomeBrowser
         if (path is null)
             return (null, "nom de fichier invalide", 400);
         if (!File.Exists(path)) return (null, "fichier inconnu : " + name, 404);
+        if (Projects.LinkInfoFor(path).Linked)
+            return (null, "fichier lié symboliquement : enregistrement refusé", 400);
         try
         {
             File.WriteAllText(path, content, new System.Text.UTF8Encoding(false));
@@ -430,9 +547,33 @@ public static class HomeBrowser
             destination = null;
         }
         if (destination is null || copyName is null) return (null, "trop de copies existantes", 409);
-        try { File.Copy(source, destination); }
+        var (isLink, linkTarget) = Projects.LinkInfoFor(source);
+        try
+        {
+            if (isLink && !string.IsNullOrEmpty(linkTarget))
+            {
+                var resolved = Path.IsPathRooted(linkTarget!) ? linkTarget! : Path.GetFullPath(Path.Combine(Path.GetDirectoryName(source)!, linkTarget!));
+                File.CreateSymbolicLink(destination, resolved);
+            }
+            else File.Copy(source, destination);
+        }
         catch (Exception exception) { return (null, "copie impossible : " + exception.Message, 500); }
-        return SaveDescriptor(descriptorPath!, copyName, Projects.KindFor(copyName), home, relative, destination);
+        try
+        {
+            var document = XDocument.Load(descriptorPath!);
+            if (isLink && !string.IsNullOrEmpty(linkTarget))
+                Projects.DeclareSymlinkInDescriptor(document, copyName, Projects.KindFor(copyName), linkTarget!);
+            else
+                Projects.DeclareInDescriptor(document, copyName, Projects.KindFor(copyName));
+            document.Save(descriptorPath!);
+        }
+        catch (Exception exception)
+        {
+            try { if (File.Exists(destination)) File.Delete(destination); } catch { /* ignore */ }
+            return (null, "descripteur non mis à jour : " + exception.Message, 500);
+        }
+        var (info, folderError) = Folder(home, relative);
+        return info is null ? (null, folderError, 500) : (info, null, 201);
     }
 
     /// <summary>Déplace un fichier ou un dossier vers un sous-dossier (target vide = racine du projet).</summary>
@@ -489,4 +630,5 @@ public static class HomeBrowser
 
 public sealed record HomeFolderInfo(
     string Path, string Id, string Title, string Description, string Script, string Descriptor,
-    IReadOnlyList<ProjectFileInfo> Files, IReadOnlyList<string> Directories);
+    IReadOnlyList<ProjectFileInfo> Files, IReadOnlyList<string> Directories,
+    IReadOnlyList<ProjectLinkInfo> Links);

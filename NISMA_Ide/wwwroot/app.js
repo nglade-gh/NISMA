@@ -1276,7 +1276,7 @@
         projectInfo[key] = {
           id: key, projectId: fresh.id, title: fresh.title, description: fresh.description,
           script: fresh.script, archived: false, local: true, homePath: fresh.homePath || '',
-          files: fresh.files || [], directories: fresh.directories || []
+          files: fresh.files || [], directories: fresh.directories || [], links: fresh.links || []
         };
         renderProject();
       });
@@ -1338,9 +1338,24 @@
     updateSaveScriptButton();
   }
 
+  function isLinkedFile(project, name) {
+    return (project && project.files || []).some(function (file) {
+      return file && file.name === name && file.linked;
+    });
+  }
+
+  function linkedTargetOf(project, name) {
+    var found = (project && project.files || []).filter(function (file) {
+      return file && file.name === name && file.linked;
+    })[0];
+    return found ? (found.linkTarget || '(cible inconnue)') : '';
+  }
+
   function saveTextFile(project, name, content) {
     var mode = writableMode(project);
     if (!mode) return Promise.reject(new Error('enregistrement indisponible (version statique ou dossier local)'));
+    if (isLinkedFile(project, name))
+      return Promise.reject(new Error('fichier lié symboliquement : enregistrement refusé'));
     var url = mode === 'home'
       ? 'api/home/file?path=' + encodeURIComponent(project.homePath || '') + '&name=' + encodeURIComponent(name)
       : 'api/project/' + encodeURIComponent(project.id) + '/file/' + encodeProjectPath(name);
@@ -1912,14 +1927,14 @@
     host.appendChild(textarea);
     body.appendChild(host);
 
-    function writable() { return !!writableMode(project); }
+    function writable() { return !!writableMode(project) && !isLinkedFile(project, name); }
     function renderHighlight() { highlightPre.innerHTML = highlightCode(currentText, language); }
     function updateState(message, kind) {
       var dirty = currentText !== savedText;
       saveButton.hidden = !writable();
       saveButton.disabled = !writable() || !dirty;
       if (message) { stateEl.textContent = message; stateEl.className = 'md-save-state ' + (kind || ''); return; }
-      if (!writable()) stateEl.textContent = 'enregistrement indisponible hors version locale';
+      if (!writable()) stateEl.textContent = isLinkedFile(project, name) ? 'lien symbolique : lecture seule' : 'enregistrement indisponible hors version locale';
       else stateEl.textContent = dirty ? 'modifié (non enregistré)' : 'enregistré';
     }
     function save() {
@@ -2011,13 +2026,13 @@
     var highlightPre = null;
     var wysiwygDiv = null;
 
-    function writable() { return !!writableMode(project); }
+    function writable() { return !!writableMode(project) && !isLinkedFile(project, name); }
     function updateState(message, kind) {
       var dirty = currentText !== savedText;
       saveButton.hidden = !writable();
       saveButton.disabled = !writable() || !dirty;
       if (message) { stateEl.textContent = message; stateEl.className = 'md-save-state ' + (kind || ''); return; }
-      if (!writable()) stateEl.textContent = 'enregistrement indisponible hors version locale';
+      if (!writable()) stateEl.textContent = isLinkedFile(project, name) ? 'lien symbolique : lecture seule' : 'enregistrement indisponible hors version locale';
       else stateEl.textContent = dirty ? 'modifié (non enregistré)' : 'enregistré';
     }
     function renderHighlight() {
@@ -2354,6 +2369,21 @@
       url = mode === 'home'
         ? 'api/home/folder?path=' + encodeURIComponent(project.homePath || '') + '&name=' + encodeURIComponent(args.name)
         : 'api/project/' + id + '/folder/' + encodeProjectPath(args.name);
+    } else if (action === 'add-link') {
+      url = mode === 'home' ? 'api/home/link' : 'api/project/' + id + '/link';
+      body = mode === 'home'
+        ? { path: project.homePath || '', name: args.name, url: args.url }
+        : { name: args.name, url: args.url };
+    } else if (action === 'delete-link') {
+      method = 'DELETE';
+      url = mode === 'home'
+        ? 'api/home/link?path=' + encodeURIComponent(project.homePath || '') + '&name=' + encodeURIComponent(args.name)
+        : 'api/project/' + id + '/link?name=' + encodeURIComponent(args.name);
+    } else if (action === 'symlink') {
+      url = mode === 'home' ? 'api/home/symlink' : 'api/project/' + id + '/symlink';
+      body = mode === 'home'
+        ? { path: project.homePath || '', name: args.name || '', target: args.target }
+        : { name: args.name || '', target: args.target };
     } else {
       return Promise.reject(new Error('action inconnue : ' + action));
     }
@@ -2416,6 +2446,86 @@
     openDialog(dialog);
   }
 
+  function showInfo(title, message) {
+    var dialog = document.getElementById('info-dialog');
+    if (!dialog) { window.alert(message || ''); return; }
+    document.getElementById('info-title').textContent = title || 'Information';
+    document.getElementById('info-message').textContent = message || '';
+    openDialog(dialog);
+  }
+
+  function openLinkTab(link) {
+    var project = currentProject ? projectInfo[currentProject] : null;
+    if (!project || !link) return;
+    var key = (currentProject || '') + '::link::' + link.name;
+    if (openFileTabs[key]) { activateFileTab(key); return; }
+    var tabsBar = document.getElementById('file-tabs');
+    var panes = document.getElementById('file-panes');
+    if (!tabsBar || !panes) return;
+    var button = document.createElement('div');
+    button.className = 'file-tab';
+    button.setAttribute('data-file-tab', key);
+    button.setAttribute('role', 'tab');
+    button.tabIndex = 0;
+    button.title = link.url;
+    var label = document.createElement('span');
+    label.textContent = '🌐 ' + link.name;
+    button.appendChild(label);
+    var close = document.createElement('button');
+    close.type = 'button';
+    close.className = 'file-tab-close';
+    close.title = 'Fermer l\'onglet';
+    close.setAttribute('aria-label', 'Fermer ' + link.name);
+    close.textContent = '×';
+    close.addEventListener('click', function (event) { event.stopPropagation(); closeFileTab(key); });
+    button.appendChild(close);
+    button.addEventListener('click', function () { activateFileTab(key); });
+    tabsBar.appendChild(button);
+    var pane = document.createElement('div');
+    pane.className = 'file-pane viewer link-pane';
+    pane.setAttribute('data-file-pane', key);
+    pane.setAttribute('role', 'tabpanel');
+    var head = document.createElement('div');
+    head.className = 'file-pane-head';
+    head.textContent = 'Sous-navigateur · ' + link.name;
+    pane.appendChild(head);
+    var bar = document.createElement('div');
+    bar.className = 'link-bar';
+    var urlBox = document.createElement('input');
+    urlBox.type = 'text';
+    urlBox.className = 'link-url';
+    urlBox.readOnly = true;
+    urlBox.value = link.url;
+    bar.appendChild(urlBox);
+    var openExternal = document.createElement('a');
+    openExternal.className = 'link-open-external';
+    openExternal.href = link.url;
+    openExternal.target = '_blank';
+    openExternal.rel = 'noopener noreferrer';
+    openExternal.textContent = 'Ouvrir dans un onglet du navigateur';
+    bar.appendChild(openExternal);
+    var reload = document.createElement('button');
+    reload.type = 'button';
+    reload.textContent = 'Recharger';
+    bar.appendChild(reload);
+    pane.appendChild(bar);
+    var notice = document.createElement('p');
+    notice.className = 'settings-hint link-notice';
+    notice.textContent = 'Certains sites refusent l\'affichage intégré (X-Frame-Options / CSP) : utilisez alors « Ouvrir dans un onglet du navigateur ».';
+    pane.appendChild(notice);
+    var frame = document.createElement('iframe');
+    frame.className = 'link-frame';
+    frame.title = link.name;
+    frame.src = link.url;
+    frame.referrerPolicy = 'no-referrer';
+    frame.setAttribute('sandbox', 'allow-scripts allow-forms allow-popups allow-same-origin');
+    pane.appendChild(frame);
+    reload.addEventListener('click', function () { frame.src = link.url; });
+    panes.appendChild(pane);
+    openFileTabs[key] = { key: key, name: link.name, button: button, pane: pane };
+    activateFileTab(key);
+  }
+
   function openMoveDialog(project, source, isDir) {
     var dialog = document.getElementById('move-dialog');
     if (!dialog) return;
@@ -2448,7 +2558,7 @@
     var project = currentProject ? projectInfo[currentProject] : null;
     updateProjectWarning(project);
     var canModify = !!project && !!writableMode(project);
-    ['add-resource', 'create-resource', 'create-folder'].forEach(function (id) {
+    ['add-resource', 'create-resource', 'create-folder', 'add-link', 'add-symlink'].forEach(function (id) {
       var button = document.getElementById(id);
       if (button) {
         button.hidden = !canModify;
@@ -2572,9 +2682,24 @@
         button.style.paddingLeft = (8 + depth * 14) + 'px';
         button.textContent = baseName(file.name);
         button.title = file.name + ' · ' + (file.kind || '') + ' · ' +
-          Math.max(1, Math.round(file.size / 1024)) + ' Ko · clic : aperçu · double-clic : onglet';
+          Math.max(1, Math.round(file.size / 1024)) + ' Ko' +
+          (file.linked ? ' · lien symbolique → ' + (file.linkTarget || '?') : '') +
+          ' · clic : aperçu · double-clic : onglet';
         button.addEventListener('click', function () { openProjectFile(file.name); });
         button.addEventListener('dblclick', function () { openFileTab(file.name); });
+        if (file.linked) {
+          var linkIcon = document.createElement('button');
+          linkIcon.type = 'button';
+          linkIcon.className = 'project-action-btn project-link-icon';
+          linkIcon.textContent = '🔗';
+          linkIcon.title = 'Lien symbolique — cliquer pour afficher le chemin';
+          linkIcon.setAttribute('aria-label', 'Chemin du lien symbolique ' + file.name);
+          linkIcon.addEventListener('click', function (event) {
+            event.stopPropagation();
+            showInfo('Lien symbolique — ' + file.name, (file.linkTarget || '(cible inconnue)'));
+          });
+          row.appendChild(linkIcon);
+        }
         row.appendChild(button);
         var actions = document.createElement('span');
         actions.className = 'project-row-actions';
@@ -2598,6 +2723,35 @@
     }
 
     renderDirectory('', 0);
+    (project.links || []).forEach(function (link) {
+      var li = document.createElement('li');
+      var row = document.createElement('div');
+      row.className = 'project-tree-row';
+      var linkButton = document.createElement('button');
+      linkButton.type = 'button';
+      linkButton.className = 'project-link';
+      linkButton.setAttribute('data-link-name', link.name);
+      linkButton.style.paddingLeft = '8px';
+      linkButton.textContent = '🌐 ' + link.name;
+      linkButton.title = link.url + ' · clic : ouvrir dans un onglet (sous-navigateur)';
+      linkButton.addEventListener('click', function () { openLinkTab(link); });
+      row.appendChild(linkButton);
+      var linkActions = document.createElement('span');
+      linkActions.className = 'project-row-actions';
+      if (canModify) {
+        linkActions.appendChild(actionButton('✕', 'Supprimer le lien ' + link.name, 'delete', function () {
+          openConfirm('Supprimer le lien', 'Supprimer le lien « ' + link.name + ' » ?',
+            'Supprimer', function () {
+              mutateProject(project, 'delete-link', { name: link.name })
+                .then(function () { setStatus('lien supprimé : ' + link.name, 'ok'); })
+                .catch(function (error) { setStatus('suppression du lien impossible : ' + error.message, 'bad'); });
+            });
+        }));
+      }
+      row.appendChild(linkActions);
+      li.appendChild(row);
+      list.appendChild(li);
+    });
     if (canModify) {
       var rootDrop = document.createElement('li');
       rootDrop.className = 'project-root-drop';
@@ -2812,7 +2966,7 @@
           archived: false,
           local: true,
           homePath: project.homePath || '',
-          files: project.files || [], directories: project.directories || []
+          files: project.files || [], directories: project.directories || [], links: project.links || []
         };
         currentProject = key;
         projectOpened = null;
@@ -3621,6 +3775,63 @@
           setStatus('dossier créé : ' + fullName, 'ok');
         })
         .catch(function (error) { setStatus('création du dossier impossible : ' + error.message, 'bad'); })
+        .finally(function () { button.disabled = false; });
+    });
+  }
+
+  var addLinkBtn = document.getElementById('add-link');
+  var linkDialog = document.getElementById('link-dialog');
+  if (addLinkBtn && linkDialog) {
+    addLinkBtn.addEventListener('click', function () {
+      var project = currentProject ? projectInfo[currentProject] : null;
+      if (!project || !writableMode(project)) { setStatus('ajout de lien indisponible pour ce projet', 'bad'); return; }
+      document.getElementById('link-name').value = '';
+      document.getElementById('link-url').value = 'https://';
+      openDialog(linkDialog);
+    });
+    document.getElementById('link-confirm').addEventListener('click', function () {
+      var project = currentProject ? projectInfo[currentProject] : null;
+      if (!project) return;
+      var name = document.getElementById('link-name').value.trim();
+      var url = document.getElementById('link-url').value.trim();
+      if (!name) { setStatus('titre du lien manquant', 'bad'); return; }
+      if (!/^https?:\/\//i.test(url)) { setStatus('URL invalide : http:// ou https:// attendu', 'bad'); return; }
+      var button = this;
+      button.disabled = true;
+      mutateProject(project, 'add-link', { name: name, url: url })
+        .then(function () {
+          if (linkDialog.open) linkDialog.close();
+          setStatus('lien ajouté : ' + name, 'ok');
+        })
+        .catch(function (error) { setStatus('ajout du lien impossible : ' + error.message, 'bad'); })
+        .finally(function () { button.disabled = false; });
+    });
+  }
+
+  var addSymlinkBtn = document.getElementById('add-symlink');
+  var symlinkDialog = document.getElementById('symlink-dialog');
+  if (addSymlinkBtn && symlinkDialog) {
+    addSymlinkBtn.addEventListener('click', function () {
+      var project = currentProject ? projectInfo[currentProject] : null;
+      if (!project || !writableMode(project)) { setStatus('ajout de lien symbolique indisponible pour ce projet', 'bad'); return; }
+      document.getElementById('symlink-target').value = '';
+      document.getElementById('symlink-name').value = '';
+      openDialog(symlinkDialog);
+    });
+    document.getElementById('symlink-confirm').addEventListener('click', function () {
+      var project = currentProject ? projectInfo[currentProject] : null;
+      if (!project) return;
+      var target = document.getElementById('symlink-target').value.trim();
+      var name = document.getElementById('symlink-name').value.trim();
+      if (!target) { setStatus('chemin cible manquant', 'bad'); return; }
+      var button = this;
+      button.disabled = true;
+      mutateProject(project, 'symlink', { target: target, name: name })
+        .then(function () {
+          if (symlinkDialog.open) symlinkDialog.close();
+          setStatus('lien symbolique créé : ' + (name || target), 'ok');
+        })
+        .catch(function (error) { setStatus('lien symbolique impossible : ' + error.message, 'bad'); })
         .finally(function () { button.disabled = false; });
     });
   }

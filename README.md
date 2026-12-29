@@ -541,6 +541,59 @@ en mémoire pour les tests).
   et session vérifiées), repli fragment (payload décodé, `ok`, session) et repli même origine
   (`localStorage` relu) vérifiés.
 
+### 2.27 Explorateur PAUL : fichiers, dossiers, types, onglets (2026-12-29)
+
+- **Arbre du projet** : sous-dossiers et fichiers imbriqués (indentation), responsives ; le
+  bouton **« Ajouter »** (ex-« Ajouter une ressource… ») est accompagné de **« Créer »**
+  (fenêtre de types/templates) et **« Nouveau dossier… »**.
+- **Actions par ligne** : `⇄` déplacer, `⧉` dupliquer (fichiers, à gauche de la croix),
+  `✕` rouge supprimer (fichier ou dossier) avec **fenêtre de confirmation**. Le déplacement se
+  fait aussi par **glisser-déposer** sur un dossier, sur l'en-tête du projet ou sur la zone
+  « racine du projet » (sans confirmation). Les dossiers et fichiers se déplacent vers un
+  sous-dossier ou vers la racine.
+- **API** (projets `Projects/` et dossiers du home) : `POST /api/project/{id}/folder`,
+  `/create`, `/duplicate`, `/move`, `DELETE /api/project/{id}/file/{**name}` et `/folder/{**name}`
+  (miroir `/api/home/{folder,create,duplicate,move}` et `DELETE /api/home/{file,folder}`);
+  descripteur `.paul` et script `.ni` protégés ; validation des chemins, refus des collisions.
+- **Types de fichiers** : `NISMA_Ide/default-filetypes.json` (surcharge utilisateur
+  `~/.config/paul/filetypes.json` ou `PAUL_FILETYPES_FILE`, éditable dans **Réglages > Types de
+  fichiers**, `GET/PUT/DELETE /api/filetypes`). Chaque type déclare `id`, `label`, `extensions`,
+  `language`, `kind`, `editable`, `wysiwyg`, `template`. Un `.nbd2`/`.netbiodyn` ne peut jamais
+  être déclaré éditable (refus à l'enregistrement et garde-fou côté client). Types fournis :
+  Markdown, XML, UML/PlantUML, Mermaid, texte, Python, Julia, JSON, YAML, TOML/INI, HTML, CSS,
+  SQL, LaTeX, BibTeX, C/C++, C#, JavaScript, shell, R, script NISMA.
+- **Édition** : les fichiers déclarés `editable` s'ouvrent en onglet d'édition (coloration,
+  « Enregistrer », `Ctrl+S`) ; les `.md`/types `wysiwyg` ont en plus une **bascule WYSIWYG**
+  (barre d'outils : H1–H3, paragraphe, gras, italique, listes, citation, code, lien, image
+  envoyée au projet, ligne horizontale) qui resérialise le Markdown au retour.
+- **Réglages** en sous-onglets **Home**, **Assistant IA**, **Styles**, **Types de fichiers**.
+- **Onglets de droite** dans l'ordre : **Projet**, **Assistant**, **Log** (résumé de compilation
+  + problèmes), **Réglages**, **Aide**. La compilation ouvre l'onglet Log ; ouvrir/charger un
+  fichier ne quitte plus l'onglet Projet.
+- **Miniatures** du projet : images, PDF, texte et Markdown ont une hauteur minimale de
+  **400 px** (image 469 px mesurée dans le test navigateur).
+- **Liens URL de projet** (2026-12-29) : bouton **« Ajouter un lien… »** (titre + URL
+  http/https uniquement), déclaration `<links><link name="…" url="…"/></links>` dans le
+  descripteur `.paul`, liste dans l'arbre avec icône 🌐, suppression avec confirmation (croix
+  rouge). Un clic sur le lien ouvre un onglet **sous-navigateur** : barre d'URL en lecture seule,
+  iframe en bac à sable, bouton « Recharger » et lien « Ouvrir dans un onglet du navigateur »
+  (repli si le site refuse l'intégration X-Frame-Options/CSP). API :
+  `POST/DELETE /api/project/{id}/link` et `/api/home/link` (`{name,url}` ; refus des URL non
+  http(s), des doublons et des noms invalides).
+- **Liens symboliques** (version locale, 2026-12-29) : bouton **« Lien symbolique… »**
+  (chemin cible absolu ou `~/…`, nom optionnel), création d'un lien symbolique dans le dossier
+  du projet déclaré dans le `.paul` (`linked="true"`, `linkTarget=…`). L'entrée porte l'icône
+  🔗 : un clic affiche la **cible** dans une fenêtre d'information ; l'édition/enregistrement
+  d'un fichier lié est refusé côté serveur (`400`) et masqué côté interface ; la duplication
+  recrée un lien symbolique ; la suppression du lien ne touche pas la cible ; l'export statique
+  copie le contenu comme fichier ordinaire sans exposer le chemin cible. API :
+  `POST /api/project/{id}/symlink` et `/api/home/symlink` (`{name,target}`).
+- **Tests** : `NISMA_Ide/tests/verify_file_ops.py` (40 contrôles API home + projet + types +
+  liens URL + liens symboliques), CDP : arbre/actions, duplication, création Markdown, bascule
+  WYSIWYG aller-retour (`<h1>Titre</h1>` → `# Titre`), déplacement, suppression avec
+  confirmation, miniature (400 px), sous-onglets Réglages, ajout/suppression de lien URL,
+  onglet sous-navigateur, icône 🔗 et chemin, lecture seule d'un fichier lié.
+
 ## 3. Modèle objet
 
 ### 3.1 `Agent` — entité active

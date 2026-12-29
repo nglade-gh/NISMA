@@ -193,6 +193,30 @@ def main():
         api.call("DELETE", "/api/home/folder?path=TestProj&name=TestProj.paul", expect=404)
         api.check("script toujours présent", (project / "main.ni").is_file())
 
+        # --- liens URL et liens symboliques (home)
+        linked = api.call("POST", "/api/home/link", {"path": "TestProj", "name": "Article", "url": "https://example.org/doc"})
+        api.check("lien URL ajouté", [l["name"] for l in linked["project"].get("links", [])] == ["Article"])
+        api.check("lien URL dans le descripteur", "https://example.org/doc" in descriptor.read_text(encoding="utf-8"))
+        api.call("POST", "/api/home/link", {"path": "TestProj", "name": "Mauvais", "url": "javascript:alert(1)"}, expect=400)
+        api.call("POST", "/api/home/link", {"path": "TestProj", "name": "Article", "url": "https://example.org/autre"}, expect=409)
+        deleted_link = api.call("DELETE", "/api/home/link?path=TestProj&name=Article")
+        api.check("lien URL supprimé", deleted_link["project"].get("links", []) == [])
+        api.call("DELETE", "/api/home/link?path=TestProj&name=Article", expect=404)
+
+        external = work / "source_lien.md"
+        external.write_text("# Cible externe\n", encoding="utf-8")
+        sym = api.call("POST", "/api/home/symlink", {"path": "TestProj", "name": "lien.md", "target": str(external)})
+        linked_files = [f for f in sym["project"]["files"] if f["name"] == "lien.md"]
+        api.check("lien symbolique déclaré", len(linked_files) == 1 and linked_files[0].get("linked") is True and
+                  linked_files[0].get("linkTarget") == str(external))
+        api.check("lien symbolique sur disque", (project / "lien.md").is_symlink())
+        api.call("PUT", "/api/home/file?path=TestProj&name=lien.md", {"content": "modif"}, expect=400)
+        dup_link = api.call("POST", "/api/home/duplicate", {"path": "TestProj", "name": "lien.md"})
+        api.check("duplication du lien symbolique", any(f["name"] == "lien-copie.md" and f.get("linked") for f in dup_link["project"]["files"]))
+        api.call("DELETE", "/api/home/file?path=TestProj&name=lien.md")
+        api.check("cible préservée après suppression du lien", external.read_text(encoding="utf-8") == "# Cible externe\n")
+        api.call("DELETE", "/api/home/file?path=TestProj&name=lien-copie.md")
+
         # --- opérations projet (Projects/)
         created_project = api.call("POST", "/api/projects/create", {
             "id": project_id, "title": "Test opérations", "description": "temporaire",
@@ -214,6 +238,13 @@ def main():
         p_del = api.call("DELETE", f"/api/project/{project_id}/folder/figures")
         api.check("suppression dossier projet", not (project_api_dir / "figures").exists() and
                   "figures" not in p_del["project"]["directories"])
+
+        p_link = api.call("POST", f"/api/project/{project_id}/link", {"name": "Doc", "url": "https://example.org"})
+        api.check("lien URL projet", [l["name"] for l in p_link["project"].get("links", [])] == ["Doc"])
+        api.call("DELETE", f"/api/project/{project_id}/link?name=Doc")
+        p_sym = api.call("POST", f"/api/project/{project_id}/symlink", {"name": "externe.txt", "target": str(external)})
+        api.check("lien symbolique projet", any(f["name"] == "externe.txt" and f.get("linked") for f in p_sym["project"]["files"]))
+        api.call("DELETE", f"/api/project/{project_id}/file/externe.txt")
 
         print(f"OK verify_file_ops : {api.checks} contrôles")
     finally:

@@ -1298,3 +1298,21 @@ html[data-theme="dark"] .wysiwyg { background: #1e222a; color: #e6e8ee; border-c
 html[data-theme="dark"] .wysiwyg pre { background: #262b35; border-color: #3a4250; }
 html[data-theme="dark"] .md-switch input { background: #4a5466; }
 html[data-theme="dark"] .md-switch input:checked { background: var(--accent); }
+
+/* ---------------------------------------------------------------- liens URL, liens symboliques */
+
+.project-tree-row .project-link {
+  flex: 1; min-width: 0; width: auto; text-align: left; cursor: pointer;
+  background: #eef6ff; border: 1px solid #c4d9f2; border-radius: 3px;
+  padding: 0.3rem 0.5rem; font-family: var(--mono); font-size: 0.82rem;
+  overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: #1b4b8a;
+}
+html[data-theme="dark"] .project-tree-row .project-link { background: #1f3552; border-color: #3c5d8a; color: #cfe2ff; }
+.project-action-btn.project-link-icon { color: #1565c0; }
+html[data-theme="dark"] .project-action-btn.project-link-icon { color: #7fb3ff; }
+.link-bar { display: flex; gap: 6px; align-items: center; margin: 0.35rem 0; flex-wrap: wrap; }
+.link-url { flex: 1; min-width: 160px; font-family: var(--mono); font-size: 0.78rem; padding: 3px 6px; border: 1px solid var(--line); border-radius: 4px; background: var(--bg); color: var(--ink); }
+.link-open-external { font-size: 0.78rem; color: var(--accent); }
+.link-notice { margin: 0.2rem 0 0.4rem; }
+.link-frame { width: 100%; min-height: 420px; height: 60vh; border: 1px solid var(--line); border-radius: 4px; background: #fff; }
+.link-pane { display: flex; flex-direction: column; }

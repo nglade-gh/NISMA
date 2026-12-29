@@ -80,7 +80,20 @@ public static class StaticExport
         WriteJson(Path.Combine(dataDir, "examples.json"), examples);
         var fileTypesPath = Path.Combine(root, "default-filetypes.json");
         if (File.Exists(fileTypesPath)) File.Copy(fileTypesPath, Path.Combine(dataDir, "filetypes.json"), true);
-        WriteJson(Path.Combine(dataDir, "projects.json"), new { projects = projectList });
+        // En export statique les liens symboliques sont copiés comme fichiers ordinaires :
+        // ne pas exposer leur chemin cible (potentiellement privé sur la machine de build).
+        var exportedProjects = projectList.Select(project => new
+        {
+            project.Id,
+            project.Title,
+            project.Description,
+            project.Script,
+            project.Archived,
+            Files = project.Files.Select(file => new { file.Name, file.Kind, file.Size }).ToList(),
+            project.Directories,
+            project.Links,
+        }).ToList();
+        WriteJson(Path.Combine(dataDir, "projects.json"), new { projects = exportedProjects });
         // Fichiers des projets copiés tels quels (l'onglet Projet les lit en relatif).
         if (projectRoot is not null)
         {

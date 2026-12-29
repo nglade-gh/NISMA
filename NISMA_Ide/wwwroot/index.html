@@ -62,6 +62,8 @@
           <button id="add-resource" hidden title="Ajouter une ou plusieurs ressources au projet : le fichier est copié dans le dossier du projet et déclaré dans son descripteur .paul">Ajouter</button>
           <button id="create-resource" hidden title="Créer un fichier à partir d'un type/template">Créer</button>
           <button id="create-folder" hidden title="Créer un sous-dossier dans le projet">Nouveau dossier…</button>
+          <button id="add-link" hidden title="Ajouter un lien URL au projet (ouvert dans un sous-navigateur de l'atelier)">Ajouter un lien…</button>
+          <button id="add-symlink" hidden title="Ajouter une ressource comme lien symbolique vers un fichier du disque (version locale)">Lien symbolique…</button>
         </div>
         <input id="folder-input" type="file" webkitdirectory multiple hidden>
         <input id="project-xml-input" type="file" accept=".paul,.xml" hidden>
@@ -263,6 +265,45 @@
       <p class="project-dialog-buttons">
         <button id="move-confirm" type="button" class="primary">Déplacer</button>
         <button value="cancel" type="submit">Annuler</button>
+      </p>
+    </form>
+  </dialog>
+
+  <dialog id="link-dialog" class="about" aria-labelledby="link-title">
+    <form method="dialog">
+      <button class="about-close" aria-label="Fermer">×</button>
+      <h2 id="link-title">Ajouter un lien URL</h2>
+      <p><label>Titre du lien <input id="link-name" type="text" spellcheck="false" placeholder="ex. Article de référence"></label></p>
+      <p><label>URL <input id="link-url" type="text" spellcheck="false" placeholder="https://…"></label></p>
+      <p class="settings-hint">Seules les URL http:// et https:// sont acceptées ; le clic ouvre le lien dans un onglet (sous-navigateur).</p>
+      <p class="project-dialog-buttons">
+        <button id="link-confirm" type="button" class="primary">Ajouter le lien</button>
+        <button value="cancel" type="submit">Annuler</button>
+      </p>
+    </form>
+  </dialog>
+
+  <dialog id="symlink-dialog" class="about" aria-labelledby="symlink-title">
+    <form method="dialog">
+      <button class="about-close" aria-label="Fermer">×</button>
+      <h2 id="symlink-title">Ajouter un lien symbolique</h2>
+      <p><label>Chemin du fichier cible <input id="symlink-target" type="text" spellcheck="false" placeholder="/chemin/absolu/vers/fichier ou ~/…"></label></p>
+      <p><label>Nom dans le projet <input id="symlink-name" type="text" spellcheck="false" placeholder="laisser vide pour reprendre le nom du fichier"></label></p>
+      <p class="settings-hint">Version locale uniquement : crée un lien symbolique dans le dossier du projet vers le fichier cible (le contenu n'est pas copié). Un clic sur l'icône 🔗 affiche le chemin ; l'édition est refusée sur un fichier lié.</p>
+      <p class="project-dialog-buttons">
+        <button id="symlink-confirm" type="button" class="primary">Créer le lien</button>
+        <button value="cancel" type="submit">Annuler</button>
+      </p>
+    </form>
+  </dialog>
+
+  <dialog id="info-dialog" class="about" aria-labelledby="info-title">
+    <form method="dialog">
+      <button class="about-close" aria-label="Fermer">×</button>
+      <h2 id="info-title">Information</h2>
+      <p id="info-message"></p>
+      <p class="project-dialog-buttons">
+        <button value="close" type="submit" class="primary">Fermer</button>
       </p>
     </form>
   </dialog>

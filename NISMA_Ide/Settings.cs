@@ -14,6 +14,15 @@ public sealed record FileCreateRequest(string? Name, string? Content);
 
 public sealed record HomeFileCreateRequest(string? Path, string? Name, string? Content);
 
+/// <summary>Lien URL (projet ou home) : nom et URL.</summary>
+public sealed record LinkRequest(string? Path, string? Name, string? Url);
+
+/// <summary>Suppression d'un lien (path de dossier pour le home, name du lien).</summary>
+public sealed record LinkDeleteRequest(string? Path, string? Name);
+
+/// <summary>Lien symbolique : cible et nom relatif (path de dossier pour le home).</summary>
+public sealed record SymlinkRequest(string? Path, string? Name, string? Target);
+
 /// <summary>Nom relatif d'un fichier ou dossier (duplication, création de dossier).</summary>
 public sealed record FileNameRequest(string? Name);
 

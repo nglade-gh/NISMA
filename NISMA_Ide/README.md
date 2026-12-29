@@ -123,6 +123,11 @@ du répertoire parent. L'origine autorisée pour la session liée se règle par
 - **Réglages en sous-onglets** : Home, Assistant IA, Styles, Types de fichiers (JSON des types
   éditables/ouvrables + templates, enregistrement et retour aux défauts, `.nbd2` non éditable
   imposé).
+- **Liens URL et liens symboliques** : bouton **Ajouter un lien…** (titre + URL http(s)) → lien
+  dans l'arbre (🌐), clic = onglet **sous-navigateur** (iframe + bouton nouvel onglet), croix
+  rouge pour supprimer. Bouton **Lien symbolique…** (version locale) → fichier lié (icône 🔗
+  cliquable affichant le chemin cible, édition en lecture seule, duplication du lien, suppression
+  sans toucher la cible).
 - **Persistance** du script courant dans `localStorage` ; un rechargement ne perd rien. Une
   session liée à NetBioDyn a son propre brouillon (`nisma.ide.session.<nonce>`) et s'ouvre sur un
   éditeur vide si aucune source ne lui a été transmise.

@@ -359,6 +359,7 @@ public static class Program
                 homePath = info.Path,
                 files = info.Files,
                 directories = info.Directories,
+                links = info.Links,
             },
         };
 
@@ -466,6 +467,33 @@ public static class Program
                 : Results.Json(HomeProjectPayload(info), statusCode: status);
         });
 
+        // Liens URL et liens symboliques dans un dossier du home.
+        app.MapPost("/api/home/link", (LinkRequest request) =>
+        {
+            var (info, error, status) = HomeBrowser.AddLink(settingsStore.Home, request.Path, request.Name, request.Url);
+            return info is null
+                ? Results.Json(new { ok = false, error }, statusCode: status)
+                : Results.Json(HomeProjectPayload(info), statusCode: status);
+        });
+
+        app.MapDelete("/api/home/link", (HttpRequest request) =>
+        {
+            var name = request.Query["name"].ToString();
+            var path = request.Query["path"].ToString();
+            var (info, error, status) = HomeBrowser.DeleteLink(settingsStore.Home, path, name);
+            return info is null
+                ? Results.Json(new { ok = false, error }, statusCode: status)
+                : Results.Json(HomeProjectPayload(info), statusCode: status);
+        });
+
+        app.MapPost("/api/home/symlink", (SymlinkRequest request) =>
+        {
+            var (info, error, status) = HomeBrowser.AddSymlink(settingsStore.Home, request.Path, request.Target, request.Name);
+            return info is null
+                ? Results.Json(new { ok = false, error }, statusCode: status)
+                : Results.Json(HomeProjectPayload(info), statusCode: status);
+        });
+
         // Enregistrement du texte d'un fichier texte existant d'un projet actif de Projects/.
         app.MapPut("/api/project/{id}/file/{**name}", (string id, string name, TextSaveRequest request) =>
         {
@@ -523,6 +551,31 @@ public static class Program
         app.MapDelete("/api/project/{id}/folder/{**name}", (string id, string name) =>
         {
             var (project, error, status2) = Projects.DeleteFolder(app.Environment.ContentRootPath, id, name);
+            return project is null
+                ? Results.Json(new { ok = false, error }, statusCode: status2)
+                : Results.Json(new { ok = true, project }, statusCode: status2);
+        });
+
+        // Liens URL et liens symboliques dans un projet actif de Projects/.
+        app.MapPost("/api/project/{id}/link", (string id, LinkRequest request) =>
+        {
+            var (project, error, status2) = Projects.AddLink(app.Environment.ContentRootPath, id, request.Name, request.Url);
+            return project is null
+                ? Results.Json(new { ok = false, error }, statusCode: status2)
+                : Results.Json(new { ok = true, project }, statusCode: status2);
+        });
+
+        app.MapDelete("/api/project/{id}/link", (string id, HttpRequest request) =>
+        {
+            var (project, error, status2) = Projects.DeleteLink(app.Environment.ContentRootPath, id, request.Query["name"].ToString());
+            return project is null
+                ? Results.Json(new { ok = false, error }, statusCode: status2)
+                : Results.Json(new { ok = true, project }, statusCode: status2);
+        });
+
+        app.MapPost("/api/project/{id}/symlink", (string id, SymlinkRequest request) =>
+        {
+            var (project, error, status2) = Projects.AddSymlink(app.Environment.ContentRootPath, id, request.Target, request.Name);
             return project is null
                 ? Results.Json(new { ok = false, error }, statusCode: status2)
                 : Results.Json(new { ok = true, project }, statusCode: status2);

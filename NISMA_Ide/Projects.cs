@@ -3,8 +3,11 @@ using System.Xml.Linq;
 
 namespace NISMA_Ide;
 
-/// <summary>Fichier joint d'un projet de recherche (nom, nature, taille).</summary>
-public sealed record ProjectFileInfo(string Name, string Kind, long Size);
+/// <summary>Fichier joint d'un projet de recherche (nom, nature, taille, lien symbolique éventuel).</summary>
+public sealed record ProjectFileInfo(string Name, string Kind, long Size, bool Linked = false, string? LinkTarget = null);
+
+/// <summary>Lien URL déclaré dans un projet PAUL.</summary>
+public sealed record ProjectLinkInfo(string Name, string Url);
 
 /// <summary>
 /// Projet PAUL : un dossier de `NetBioDyn_Models/` décrit par `&lt;Id&gt;.paul`
@@ -14,7 +17,8 @@ public sealed record ProjectFileInfo(string Name, string Kind, long Size);
 /// </summary>
 public sealed record ProjectInfo(
     string Id, string Title, string Description, string Script, bool Archived,
-    IReadOnlyList<ProjectFileInfo> Files, IReadOnlyList<string> Directories);
+    IReadOnlyList<ProjectFileInfo> Files, IReadOnlyList<string> Directories,
+    IReadOnlyList<ProjectLinkInfo> Links);
 
 /// <summary>
 /// Accès en lecture au dossier des projets (NetBioDyn_Models) et à leurs fichiers.
@@ -133,7 +137,25 @@ public static class Projects
                 var path = SafePath(directory, name!);
                 if (path is null || !File.Exists(path)) continue;
                 var kind = (string?)element.Attribute("kind") ?? "resource";
-                files.Add(new ProjectFileInfo(name!, kind, new FileInfo(path).Length));
+                var (linked, linkTarget) = LinkInfoFor(path);
+                if (!linked)
+                {
+                    var declaredTarget = (string?)element.Attribute("linkTarget");
+                    if (!string.IsNullOrWhiteSpace(declaredTarget))
+                    {
+                        linked = true;
+                        linkTarget = declaredTarget;
+                    }
+                }
+                files.Add(new ProjectFileInfo(name!, kind, new FileInfo(path).Length, linked, linkTarget));
+            }
+            var links = new List<ProjectLinkInfo>();
+            foreach (var element in root.Element("links")?.Elements("link") ?? Enumerable.Empty<XElement>())
+            {
+                var linkName = (string?)element.Attribute("name");
+                var linkUrl = (string?)element.Attribute("url");
+                if (!string.IsNullOrWhiteSpace(linkName) && ValidateUrl(linkUrl) is null)
+                    links.Add(new ProjectLinkInfo(linkName!.Trim(), linkUrl!.Trim()));
             }
             var directories = new List<string>();
             try
@@ -154,12 +176,174 @@ public static class Projects
                 (string?)root.Attribute("script") ?? "",
                 archived,
                 files,
-                directories);
+                directories,
+                links);
         }
         catch (Exception)
         {
             return null;
         }
+    }
+
+    /// <summary>Indique si un fichier est un lien symbolique et sa cible (chemin tel que stocké).</summary>
+    public static (bool Linked, string? Target) LinkInfoFor(string path)
+    {
+        try
+        {
+            var info = new FileInfo(path);
+            if (info.LinkTarget is not null) return (true, info.LinkTarget);
+        }
+        catch (Exception) { /* pas un lien lisible */ }
+        return (false, null);
+    }
+
+    /// <summary>Valide une URL de lien de projet (http/https uniquement). Retourne un message ou null.</summary>
+    public static string? ValidateUrl(string? rawUrl)
+    {
+        var text = (rawUrl ?? "").Trim();
+        if (text.Length == 0) return "URL manquante";
+        if (text.Length > 2000) return "URL trop longue (2000 caractères au plus)";
+        if (!Uri.TryCreate(text, UriKind.Absolute, out var uri)) return "URL invalide";
+        if (uri.Scheme != Uri.UriSchemeHttp && uri.Scheme != Uri.UriSchemeHttps)
+            return "seules les URL http:// et https:// sont acceptées";
+        return null;
+    }
+
+    private static string? ValidateLinkName(string? rawName)
+    {
+        var name = (rawName ?? "").Trim();
+        if (name.Length == 0 || name.Length > 200) return "nom de lien invalide (1 à 200 caractères)";
+        if (name.IndexOfAny(new[] { '<', '>', '&', '"', '\n', '\r', '\t' }) >= 0)
+            return "nom de lien invalide";
+        return null;
+    }
+
+    /// <summary>Déclare un lien URL dans le descripteur .paul (section links).</summary>
+    public static void DeclareLinkInDescriptor(XDocument document, string name, string url)
+    {
+        var root = document.Root ?? throw new InvalidOperationException("descripteur vide");
+        var links = root.Element("links");
+        if (links is null)
+        {
+            links = new XElement("links");
+            root.Add(links);
+        }
+        links.Add(new XElement("link", new XAttribute("name", name), new XAttribute("url", url)));
+    }
+
+    /// <summary>Déclare un fichier lié symboliquement en conservant la cible pour l'affichage.</summary>
+    public static void DeclareSymlinkInDescriptor(XDocument document, string name, string kind, string target)
+    {
+        DeclareInDescriptor(document, name, kind);
+        var files = document.Root?.Element("files");
+        var existing = files?.Elements("file").FirstOrDefault(f =>
+            string.Equals((string?)f.Attribute("name"), name, StringComparison.Ordinal));
+        if (existing is not null)
+        {
+            existing.SetAttributeValue("linked", "true");
+            existing.SetAttributeValue("linkTarget", target);
+        }
+    }
+
+    /// <summary>Supprime un lien URL du descripteur par son nom.</summary>
+    public static void RemoveLinkFromDescriptor(XDocument document, string name)
+    {
+        var links = document.Root?.Element("links");
+        if (links is null) return;
+        foreach (var element in links.Elements("link").ToList())
+            if (string.Equals((string?)element.Attribute("name"), name, StringComparison.Ordinal))
+                element.Remove();
+        if (!links.Elements("link").Any()) links.Remove();
+    }
+
+    /// <summary>Ajoute un lien URL à un projet actif (201, 400, 404, 409).</summary>
+    public static (ProjectInfo? Project, string? Error, int Status) AddLink(
+        string contentRoot, string id, string? rawName, string? rawUrl)
+    {
+        var (project, error, status, directory, descriptor) = OpenForWrite(contentRoot, id);
+        if (error is not null) return (null, error, status);
+        var nameError = ValidateLinkName(rawName);
+        if (nameError is not null) return (null, nameError, 400);
+        var urlError = ValidateUrl(rawUrl);
+        if (urlError is not null) return (null, urlError, 400);
+        var name = rawName!.Trim();
+        if (project!.Links.Any(link => string.Equals(link.Name, name, StringComparison.Ordinal)) ||
+            project.Files.Any(file => string.Equals(file.Name, name, StringComparison.Ordinal)))
+            return (null, "un élément porte déjà ce nom : " + name, 409);
+        try
+        {
+            var document = XDocument.Load(descriptor!);
+            DeclareLinkInDescriptor(document, name, rawUrl!.Trim());
+            document.Save(descriptor!);
+        }
+        catch (Exception exception) { return (null, "descripteur non mis à jour : " + exception.Message, 500); }
+        return (Parse(directory!, id, false), null, 201);
+    }
+
+    /// <summary>Supprime un lien URL d'un projet actif.</summary>
+    public static (ProjectInfo? Project, string? Error, int Status) DeleteLink(
+        string contentRoot, string id, string? rawName)
+    {
+        var (project, error, status, directory, descriptor) = OpenForWrite(contentRoot, id);
+        if (error is not null) return (null, error, status);
+        var name = (rawName ?? "").Trim();
+        if (!project!.Links.Any(link => string.Equals(link.Name, name, StringComparison.Ordinal)))
+            return (null, "lien inconnu : " + name, 404);
+        try
+        {
+            var document = XDocument.Load(descriptor!);
+            RemoveLinkFromDescriptor(document, name);
+            document.Save(descriptor!);
+        }
+        catch (Exception exception) { return (null, "descripteur non mis à jour : " + exception.Message, 500); }
+        return (Parse(directory!, id, false), null, 200);
+    }
+
+    /// <summary>Crée un lien symbolique dans un projet actif et le déclare dans le descripteur.</summary>
+    public static (ProjectInfo? Project, string? Error, int Status) AddSymlink(
+        string contentRoot, string id, string? rawTarget, string? rawName)
+    {
+        var (project, error, status, directory, descriptor) = OpenForWrite(contentRoot, id);
+        if (error is not null) return (null, error, status);
+        var targetRaw = (rawTarget ?? "").Trim();
+        if (targetRaw.Length == 0) return (null, "chemin cible manquant", 400);
+        if (targetRaw == "~" || targetRaw.StartsWith("~/", StringComparison.Ordinal))
+        {
+            var home = Environment.GetFolderPath(Environment.SpecialFolder.UserProfile);
+            targetRaw = targetRaw == "~" ? home : Path.Combine(home, targetRaw[2..]);
+        }
+        string fullTarget;
+        try { fullTarget = Path.GetFullPath(targetRaw); }
+        catch (Exception exception) { return (null, "chemin cible invalide : " + exception.Message, 400); }
+        if (!File.Exists(fullTarget)) return (null, "fichier cible introuvable : " + fullTarget, 404);
+        var name = string.IsNullOrWhiteSpace(rawName) ? Path.GetFileName(fullTarget) : rawName.Trim();
+        var normalized = NormalizeRelativePath(name);
+        if (normalized is null) return (null, "nom de lien invalide", 400);
+        if (normalized.Equals(id + DescriptorExtension, StringComparison.OrdinalIgnoreCase) ||
+            normalized.Equals(id + ".xml", StringComparison.OrdinalIgnoreCase))
+            return (null, "nom de fichier réservé", 400);
+        var destination = SafePath(directory!, normalized);
+        if (destination is null) return (null, "nom de lien invalide", 400);
+        if (File.Exists(destination) || Directory.Exists(destination) || new FileInfo(destination).LinkTarget is not null)
+            return (null, "un fichier porte déjà ce nom : " + normalized, 409);
+        try
+        {
+            Directory.CreateDirectory(Path.GetDirectoryName(destination)!);
+            File.CreateSymbolicLink(destination, fullTarget);
+        }
+        catch (Exception exception) { return (null, "création du lien symbolique impossible : " + exception.Message, 500); }
+        try
+        {
+            var document = XDocument.Load(descriptor!);
+            DeclareSymlinkInDescriptor(document, normalized, KindFor(normalized), fullTarget);
+            document.Save(descriptor!);
+        }
+        catch (Exception exception)
+        {
+            try { if (File.Exists(destination)) File.Delete(destination); } catch { /* ignore */ }
+            return (null, "descripteur non mis à jour : " + exception.Message, 500);
+        }
+        return (Parse(directory!, id, false), null, 201);
     }
 
     /// <summary>Crée un projet : dossier, descripteur XML et, si fourni, le script .ni.</summary>
@@ -353,6 +537,8 @@ public static class Projects
         if (target is null)
             return (null, "nom de fichier invalide", 400);
         if (!File.Exists(target)) return (null, "fichier inconnu : " + name, 404);
+        if (LinkInfoFor(target).Linked)
+            return (null, "fichier lié symboliquement : enregistrement refusé", 400);
         try
         {
             File.WriteAllText(target, content, new System.Text.UTF8Encoding(false));
@@ -535,12 +721,22 @@ public static class Projects
             target = null;
         }
         if (target is null) return (null, "trop de copies existantes", 409);
-        try { File.Copy(source, target); }
+        var (isLink, linkTarget) = LinkInfoFor(source);
+        try
+        {
+            if (isLink && !string.IsNullOrEmpty(linkTarget))
+            {
+                var resolved = Path.IsPathRooted(linkTarget!) ? linkTarget! : Path.GetFullPath(Path.Combine(Path.GetDirectoryName(source)!, linkTarget!));
+                File.CreateSymbolicLink(target, resolved);
+            }
+            else File.Copy(source, target);
+        }
         catch (Exception exception) { return (null, "copie impossible : " + exception.Message, 500); }
         try
         {
             var document = XDocument.Load(descriptor!);
-            DeclareInDescriptor(document, copyName, KindFor(copyName));
+            if (isLink && !string.IsNullOrEmpty(linkTarget)) DeclareSymlinkInDescriptor(document, copyName, KindFor(copyName), linkTarget!);
+            else DeclareInDescriptor(document, copyName, KindFor(copyName));
             document.Save(descriptor!);
         }
         catch (Exception exception)
