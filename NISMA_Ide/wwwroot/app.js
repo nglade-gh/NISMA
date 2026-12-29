@@ -176,6 +176,18 @@
     }
     if (name === 'help') loadHelp();
     if (name === 'project') renderProject();
+    if (name === 'settings') {
+      var note = document.getElementById('settings-static-note');
+      var server = document.getElementById('settings-server');
+      if (staticMode) {
+        if (note) note.hidden = false;
+        if (server) server.hidden = true;
+      } else {
+        if (note) note.hidden = true;
+        if (server) server.hidden = false;
+        loadSettings();
+      }
+    }
   }
 
   // ---------------------------------------------------------------- compilation
@@ -633,6 +645,8 @@
 
   function projectUrl(id, name) {
     var info = projectInfo[id];
+    if (info && info.homePath !== undefined)
+      return 'api/home/file?path=' + encodeURIComponent(info.homePath) + '&name=' + encodeURIComponent(name);
     if (info && info.local) return (localProjects[id] || {})[name] || '';
     return staticMode
       ? 'projects/' + encodeURIComponent(id) + '/' + encodeURIComponent(name)
@@ -644,7 +658,11 @@
       .then(function (response) { return response.json(); })
       .then(function (data) {
         var list = (data && data.projects) || [];
+        var previous = projectInfo;
         projectInfo = {};
+        Object.keys(previous || {}).forEach(function (key) {
+          if (previous[key] && previous[key].local) projectInfo[key] = previous[key];
+        });
         list.forEach(function (item) { projectInfo[item.id] = item; });
         renderProject();
       })
@@ -1091,6 +1109,158 @@
       setStatus('ajout impossible : ' + error.message, 'bad');
       if (added.length) loadProjects().then(function () { setProject(project.id); });
     });
+  }
+
+  // ---------------------------------------------------------------- réglages PAUL
+
+  var settingsState = null;
+
+  function setSettingsMessage(text, kind) {
+    var el = document.getElementById('settings-message');
+    if (!el) return;
+    el.textContent = text || '';
+    el.className = 'settings-message' + (kind ? ' ' + kind : '');
+  }
+
+  function renderSettings(data) {
+    settingsState = data;
+    var homeInput = document.getElementById('settings-home');
+    if (homeInput) homeInput.value = data.home || '';
+    var assistantBox = document.getElementById('settings-assistant');
+    if (assistantBox) {
+      var showAssistant = !!(data.standalone && data.assistant);
+      assistantBox.hidden = !showAssistant;
+      if (showAssistant) {
+        document.getElementById('settings-assistant-url').value = data.assistant.url || '';
+        document.getElementById('settings-assistant-model').value = data.assistant.model || '';
+        document.getElementById('settings-assistant-key').value = '';
+        document.getElementById('settings-assistant-state').textContent =
+          (data.assistant.apiKeySet ? 'clé enregistrée (non affichée)' : 'aucune clé enregistrée') +
+          (data.assistant.enabled ? ' · assistant actif' : ' · assistant inactif (URL et modèle requis)');
+      }
+    }
+  }
+
+  function loadSettings() {
+    if (staticMode) return Promise.resolve(null);
+    return fetch('api/settings', { cache: 'no-store' })
+      .then(function (response) { return response.json(); })
+      .then(function (data) { renderSettings(data); return data; })
+      .catch(function () { setSettingsMessage('réglages indisponibles', 'bad'); return null; });
+  }
+
+  function postSettings(payload, okMessage) {
+    return fetch('api/settings', {
+      method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(payload)
+    }).then(function (response) {
+      return response.json().then(function (data) { return { status: response.status, data: data }; });
+    }).then(function (result) {
+      if (!result.data || !result.data.ok) throw new Error((result.data && result.data.error) || 'réglages refusés');
+      renderSettings(result.data);
+      setSettingsMessage(okMessage || 'enregistré', 'ok');
+      return result.data;
+    }).catch(function (error) {
+      setSettingsMessage(error.message || 'échec', 'bad');
+      return null;
+    });
+  }
+
+  // ---------------------------------------------------------------- explorateur du home PAUL
+
+  var browseDialog = document.getElementById('browse-dialog');
+  var browsePath = '';
+  var browseParent = null;
+  var browseHasProject = false;
+
+  function browseFolder(path) {
+    var list = document.getElementById('browse-list');
+    var message = document.getElementById('browse-message');
+    if (!list) return;
+    if (message) message.textContent = 'lecture…';
+    fetch('api/home/browse?path=' + encodeURIComponent(path || ''), { cache: 'no-store' })
+      .then(function (response) {
+        return response.json().then(function (data) { return { status: response.status, data: data }; });
+      })
+      .then(function (result) {
+        if (result.status !== 200) throw new Error((result.data && result.data.error) || 'lecture refusée');
+        var data = result.data;
+        browsePath = data.path || '';
+        browseParent = data.parent;
+        browseHasProject = !!data.hasProject;
+        document.getElementById('browse-home-path').textContent = data.home || '';
+        document.getElementById('browse-current').textContent = '/' + browsePath;
+        document.getElementById('browse-up').disabled = data.parent === null;
+        document.getElementById('browse-open').disabled = !browseHasProject;
+        list.innerHTML = '';
+        if (!data.entries || !data.entries.length) {
+          list.innerHTML = '<li class="browse-empty">aucun sous-dossier</li>';
+        } else {
+          data.entries.forEach(function (entry) {
+            var li = document.createElement('li');
+            var button = document.createElement('button');
+            button.type = 'button';
+            button.className = 'browse-entry';
+            button.textContent = entry.name;
+            if (entry.project) {
+              var badge = document.createElement('span');
+              badge.className = 'browse-badge';
+              badge.textContent = 'projet PAUL';
+              button.appendChild(badge);
+            }
+            button.addEventListener('click', function () {
+              browseFolder(data.path ? data.path + '/' + entry.name : entry.name);
+            });
+            li.appendChild(button);
+            list.appendChild(li);
+          });
+        }
+        if (message) message.textContent = data.hasProject
+          ? 'Ce dossier contient un descripteur : « Ouvrir ce dossier » le charge.'
+          : (data.truncated ? 'Liste tronquée à 500 dossiers.' : 'Entrez dans un dossier marqué « projet PAUL ».');
+      })
+      .catch(function (error) {
+        if (message) message.textContent = error.message || 'lecture impossible';
+      });
+  }
+
+  function openBrowseDialog() {
+    if (!browseDialog) return;
+    openDialog(browseDialog);
+    loadSettings().then(function () { browseFolder(''); });
+  }
+
+  function openHomeFolder(relPath) {
+    return fetch('api/home/folder?path=' + encodeURIComponent(relPath || ''), { cache: 'no-store' })
+      .then(function (response) {
+        return response.json().then(function (data) { return { status: response.status, data: data }; });
+      })
+      .then(function (result) {
+        if (result.status !== 200 || !result.data || !result.data.ok)
+          throw new Error((result.data && result.data.error) || 'dossier illisible');
+        var project = result.data.project;
+        var key = 'home:' + (project.homePath || '');
+        projectInfo[key] = {
+          id: key,
+          title: project.title,
+          description: project.description,
+          script: project.script,
+          archived: false,
+          local: true,
+          homePath: project.homePath || '',
+          files: project.files || []
+        };
+        currentProject = key;
+        projectOpened = null;
+        renderProject();
+        activateTab('project');
+        if (project.script && (project.files || []).some(function (file) { return file.name === project.script; })) {
+          fetch(projectUrl(key, project.script))
+            .then(function (response) { return response.text(); })
+            .then(function (text) { loadSourceText(text, 'projet : ' + (project.title || project.id)); })
+            .catch(function () { /* script illisible : le fichier reste listé */ });
+        }
+        setStatus('projet ouvert : ' + (project.title || project.id));
+      });
   }
 
   // ---------------------------------------------------------------- événements
@@ -1649,7 +1819,10 @@
   var openProjectXmlBtn = document.getElementById('open-project-xml');
   var projectXmlInput = document.getElementById('project-xml-input');
   if (openFolderBtn && folderInput) {
-    openFolderBtn.addEventListener('click', function () { folderInput.click(); });
+    openFolderBtn.addEventListener('click', function () {
+      if (staticMode) { folderInput.click(); return; }
+      openBrowseDialog();
+    });
     folderInput.addEventListener('change', function () {
       openProjectFolder(folderInput.files || []);
       folderInput.value = '';
@@ -1662,6 +1835,44 @@
       projectXmlInput.value = '';
     });
   }
+  var browseUpBtn = document.getElementById('browse-up');
+  var browseOpenBtn = document.getElementById('browse-open');
+  if (browseUpBtn) browseUpBtn.addEventListener('click', function () {
+    if (browseParent !== null) browseFolder(browseParent);
+  });
+  if (browseOpenBtn) browseOpenBtn.addEventListener('click', function () {
+    if (!browseHasProject) return;
+    openHomeFolder(browsePath).then(function () {
+      if (browseDialog && browseDialog.open) browseDialog.close();
+    }).catch(function (error) {
+      var message = document.getElementById('browse-message');
+      if (message) message.textContent = error.message || 'ouverture impossible';
+    });
+  });
+
+  var settingsHomeSave = document.getElementById('settings-home-save');
+  if (settingsHomeSave) settingsHomeSave.addEventListener('click', function () {
+    postSettings({ home: document.getElementById('settings-home').value.trim() }, 'home enregistré');
+  });
+  var settingsHomeReset = document.getElementById('settings-home-reset');
+  if (settingsHomeReset) settingsHomeReset.addEventListener('click', function () {
+    postSettings({ home: '' }, 'home par défaut rétabli');
+  });
+  var settingsAssistantSave = document.getElementById('settings-assistant-save');
+  if (settingsAssistantSave) settingsAssistantSave.addEventListener('click', function () {
+    var payload = {
+      assistantUrl: document.getElementById('settings-assistant-url').value.trim(),
+      assistantModel: document.getElementById('settings-assistant-model').value.trim()
+    };
+    var key = document.getElementById('settings-assistant-key').value.trim();
+    if (key) payload.assistantApiKey = key;
+    postSettings(payload, 'assistant enregistré').then(function (data) { if (data) loadAssistantConfig(); });
+  });
+  var settingsAssistantClear = document.getElementById('settings-assistant-clear-key');
+  if (settingsAssistantClear) settingsAssistantClear.addEventListener('click', function () {
+    postSettings({ clearAssistantApiKey: true }, 'clé effacée').then(function (data) { if (data) loadAssistantConfig(); });
+  });
+
   var addResourceBtn = document.getElementById('add-resource');
   var resourceInput = document.getElementById('resource-input');
   if (addResourceBtn && resourceInput) {
@@ -2042,7 +2253,6 @@
 
   function loadAssistantConfig() {
     if (staticMode || !assistantTabButton || !assistantTab) return;
-    if (!sessionConfig || sessionConfig.assistant !== true) return;
     fetch('api/assistant/config', { cache: 'no-store' })
       .then(function (response) {
         if (!response.ok) throw new Error('absent');

@@ -108,8 +108,11 @@ export de mesures.
 
 ## 5. Ouvrir un projet dans l'atelier
 
-- **Dossier** : « Ouvrir un dossier… » sur `NetBioDyn_Models/Projects/<Projet>/` → l'explorateur
-  montre tout le dossier, l'onglet Projet lit les fichiers (URLs blob locales) et charge le `.ni`.
+- **Dossier** : « Ouvrir un dossier… » ouvre l'explorateur intégré ancré sur le **home des
+  projets** réglé dans l'onglet **Réglages** (par défaut le dossier `NetBioDyn_Models` du dépôt) :
+  il liste les sous-dossiers du home (badge « projet PAUL » sur ceux qui portent un `.paul`),
+  « Ouvrir ce dossier » lit le descripteur et les fichiers par le serveur et charge le `.ni`.
+  En export statique, le bouton garde le sélecteur de dossier du navigateur.
 - **Descripteur** : « Ouvrir un projet (.paul)… » lit `<Projet>.paul` (titre, description, liste
   des fichiers déclarés) ; cliquer un fichier demande d'ouvrir le dossier.
 - **Script seul** : un `.ni` chargé hors projet déclenche la proposition de créer le projet
