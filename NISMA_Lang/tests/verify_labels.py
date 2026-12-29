@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Vérifie le modèle compilé depuis scripts/labels.ni.
+"""Vérifie le modèle compilé depuis NetBioDyn_Models/Labels/labels.ni.
 
 Labels @nom : @init (champ Signal + mesure Proies), @simu (géométrie Zone, export Suivi,
 modificateurs, comportements croissance et predation) et son sous-label @special
@@ -28,7 +28,7 @@ def check(condition, message):
 
 def main():
     if len(sys.argv) < 2:
-        fail("argument attendu : modèle .nbd2 compilé depuis scripts/labels.ni")
+        fail("argument attendu : modèle .nbd2 compilé depuis NetBioDyn_Models/Labels/labels.ni")
     data = json.load(open(sys.argv[1], encoding="utf-8"))
     model = data["model"]
 

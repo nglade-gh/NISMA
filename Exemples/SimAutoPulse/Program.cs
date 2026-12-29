@@ -13,7 +13,7 @@ namespace autopulse;
 /// </summary>
 public class Program
 {
-    private const string ReferencePath = "../../NetBioDyn_Models/autopulse_gradient.netbiodyn";
+    private const string ReferencePath = "../../NetBioDyn_Models/Old_Models/autopulse_gradient/autopulse_gradient.netbiodyn";
 
     public static void Main()
     {

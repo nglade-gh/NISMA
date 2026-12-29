@@ -12,7 +12,7 @@ namespace flux25influx;
 /// </summary>
 public class Program
 {
-    private const string ReferencePath = "../../NetBioDyn_Models/flux25_influx.netbiodyn";
+    private const string ReferencePath = "../../NetBioDyn_Models/Old_Models/flux25_influx/flux25_influx.netbiodyn";
 
     public static void Main()
     {

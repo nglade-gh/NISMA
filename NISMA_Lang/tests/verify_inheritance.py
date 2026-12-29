@@ -15,8 +15,8 @@ import subprocess
 import sys
 
 ROOT = pathlib.Path(sys.argv[1] if len(sys.argv) > 1 else ".").resolve()
-SCRIPT = ROOT / "scripts" / "heritage.ni"
-OUT = ROOT / "scripts" / "heritage.nbd2"
+SCRIPT = ROOT / ".." / "NetBioDyn_Models" / "Heritage" / "heritage.ni"
+OUT = ROOT / ".." / "NetBioDyn_Models" / "Heritage" / "heritage.nbd2"
 
 
 def main():

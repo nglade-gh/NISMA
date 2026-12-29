@@ -24,7 +24,7 @@ Cell dies when finds Cell < 2 or finds Cell > 3
 
 ```
 cd NISMA
-/workspace/dotnet/dotnet run --project NISMA_Lang -- scripts/game_of_life.ni -o /tmp/gol.nbd2
+/workspace/dotnet/dotnet run --project NISMA_Lang -- NetBioDyn_Models/GoL_Engine/game_of_life.ni -o /tmp/gol.nbd2
 ```
 
 Le compilateur affiche ce qu'il a compris :
@@ -166,7 +166,7 @@ Exports : `file "nom.csv"` obligatoire, `separator tab|comma|semicolon|pipe|slas
 `formula [number|boolean|string] "…"`.
 
 Le détail et les exemples complets sont dans `LANGAGE.md` §5bis et
-`scripts/capteurs.ni`.
+`NetBioDyn_Models/Capteurs/capteurs.ni`.
 
 ## 3ter. Variables globales et matrices
 
@@ -211,7 +211,7 @@ Proie dies when get(P, actif) is true
 - `set(P, seuil, get(P, seuil) + 0.5)` dans un modificateur ou une action de comportement.
 - Les matrices et vecteurs sont aussi des types de propriété (`property`, `with`) ; les
   opérations `+`, `-`, `*`, `transpose`, `det`, `inverse`, `abs` sont celles du moteur
-  NetBioDyn. Exemple complet : `scripts/variables.ni`.
+  NetBioDyn. Exemple complet : `NetBioDyn_Models/Variables/variables.ni`.
 
 ## 4. Écrire ce qui se passe
 
@@ -406,7 +406,7 @@ at step 2: erase field Signal line (2,2)-(30,30) size 3 hardness 0.8
 produit reste un `.nbd2` ordinaire, sans mécanisme nouveau. Plusieurs actions d'un même
 modificateur se séparent par `;`. `deactivate BLOC` éteint un bloc `##` de `# model` ;
 `deactivate self` éteint le modificateur lui-même (`Set(M, id, OFF)`) — utile quand il a fini
-son travail, comme dans la machine de Turing (`scripts/turing.ni`).
+son travail, comme dans la machine de Turing (`NetBioDyn_Models/TuringMachine/turing.ni`).
 
 ### Labels `@nom`
 
@@ -530,15 +530,15 @@ system "Lenia" kernel lenia dt 0.1 on field State radius 13 core polynomial rank
 - les taux sont recopiés tels quels dans le `.nbd2` (`model.equationSystems`) ; les variables
   globales déclarées dans `# variables` y sont lisibles par leur nom nu (`Du * laplacian(U)`) ou
   avec `get(P, Du)`, les noms `x`, `y`, `z`, `step` et `current` restant réservés au moteur.
-  Exemples complets : `scripts/systems_demo.ni`, `scripts/champ_formule.ni`,
-  `scripts/turing_spots.ni` (variables `Du` et `Dv`), `scripts/dictyostelium_pde.ni`
-  `scripts/dictyostelium_hybrid.ni` (oscillateur excitable par amibe, doc
-  `docs/dictyostelium-modele-hybride.md` ; `scripts/dictyostelium_hybrid.ni` porte
+  Exemples complets : `NetBioDyn_Models/Systems_demo/systems_demo.ni`, `NetBioDyn_Models/Champ_formule/champ_formule.ni`,
+  `NetBioDyn_Models/Turing_spots/turing_spots.ni` (variables `Du` et `Dv`), `NetBioDyn_Models/Dictyostelium_pde/dictyostelium_pde.ni`
+  `NetBioDyn_Models/Dictyostelium_hybrid/dictyostelium_hybrid.ni` (oscillateur excitable par amibe, doc
+  `docs/dictyostelium-modele-hybride.md` ; `NetBioDyn_Models/Dictyostelium_hybrid/dictyostelium_hybrid.ni` porte
   l'hétérogénéité développementale, le relais et les spirales) et
-  `scripts/dictyostelium_hybrid_v2.ni` (zoom `dx = 0.5`, 100 × 100, 1500 amibes ; doc
-  `docs/dictyostelium-modele-hybride-v2.md`), les modèles portés `scripts/lenia.ni` et
-  `scripts/smoothlife.ni`, et les exemples magnétiques et mécaniques `scripts/ising_domains.ni`,
-  `scripts/xy_spins.ni`, `scripts/lattice_gas.ni` et `scripts/membrane_wave.ni` (vérifiés par
+  `NetBioDyn_Models/Dictyostelium_hybrid_v2/dictyostelium_hybrid_v2.ni` (zoom `dx = 0.5`, 100 × 100, 1500 amibes ; doc
+  `docs/dictyostelium-modele-hybride-v2.md`), les modèles portés `NetBioDyn_Models/Lenia_solver/lenia.ni` et
+  `NetBioDyn_Models/SmoothLife_solver/smoothlife.ni`, et les exemples magnétiques et mécaniques `NetBioDyn_Models/Ising_domains/ising_domains.ni`,
+  `NetBioDyn_Models/XY_spins/xy_spins.ni`, `NetBioDyn_Models/Lattice_gas/lattice_gas.ni` et `NetBioDyn_Models/Membrane_wave/membrane_wave.ni` (vérifiés par
   `verify_systems.py`, `verify_champ.py`, `verify_kernels.py`, `verify_dictyostelium.py`,
   `verify_dictyostelium_v2.py` et `verify_magnetic_mechanical.py`).
 
@@ -559,7 +559,7 @@ une case précise : le prototype n'accepte pas encore de compteur devant cette f
 cases du rectangle, coins inclus — une bande d'une ligne s'écrit donc
 `Bande in rect (0, 1)-(23, 1)`, en une instruction. Les valeurs initiales des propriétés
 viennent du défaut du type ; pour un mélange aléatoire, une règle de comportement au
-premier pas fait `set PROP rand(...)` (voir `scripts/turing.ni`).
+premier pas fait `set PROP rand(...)` (voir `NetBioDyn_Models/TuringMachine/turing.ni`).
 
 ## 9. Ce que le prototype ne fait pas encore
 

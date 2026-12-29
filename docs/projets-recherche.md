@@ -1,0 +1,97 @@
+# Projets de recherche NISMA
+
+Un projet de recherche réunit, dans un dossier de `NetBioDyn_Models/`, le code NISMA (`.ni`), le
+modèle compilé (`.nbd2`) et les ressources qui s'y rattachent (documentation, images, PDF,
+bibliographie…). L'atelier NISMA lit ces projets : la liste déroulante « exemples » propose les
+projets qui portent un script, et l'onglet **Projet** (panneau de droite) affiche leurs fichiers.
+
+## 1. Arborescence
+
+```
+NetBioDyn_Models/
+  <Projet>/
+    <Projet>.xml          description du projet (obligatoire)
+    <Projet>.ni           script NISMA (optionnel : un projet peut n'être qu'un modèle)
+    <Projet>.nbd2         modèle compilé (ou <Projet>.netbiodyn historique)
+    README.md             documentation libre (optionnel)
+    figure.png            ressource (optionnel)
+    article.pdf           ressource (optionnel)
+    references.bib        ressource (optionnel)
+  Old_Models/
+    <AncienProjet>/       modèles NetBioDyn non portables vers NISMA (archivés)
+```
+
+- Le nom du dossier est l'identifiant du projet (`GoL_Engine`, `Dictyostelium_hybrid_v2`…).
+- Tous les fichiers d'un projet vivent à plat dans son dossier (pas de sous-dossier).
+- `Old_Models/` contient les modèles `.netbiodyn` de l'ancien NetBioDyn, non portables vers
+  NISMA : ils gardent leur description XML et restent consultables, mais ne sont pas proposés
+  comme exemples.
+
+## 2. Fichier XML du projet
+
+Le XML décrit le projet et **la liste de ses fichiers associés** (le script `.ni` en premier).
+Un fichier n'est visible dans l'atelier que s'il est déclaré dans ce fichier.
+
+```xml
+<?xml version="1.0" encoding="utf-8"?>
+<project id="Ising_domains" title="Ising — croissance de domaines" script="ising_domains.ni">
+  <description>Ising zéro température (majorité 8 voisins) : deux types de spins…</description>
+  <files>
+    <file name="ising_domains.ni" kind="script"/>
+    <file name="Ising_domains.nbd2" kind="model"/>
+    <file name="README.md" kind="documentation"/>
+    <file name="domaines.png" kind="image"/>
+  </files>
+</project>
+```
+
+| Attribut / élément | Rôle |
+|---|---|
+| `id` | identifiant du projet (nom du dossier) |
+| `title` | titre lisible, affiché dans l'onglet Projet et la liste des exemples |
+| `script` | nom du fichier `.ni` compilé par l'atelier (facultatif) |
+| `description` | description courte |
+| `files/file/@name` | nom du fichier dans le dossier du projet |
+| `files/file/@kind` | nature du fichier (voir §4) |
+
+## 3. Ajouter un projet à la main
+
+1. Créer `NetBioDyn_Models/<Projet>/`.
+2. Y déposer le script `<Projet>.ni` (et le modèle compilé si disponible).
+3. Écrire `<Projet>.xml` avec la liste des fichiers.
+4. (Optionnel) déposer un `README.md`, des images, etc., et les déclarer dans `<files>`.
+
+## 4. Types de fichiers acceptés et utiles
+
+L'atelier ouvre sans conversion tout ce qui suit (onglet **Projet**) :
+
+| Nature (`kind`) | Extensions | Ce que l'atelier en fait |
+|---|---|---|
+| `script` | `.ni` | texte + bouton « Ouvrir dans l'éditeur » |
+| `model` | `.nbd2`, `.netbiodyn` | texte (JSON) pour inspection ; le `.nbd2` est aussi ce que produit « Enregistrer sous » |
+| `documentation` | `.md` | texte (Markdown source) |
+| `image` | `.png`, `.jpg`, `.jpeg`, `.gif`, `.svg`, `.webp` | image affichée dans l'onglet |
+| `pdf` | `.pdf` | PDF affiché dans un cadre |
+| `bibliography` | `.bib`, `.bibtex` | texte (BibTeX) |
+| `diagram` | `.puml`, `.plantuml` | texte (PlantUML, à rendre hors atelier) |
+| `data` | `.csv`, `.json` | texte |
+| `text` | `.txt`, `.xml` | texte |
+| `link` | `.url`, `.webloc` | texte (l'URL est lisible et cliquable dans le fichier) |
+| `code` | `.py` | texte (scripts d'analyse, générateurs) |
+| `notebook` | `.ipynb` | texte (JSON) |
+| `resource` | autre | texte si lisible, sinon ignoré |
+
+Recommandations : `README.md` pour la description du travail, `.bib` pour la bibliographie,
+`.png`/`.svg` pour les figures, `.pdf` pour un article ou une fiche, `.puml` pour un diagramme de
+classes ou de séquence, `.url` pour un lien (article, jeu de données, dépôt) et `.csv` pour un
+export de mesures.
+
+## 5. Service et export statique
+
+- `GET /api/projects` — liste des projets (`id`, `title`, `description`, `script`, `archived`,
+  `files` avec `name`, `kind`, `size`).
+- `GET /api/project/{id}/file/{name}` — fichier déclaré du projet, servi avec son type MIME
+  (image, PDF, texte). Un fichier non déclaré ou hors du dossier répond 404.
+- `GET /api/examples` — projets portant un script `.ni` (`name`, `title`, `project`, `source`).
+- En export statique (`--export-static`), les mêmes informations sont écrites dans
+  `data/projects.json`, `data/examples.json` et les fichiers copiés sous `projects/<id>/`.

@@ -284,7 +284,7 @@ valeurs d'action du niveau naturel), les écritures NetBioDyn `get(P, NOM)` et
 `m - n`, `m * n`, `m * v`, `v * m`, scalaire, `transpose(m)`, `det(m)`, `inverse(m)`,
 `abs(m)` = déterminant) sont celles du moteur NetBioDyn.
 
-Exemple complet : `scripts/variables.ni`.
+Exemple complet : `NetBioDyn_Models/Variables/variables.ni`.
 
 ## 5quater. systems — systèmes d'équations et noyaux
 
@@ -346,7 +346,7 @@ champ. Le comptage d'agents utilise une seule fonction, `count` : autour d'une c
 `onAgent({ids})` / `onAgent({ids}, dx, dy)` testent une liste de types. Dans une
 EDO sur variables globales ou une formule d'export, `count(id)` et `count({ids})` comptent les
 agents des types dans toute la grille et `count(-1)` tous les agents. Les anciens noms d'export `population` et
-`totalAgents` sont migrés au chargement vers `count`. Exemple complet : `scripts/turing_spots.ni`
+`totalAgents` sont migrés au chargement vers `count`. Exemple complet : `NetBioDyn_Models/Turing_spots/turing_spots.ni`
 (variables `Du` et `Dv`).
 
 **Opérateurs spatiaux (EDP seulement).** Outre `laplacian champ` (laplacien à cinq points,
@@ -358,11 +358,11 @@ pas de grille 1, parois du champ respectées), le moteur expose `gradx(champ)` e
 premiers arguments sont des champs). Exemple : `d(n)/dt = D_n * laplacian(n) +
 chemotaxis(n, cAMP, chi, g0)`. Ces opérateurs sont refusés dans une EDO, un système Champ
 ou un noyau. Le notebook 14 (Dictyostelium) est porté par
-`scripts/dictyostelium_pde.ni` (EDP continue) et `scripts/dictyostelium_hybrid.ni`
+`NetBioDyn_Models/Dictyostelium_pde/dictyostelium_pde.ni` (EDP continue) et `NetBioDyn_Models/Dictyostelium_hybrid/dictyostelium_hybrid.ni`
 (oscillateur FHN `act`/`rep` par amibe + champ `cAMP` diffusant avec sécrétion pulsatile,
 carte `devMap` d'hétérogénéité développementale, chimiotaxie sur `rep <= 0` ; voir
 `docs/dictyostelium-modele-hybride.md`), avec sa variante zoomée
-`scripts/dictyostelium_hybrid_v2.ni` (`dx = 0.5`, grille 100 × 100, 1500 amibes ;
+`NetBioDyn_Models/Dictyostelium_hybrid_v2/dictyostelium_hybrid_v2.ni` (`dx = 0.5`, grille 100 × 100, 1500 amibes ;
 `docs/dictyostelium-modele-hybride-v2.md`) ; tests `verify_dictyostelium.py` et
 `verify_dictyostelium_v2.py`.
 
@@ -370,8 +370,8 @@ Défauts des noyaux : Lenia `radius 13`, `core polynomial`, `rank 1`, `beta [1.0
 `growth gaussian`, `mu 0.15`, `sigma 0.015` ; SmoothLife `inner 3`, `outer 9`,
 `birth 0.278 0.365`, `survival 0.267 0.445`, `alpha 0.028 0.147`. Dans le fichier
 produit, la collection est `model.equationSystems` ; les identifiants suivent l'ordre de
-déclaration (0 omis). Exemples complets : `scripts/systems_demo.ni`, `scripts/champ_formule.ni`, et les modèles portés
-`scripts/lenia.ni` et `scripts/smoothlife.ni` (`verify_systems.py`, `verify_champ.py`,
+déclaration (0 omis). Exemples complets : `NetBioDyn_Models/Systems_demo/systems_demo.ni`, `NetBioDyn_Models/Champ_formule/champ_formule.ni`, et les modèles portés
+`NetBioDyn_Models/Lenia_solver/lenia.ni` et `NetBioDyn_Models/SmoothLife_solver/smoothlife.ni` (`verify_systems.py`, `verify_champ.py`,
 `verify_kernels.py`).
 
 La variante mécanique (`system 0 kind …`) n'est pas acceptée : seule la forme naturelle
@@ -863,7 +863,7 @@ Chaque forme se développe en `IsActive(code, id)` combinés par `&&` (`active`)
 s'écrivent que dans la condition d'un modificateur, pas dans une condition de
 comportement (erreur explicite). Un label vide ou inconnu est refusé.
 
-`scripts/labels.ni` est la démo complète ; `NISMA_Lang/tests/verify_labels.py` contrôle les
+`NetBioDyn_Models/Labels/labels.ni` est la démo complète ; `NISMA_Lang/tests/verify_labels.py` contrôle les
 six types d'objets, le sous-label, la condition `@init is active` et l'exclusion `without`.
 
 ## 11. Polymorphisme par les tags
@@ -1123,17 +1123,17 @@ blocs nommés, une règle multiligne, un modificateur périodique, l'état initi
 Un prototype du **niveau naturel** vit dans `NISMA_Lang/` ; `GUIDE.md` en est le mode
 d'emploi. Deux scripts compilent et ont été vérifiés :
 
-- `scripts/game_of_life.ni` — 2 comportements ; les tables de vérité sont identiques à
+- `NetBioDyn_Models/GoL_Engine/game_of_life.ni` — 2 comportements ; les tables de vérité sont identiques à
   celles du modèle de référence `GoL Engine.nbd2`, et la grille animée 60 générations par
   les seuls prédicats produits suit Conway sans divergence ;
-- `scripts/immunity.ni` — type abstrait, tag, champ, blocs ; `Immune -> ActImmune`
+- `NetBioDyn_Models/Immunity/immunity.ni` — type abstrait, tag, champ, blocs ; `Immune -> ActImmune`
   s'étend en 2 comportements, `Cell -> Debris` en 3 (un agent concret qui a des sous-types
   désigne aussi ceux-ci).
-- `scripts/capteurs.ni` — mesures, géométrie et export : le script de démonstration des
+- `NetBioDyn_Models/Capteurs/capteurs.ni` — mesures, géométrie et export : le script de démonstration des
   sections `# measures`, `# geometries` et `# exports` (§5bis) ;
-- `scripts/variables.ni` — variables globales typées, propriétés vecteurs/matrices et
+- `NetBioDyn_Models/Variables/variables.ni` — variables globales typées, propriétés vecteurs/matrices et
   accès `get(P, nom)` / `set(P, nom, valeur)` (§5ter).
-- `scripts/systems_demo.ni` — systèmes d'équations (agent, variables, champs, noyaux
+- `NetBioDyn_Models/Systems_demo/systems_demo.ni` — systèmes d'équations (agent, variables, champs, noyaux
   Lenia/SmoothLife) et conditions initiales (§5quater), vérifié par
   `NISMA_Lang/tests/verify_systems.py`.
 - Le tiret de tête des objets n'est plus requis : les scripts et tutoriels sont écrits
@@ -1173,7 +1173,7 @@ ainsi qu'un biologiste décrit un phénomène : il raconte un **processus** — 
 passe par des états, y reste un certain temps, agit sur son voisinage, puis en sort.
 
 Le prototype accepte une section `# process` qui décrit exactement cela. Exemple complet,
-compilé et vérifié (`scripts/infection.ni`) :
+compilé et vérifié (`NetBioDyn_Models/Infection/infection.ni`) :
 
 ```
 # process Cell
@@ -1253,7 +1253,7 @@ que le langage accepte.
 | File d'échéances partagée | deux agents réveillés à des dates entrelacées, l'ordre changeant le résultat | — | **refusé** |
 | Temps réel | `after 3.5 seconds` | — | **refusé** |
 
-Le rythme d'un état se vérifie : `scripts/cycle.ni` déclare une cellule qui ne s'active que
+Le rythme d'un état se vérifie : `NetBioDyn_Models/Cycle/cycle.ni` déclare une cellule qui ne s'active que
 tous les 3 pas et reste active 2 pas ; `verify_cycle.py` rejoue le modèle compilé et mesure
 les écarts réels — `[3, 3, 3, 3, 3, 3, 3]` — et la durée de chaque activation — 2 pas.
 

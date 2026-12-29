@@ -784,3 +784,28 @@ main {
   color: #ffedd5;
   border-bottom-color: #9a3412;
 }
+
+/* ---------------------------------------------------------------- onglet Projet */
+
+.project-head { margin-bottom: 0.6rem; }
+.project-title { font-weight: 700; }
+.project-desc { margin: 0.3rem 0 0; color: #444; font-size: 0.85rem; }
+.project-archived { margin: 0.3rem 0 0; color: #a45; font-size: 0.8rem; }
+.project-files { list-style: none; margin: 0; padding: 0; }
+.project-files li { margin: 0.15rem 0; }
+.project-file {
+  display: block; width: 100%; text-align: left; cursor: pointer;
+  background: #f6f6f6; border: 1px solid #ddd; border-radius: 3px;
+  padding: 0.3rem 0.5rem; font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 0.82rem;
+}
+.project-file:hover { background: #eef; }
+.project-file.active { background: #e6ecff; border-color: #9ab; }
+.project-viewer { margin-top: 0.8rem; }
+.project-image { max-width: 100%; border: 1px solid #ddd; }
+.project-pdf { width: 100%; height: 32rem; border: 1px solid #ddd; }
+.project-text {
+  max-height: 28rem; overflow: auto; margin: 0.4rem 0 0; padding: 0.5rem;
+  background: #fafafa; border: 1px solid #ddd; border-radius: 3px;
+  font-size: 0.78rem; white-space: pre-wrap;
+}
+.project-open-script { cursor: pointer; margin-bottom: 0.2rem; }

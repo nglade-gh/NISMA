@@ -18,6 +18,18 @@ Lancer l'atelier :
 
 ---
 
+
+## Projets de recherche
+
+Depuis NISMA, chaque modèle vit dans un **projet de recherche** : un dossier de
+`NetBioDyn_Models/<Projet>/` contenant le script `.ni`, le modèle compilé `.nbd2` et, en option,
+un `README.md`, des images, un PDF, une bibliographie `.bib`, un diagramme `.puml`, un lien
+`.url`… Chaque projet est décrit par `<Projet>.xml` (titre, description, script, liste des
+fichiers associés). Les modèles `.netbiodyn` non portables sont rangés dans
+`NetBioDyn_Models/Old_Models/`. L'atelier NISMA propose les projets à script dans la liste des
+exemples et un onglet **Projet** qui liste et ouvre leurs fichiers. Détail, schéma XML et types
+de fichiers acceptés : `docs/projets-recherche.md`.
+
 ## 1. Architecture du projet
 
 ```
@@ -200,10 +212,10 @@ nouvelles clés (formes, cibles, colonnes, blocs, transferts, parois, graine).
 - `# exports` : `file "nom.csv"` (obligatoire), `separator`, `decimal`, `predicate`, et
   `column NOM` pour les sources `step`, `total_agents`, `agent_count`, `agent_position_x`,
   `agent_position_y`, `agent_property`, `measure`, `field`, `formula`.
-- Exemple complet : `scripts/capteurs.ni` ; syntaxe détaillée dans `LANGAGE.md` §5bis et
+- Exemple complet : `NetBioDyn_Models/Capteurs/capteurs.ni` ; syntaxe détaillée dans `LANGAGE.md` §5bis et
   `GUIDE.md` §3bis. Les identifiants (`id`) suivent l'ordre de déclaration sauf `id N`.
 
-Vérification : compilation de `scripts/capteurs.ni` vers un `.nbd2` contenant les trois
+Vérification : compilation de `NetBioDyn_Models/Capteurs/capteurs.ni` vers un `.nbd2` contenant les trois
 collections, contrôle des clés produites, et compilation des scripts existants sans
 tiret.
 
@@ -228,11 +240,11 @@ propriété. NISMA s'aligne :
 - Conditions : `get(P, nom)` (ou comparé à un nombre, un booléen, une chaîne) dans `# model`
   et les modificateurs `when ... everywhere`. Actions et méta-actions : `set(P, nom, valeur)`
   dans les comportements et les modificateurs.
-- Exemple : `scripts/variables.ni` ; documentation : `LANGAGE.md` §5ter, `GUIDE.md` §3ter,
+- Exemple : `NetBioDyn_Models/Variables/variables.ni` ; documentation : `LANGAGE.md` §5ter, `GUIDE.md` §3ter,
   `GLOSSAIRE.md`, tutoriel `06-variables-et-matrices.md`.
 
 Vérification : `dotnet build NISMA.sln` (0 erreur, 0 avertissement), compilation de
-`scripts/variables.ni` et contrôle des clés `model.variables`, `properties[].type`, formules
+`NetBioDyn_Models/Variables/variables.ni` et contrôle des clés `model.variables`, `properties[].type`, formules
 `get(P, "nom")` et actions `set(P, "nom", valeur)`.
 
 ### 2.13 Propriétés en condition et en action, déplacement, aléatoire (2026-12-18)
@@ -246,10 +258,10 @@ Vérification : `dotnet build NISMA.sln` (0 erreur, 0 avertissement), compilatio
 - `# start` : nouvelle forme `Agent in rect (x1, y1)-(x2, y2)` qui remplit toutes les cases du
   rectangle, coins inclus ; une bande horizontale s'écrit en une instruction
   (`Bande in rect (0, 1)-(23, 1)`).
-- Démos : `scripts/turing.ni` (bande non torique, un seul type `Bande` à propriété booléenne,
+- Démos : `NetBioDyn_Models/TuringMachine/turing.ni` (bande non torique, un seul type `Bande` à propriété booléenne,
   tête textuelle à quatre états, mouvements gauche/droite, `# start` en `in rect`,
   initialisation aléatoire par `rand`, modificateur sur la variable globale `fini`) et
-  `scripts/mass_geom2.ni`.
+  `NetBioDyn_Models/Mass_geom2/mass_geom2.ni`.
 - Audit des actions, méta-actions et prédicats de NF face à NISMA : `docs/actions-predicats-nf.md`
   (naturel, mécanique, liste fermée de ce qui reste au niveau mécanique).
 - Atelier (`NISMA_Ide`) : « Télécharger » devient « Enregistrer sous » — sélecteur natif,
@@ -257,7 +269,7 @@ Vérification : `dotnet build NISMA.sln` (0 erreur, 0 avertissement), compilatio
 
 Vérification : `dotnet build NISMA.sln` (0 erreur, 0 avertissement) ; `verify_turing.py`,
 `verify_mass_geom2.py`, `verify_variables.py` et les autres `verify_*.py` passent ;
-`scripts/turing.ni` simulé dans le moteur Centyllion (NF) ramène tous les TRUE à gauche.
+`NetBioDyn_Models/TuringMachine/turing.ni` simulé dans le moteur Centyllion (NF) ramène tous les TRUE à gauche.
 
 ---
 
@@ -305,7 +317,7 @@ l'éteint lui-même dans le `.nbd2` par `Set(M, id, OFF)` (id = rang du modifica
 premier). `self` est refusé hors d'un modificateur (message explicite). `ModifierDecl.Actions`
 est une liste, `Parser.ActionsText` sépare sur `;` comme pour les comportements,
 `Compiler.AddModifiers` joint les `CompileAction(..., modifierId: index)`. La démo
-`scripts/turing.ni` s'éteint après avoir éteint le bloc `machine` (`deactivate machine ;
+`NetBioDyn_Models/TuringMachine/turing.ni` s'éteint après avoir éteint le bloc `machine` (`deactivate machine ;
 deactivate self`) ; `verify_turing.py` contrôle `Set(M, 0, OFF)`.
 
 ### 2.17 Labels `@nom` : ensembles nommés et portée par indentation (2026-12-19)
@@ -324,7 +336,7 @@ deactivate self`) ; `verify_turing.py` contrôle `Set(M, 0, OFF)`.
   `Rule`, `ModifierDecl`, `FieldDecl`, `MeasureDecl`, `GeometryDecl`, `ExportDecl`,
   `TransitionDecl`, `StateReactionDecl` ; `Compiler` : `_labelInfos` / `_labelMembers`,
   actions compilées en seconde passe (`CompilePendingActions`) pour les références avant,
-  `without` vérifie la descendance. Tests : `scripts/labels.ni` + `verify_labels.py` ;
+  `without` vérifie la descendance. Tests : `NetBioDyn_Models/Labels/labels.ni` + `verify_labels.py` ;
   vérifié dans le moteur NF (champ, mesure, géométrie, export, comportements, modificateurs).
 - Conditions : dans la condition d'un modificateur, `@label is active` (tous actifs),
   `@label is inactive` (aucun actif) ou `@label is partially active` (mélange) se développe
@@ -347,26 +359,26 @@ deactivate self`) ; `verify_turing.py` contrôle `Set(M, 0, OFF)`.
   les champs cibles sont référencés par leur id, les états ODE par le nom de propriété ou de
   variable. Les expressions sont transmises telles quelles, la validation sémantique reste
   dans NF ; les variables globales de `# variables` y sont lisibles par leur nom nu
-  (`Du * laplacian(U)` dans `scripts/turing_spots.ni`) ou par `get(P, nom)`.
+  (`Du * laplacian(U)` dans `NetBioDyn_Models/Turing_spots/turing_spots.ni`) ou par `get(P, nom)`.
 - `Syntax.cs`, `Lexer.cs`, `Parser.cs`, `Compiler.cs` : lexèmes et grammaire de la section,
   construction de l'AST puis sérialisation JSON ; `NISMA_Ide/wwwroot/app.js` : coloration et
-  autocomplétion. Exemples `scripts/systems_demo.ni`, `scripts/champ_formule.ni`, modèles portés `scripts/lenia.ni`,
-  `scripts/smoothlife.ni`, réaction-diffusion `scripts/turing_spots.ni` et Dictyostelium
-  `scripts/dictyostelium_pde.ni` (EDP continue, opérateur `chemotaxis`) et
-  `scripts/dictyostelium_hybrid.ni` (centres pulsatiles : FHN par amibe, cAMP extracellulaire,
+  autocomplétion. Exemples `NetBioDyn_Models/Systems_demo/systems_demo.ni`, `NetBioDyn_Models/Champ_formule/champ_formule.ni`, modèles portés `NetBioDyn_Models/Lenia_solver/lenia.ni`,
+  `NetBioDyn_Models/SmoothLife_solver/smoothlife.ni`, réaction-diffusion `NetBioDyn_Models/Turing_spots/turing_spots.ni` et Dictyostelium
+  `NetBioDyn_Models/Dictyostelium_pde/dictyostelium_pde.ni` (EDP continue, opérateur `chemotaxis`) et
+  `NetBioDyn_Models/Dictyostelium_hybrid/dictyostelium_hybrid.ni` (centres pulsatiles : FHN par amibe, cAMP extracellulaire,
   carte `devMap` d'hétérogénéité développementale, spirales et agrégation ; doc
-  `docs/dictyostelium-modele-hybride.md`) et `scripts/dictyostelium_hybrid_v2.ni` (zoom
+  `docs/dictyostelium-modele-hybride.md`) et `NetBioDyn_Models/Dictyostelium_hybrid_v2/dictyostelium_hybrid_v2.ni` (zoom
   `dx = 0.5`, grille 100 × 100, 1500 amibes ; doc `docs/dictyostelium-modele-hybride-v2.md`),
   et les exemples magnétiques et
-  mécaniques `scripts/ising_domains.ni`, `scripts/xy_spins.ni`, `scripts/lattice_gas.ni` et
-  `scripts/membrane_wave.ni`, tests `NISMA_Lang/tests/verify_systems.py`,
+  mécaniques `NetBioDyn_Models/Ising_domains/ising_domains.ni`, `NetBioDyn_Models/XY_spins/xy_spins.ni`, `NetBioDyn_Models/Lattice_gas/lattice_gas.ni` et
+  `NetBioDyn_Models/Membrane_wave/membrane_wave.ni`, tests `NISMA_Lang/tests/verify_systems.py`,
   `NISMA_Lang/tests/verify_champ.py`, `NISMA_Lang/tests/verify_kernels.py`,
   `NISMA_Lang/tests/verify_turing_spots.py`, `NISMA_Lang/tests/verify_dictyostelium.py`,
   `NISMA_Lang/tests/verify_dictyostelium_v2.py`,
   `NISMA_Lang/tests/verify_magnetic_mechanical.py`, `NISMA_Lang/tests/verify_texte_vivant.py`
   et `NISMA_Lang/tests/verify_texte_vivant_auto.py`, `verify_texte_sans_masque.py` et
-  `verify_texte_amorce.py` (exemples `scripts/texte_vivant.ni`, `scripts/texte_vivant_auto.ni`,
-  `scripts/texte_sans_masque.ni` et `scripts/texte_amorce.ni`, générés par
+  `verify_texte_amorce.py` (exemples `NetBioDyn_Models/Texte_vivant/texte_vivant.ni`, `NetBioDyn_Models/Texte_vivant_auto/texte_vivant_auto.ni`,
+  `NetBioDyn_Models/Texte_sans_masque/texte_sans_masque.ni` et `NetBioDyn_Models/Texte_amorce/texte_amorce.ni`, générés par
   `scripts/gen_texte*.py`, doc `docs/texte-vivant.md`). Les `.nbd2` d'exemple sont rangés dans `NetBioDyn_Models/`.
 - Documentation : `LANGAGE.md` (§ `# systems`, noyaux, conditions initiales), `GUIDE.md`,
   `GLOSSAIRE.md`.
@@ -675,7 +687,7 @@ Fichier `models/nisma_format.json` :
 dotnet build NISMA_Core/NISMA_Core.csproj
 
 # Compiler un script NISMA en modèle .nbd2
-dotnet run --project NISMA_Lang -- scripts/game_of_life.ni -o game_of_life.nbd2
+dotnet run --project NISMA_Lang -- NetBioDyn_Models/GoL_Engine/game_of_life.ni -o game_of_life.nbd2
 
 # L'atelier web (coloration, compilation, téléchargement)
 dotnet run --project NISMA_Ide

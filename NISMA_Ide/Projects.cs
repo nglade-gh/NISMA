@@ -1,0 +1,133 @@
+using System.Globalization;
+using System.Xml.Linq;
+
+namespace NISMA_Ide;
+
+/// <summary>Fichier joint d'un projet de recherche (nom, nature, taille).</summary>
+public sealed record ProjectFileInfo(string Name, string Kind, long Size);
+
+/// <summary>
+/// Projet de recherche NISMA : un dossier de `NetBioDyn_Models/` décrit par `&lt;Id&gt;.xml`
+/// (titre, description, script .ni, fichiers associés). Les modèles non portables sont rangés
+/// sous `NetBioDyn_Models/Old_Models/` et marqués <c>Archived</c>.
+/// </summary>
+public sealed record ProjectInfo(
+    string Id, string Title, string Description, string Script, bool Archived,
+    IReadOnlyList<ProjectFileInfo> Files);
+
+/// <summary>
+/// Accès en lecture au dossier des projets (NetBioDyn_Models) et à leurs fichiers.
+/// Un fichier n'est servi que s'il est déclaré dans le XML du projet : aucun chemin libre.
+/// </summary>
+public static class Projects
+{
+    /// <summary>Dossier `NetBioDyn_Models` : deux niveaux au-dessus de NISMA_Ide.</summary>
+    public static string? Folder(string contentRoot)
+    {
+        var directory = Path.GetFullPath(Path.Combine(contentRoot, "..", "..", "NetBioDyn_Models"));
+        return Directory.Exists(directory) ? directory : null;
+    }
+
+    public static List<ProjectInfo> All(string contentRoot)
+    {
+        var root = Folder(contentRoot);
+        var projects = new List<ProjectInfo>();
+        if (root is null) return projects;
+        foreach (var directory in Directory.EnumerateDirectories(root).OrderBy(path => path, StringComparer.Ordinal))
+        {
+            var name = Path.GetFileName(directory);
+            if (name == "Old_Models")
+            {
+                foreach (var archived in Directory.EnumerateDirectories(directory).OrderBy(path => path, StringComparer.Ordinal))
+                    Add(projects, archived, archived: true);
+                continue;
+            }
+            Add(projects, directory, archived: false);
+        }
+        return projects;
+    }
+
+    public static ProjectInfo? Find(string contentRoot, string id)
+    {
+        if (string.IsNullOrEmpty(id) || id.IndexOfAny(new[] { '/', '\\', '.' }) >= 0) return null;
+        return All(contentRoot).FirstOrDefault(project => project.Id == id);
+    }
+
+    private static void Add(List<ProjectInfo> projects, string directory, bool archived)
+    {
+        var id = Path.GetFileName(directory);
+        var project = Parse(directory, id, archived);
+        if (project is not null) projects.Add(project);
+    }
+
+    private static ProjectInfo? Parse(string directory, string id, bool archived)
+    {
+        var descriptor = Path.Combine(directory, id + ".xml");
+        if (!File.Exists(descriptor)) return null;
+        try
+        {
+            var document = XDocument.Load(descriptor);
+            var root = document.Root;
+            if (root is null) return null;
+            var files = new List<ProjectFileInfo>();
+            foreach (var element in root.Element("files")?.Elements("file") ?? Enumerable.Empty<XElement>())
+            {
+                var name = (string?)element.Attribute("name");
+                if (string.IsNullOrWhiteSpace(name)) continue;
+                var path = Path.Combine(directory, name!);
+                if (!File.Exists(path)) continue;
+                var kind = (string?)element.Attribute("kind") ?? "resource";
+                files.Add(new ProjectFileInfo(name!, kind, new FileInfo(path).Length));
+            }
+            return new ProjectInfo(
+                id,
+                (string?)root.Attribute("title") ?? id,
+                (root.Element("description")?.Value ?? "").Trim(),
+                (string?)root.Attribute("script") ?? "",
+                archived,
+                files);
+        }
+        catch (Exception)
+        {
+            return null;
+        }
+    }
+
+    /// <summary>Chemin d'un fichier déclaré du projet, ou null (projet ou fichier inconnu).</summary>
+    public static string? ResolveFile(string contentRoot, string id, string name)
+    {
+        var project = Find(contentRoot, id);
+        if (project is null) return null;
+        if (project.Files.All(file => file.Name != name)) return null;
+        var root = Folder(contentRoot)!;
+        var directory = project.Archived
+            ? Path.Combine(root, "Old_Models", id)
+            : Path.Combine(root, id);
+        var path = Path.GetFullPath(Path.Combine(directory, name));
+        return File.Exists(path) ? path : null;
+    }
+
+    /// <summary>Type MIME servi pour un fichier du projet (texte par défaut, binaire pour les images/PDF).</summary>
+    public static string ContentType(string name) => Path.GetExtension(name).ToLowerInvariant() switch
+    {
+        ".png" => "image/png",
+        ".jpg" or ".jpeg" => "image/jpeg",
+        ".gif" => "image/gif",
+        ".svg" => "image/svg+xml",
+        ".webp" => "image/webp",
+        ".pdf" => "application/pdf",
+        ".json" => "application/json; charset=utf-8",
+        ".xml" => "application/xml; charset=utf-8",
+        ".csv" => "text/csv; charset=utf-8",
+        ".md" => "text/markdown; charset=utf-8",
+        _ => "text/plain; charset=utf-8",
+    };
+
+    /// <summary>La nature d'un fichier est-elle affichable comme texte dans l'EDI ?</summary>
+    public static bool IsText(string name) => Path.GetExtension(name).ToLowerInvariant() switch
+    {
+        ".ni" or ".md" or ".txt" or ".bib" or ".bibtex" or ".puml" or ".plantuml" or ".url"
+            or ".json" or ".xml" or ".csv" or ".py" or ".txt" => true,
+        _ => false,
+    };
+}

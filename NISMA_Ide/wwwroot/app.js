@@ -175,6 +175,7 @@
       tabs[j].classList.toggle('active', tabs[j].id === 'tab-' + name);
     }
     if (name === 'help') loadHelp();
+    if (name === 'project') renderProject();
   }
 
   // ---------------------------------------------------------------- compilation
@@ -484,6 +485,7 @@
     render();
     updateSendState();
     loadExamples();
+    loadProjects();
   }
 
   function returnToNetBioDyn() {
@@ -618,7 +620,119 @@
     var example = examples[Number(index)];
     if (!example) return;
     loadSourceText(example.source, example.name);
+    setProject(example.project || null);
   });
+
+  // ---------------------------------------------------------------- projet
+
+  var projectInfo = {};        // id -> { id, title, description, script, archived, files }
+  var currentProject = null;   // projet du script chargé (depuis la liste des exemples)
+  var projectOpened = null;    // fichier affiché dans l'onglet Projet
+
+  function projectUrl(id, name) {
+    return staticMode
+      ? 'projects/' + encodeURIComponent(id) + '/' + encodeURIComponent(name)
+      : 'api/project/' + encodeURIComponent(id) + '/file/' + encodeURIComponent(name);
+  }
+
+  function loadProjects() {
+    return fetch(staticMode ? 'data/projects.json' : 'api/projects')
+      .then(function (response) { return response.json(); })
+      .then(function (data) {
+        var list = (data && data.projects) || [];
+        projectInfo = {};
+        list.forEach(function (item) { projectInfo[item.id] = item; });
+        renderProject();
+      })
+      .catch(function () { projectInfo = {}; });
+  }
+
+  function setProject(id) {
+    currentProject = id && projectInfo[id] ? id : null;
+    projectOpened = null;
+    renderProject();
+  }
+
+  function fileViewerKind(name, kind) {
+    var ext = (name.match(/\.[A-Za-z0-9]+$/) || [''])[0].toLowerCase();
+    if (ext === '.png' || ext === '.jpg' || ext === '.jpeg' || ext === '.gif' || ext === '.svg' || ext === '.webp') return 'image';
+    if (ext === '.pdf') return 'pdf';
+    if (ext === '.ni') return 'script';
+    if (kind === 'script') return 'script';
+    return 'text';
+  }
+
+  function openProjectFile(name) {
+    projectOpened = name;
+    renderProject();
+    var viewer = document.getElementById('project-viewer');
+    var project = currentProject ? projectInfo[currentProject] : null;
+    if (!viewer || !project) return;
+    var url = projectUrl(project.id, name);
+    var kind = fileViewerKind(name, '');
+    if (kind === 'image') {
+      viewer.innerHTML = '';
+      var img = document.createElement('img');
+      img.className = 'project-image';
+      img.alt = name;
+      img.src = url;
+      viewer.appendChild(img);
+      return;
+    }
+    if (kind === 'pdf') {
+      viewer.innerHTML = '';
+      var frame = document.createElement('iframe');
+      frame.className = 'project-pdf';
+      frame.title = name;
+      frame.src = url;
+      viewer.appendChild(frame);
+      return;
+    }
+    viewer.innerHTML = '<p class="empty">lecture…</p>';
+    fetch(url).then(function (response) { return response.text(); }).then(function (text) {
+      if (projectOpened !== name) return;
+      viewer.innerHTML = '';
+      if (kind === 'script') {
+        var open = document.createElement('button');
+        open.className = 'project-open-script';
+        open.textContent = 'Ouvrir dans l\'éditeur';
+        open.addEventListener('click', function () { loadSourceText(text, 'projet : ' + name); });
+        viewer.appendChild(open);
+      }
+      var pre = document.createElement('pre');
+      pre.className = 'project-text';
+      pre.textContent = text;
+      viewer.appendChild(pre);
+    }).catch(function () {
+      viewer.innerHTML = '<p class="empty">fichier illisible.</p>';
+    });
+  }
+
+  function renderProject() {
+    var head = document.getElementById('project-head');
+    var list = document.getElementById('project-files');
+    if (!head || !list) return;
+    var project = currentProject ? projectInfo[currentProject] : null;
+    if (!project) {
+      head.innerHTML = '<p class="empty">Aucun projet associé : chargez un exemple (projet) ou écrivez un script.</p>';
+      list.innerHTML = '';
+      return;
+    }
+    head.innerHTML = '<div class="project-title">' + escapeHtml(project.title || project.id) + '</div>' +
+      (project.description ? '<p class="project-desc">' + escapeHtml(project.description) + '</p>' : '') +
+      (project.archived ? '<p class="project-archived">Modèle archivé (Old_Models).</p>' : '');
+    list.innerHTML = '';
+    (project.files || []).forEach(function (file) {
+      var li = document.createElement('li');
+      var button = document.createElement('button');
+      button.className = 'project-file' + (projectOpened === file.name ? ' active' : '');
+      button.textContent = file.name;
+      button.title = (file.kind || '') + ' · ' + Math.max(1, Math.round(file.size / 1024)) + ' Ko';
+      button.addEventListener('click', function () { openProjectFile(file.name); });
+      li.appendChild(button);
+      list.appendChild(li);
+    });
+  }
 
   // ---------------------------------------------------------------- événements
 

@@ -72,8 +72,16 @@ du répertoire parent. L'origine autorisée pour la session liée se règle par
   lit un `.ni` (ou `.txt`) sur disque, demande confirmation avant de remplacer un script non vide,
   puis le place dans l'éditeur. La sortie compilée précédente est invalidée : il faut recompiler
   avant de pouvoir l'envoyer ou l'enregistrer sous ce nouveau nom.
-- **Exemples** lus dans `NISMA/scripts/*.ni` — une seule source de vérité, le serveur ne
-  recopie rien ; charger un exemple invalide aussi l'ancienne sortie compilée.
+- **Exemples** = projets de recherche de `NetBioDyn_Models/` qui portent un script `.ni` (un
+  dossier par projet, décrit par `<Projet>.xml` ; voir `docs/projets-recherche.md`). La liste
+  déroulante affiche l'identifiant du projet ; charger un exemple invalide aussi l'ancienne
+  sortie compilée.
+- **Onglet Projet** (panneau de droite) : titre, description et **liste des fichiers joints** du
+  projet courant (script `.ni`, modèle `.nbd2`, `README.md`, images, PDF, `.bib`, `.puml`,
+  `.url`…). Un clic ouvre le fichier dans l'onglet : image affichée, PDF dans un cadre, texte
+  (`.md`, `.bib`, `.puml`, `.url`, `.csv`, `.json`…) dans un `<pre>` ; un `.ni` propose aussi
+  « Ouvrir dans l'éditeur ». Les fichiers servis sont ceux déclarés dans le XML (`GET
+  /api/projects`, `GET /api/project/{id}/file/{name}`).
 - **Persistance** du script courant dans `localStorage` ; un rechargement ne perd rien. Une
   session liée à NetBioDyn a son propre brouillon (`nisma.ide.session.<nonce>`) et s'ouvre sur un
   éditeur vide si aucune source ne lui a été transmise.
@@ -212,7 +220,8 @@ puis `NISMA_Ide --export-static` assemble le dossier en passant le `_framework` 
 
 - `index.html`, `app.css`, `app.js`, `nisma-wasm.js` (copie de `wwwroot`) ;
 - `_framework/` : runtime .NET + compilateur WASM (≈ 4,6 Mo décompressés, `dotnet.js` compris) ;
-- `data/` : `examples.json` (les `scripts/*.ni`), `help.json` (`GUIDE`, `LANGAGE`,
+- `data/` : `examples.json` (les projets à script), `projects.json` (tous les projets) et
+  `projects/<id>/` (leurs fichiers, pour l'onglet Projet), `help.json` (`GUIDE`, `LANGAGE`,
   `GLOSSAIRE` rendus par `Documentation.cs`), `tutorials.json` et `tutorials/<id>.json`,
   `about.json` ;
 - `nisma-config.json` : `{mode: "static", allowedReturnOrigins, about}` ; `app.js` le lit au

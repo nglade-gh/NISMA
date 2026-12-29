@@ -13,7 +13,7 @@ namespace SimCeur;
 /// </summary>
 public class Program
 {
-    private const string ReferencePath = "../../NetBioDyn_Models/coeur.netbiodyn";
+    private const string ReferencePath = "../../NetBioDyn_Models/Old_Models/coeur/coeur.netbiodyn";
 
     public static void Main()
     {

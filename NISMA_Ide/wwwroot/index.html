@@ -40,6 +40,7 @@
         <button data-tab="summary" class="active">Résumé</button>
         <button data-tab="json">.nbd2</button>
         <button data-tab="problems">Problèmes <span id="problemCount" class="badge hidden">0</span></button>
+        <button data-tab="project" title="Projet de recherche : fichiers joints (script, modèle, documentation, images, PDF…)">Projet</button>
         <button data-tab="assistant" id="assistant-tab-button" hidden>Assistant</button>
         <button data-tab="help">Aide</button>
       </nav>
@@ -52,6 +53,11 @@
       </div>
       <div class="tab" id="tab-problems">
         <ul id="problems"></ul>
+      </div>
+      <div class="tab" id="tab-project">
+        <div class="project-head" id="project-head"></div>
+        <ul class="project-files" id="project-files"></ul>
+        <div class="project-viewer" id="project-viewer"></div>
       </div>
       <div class="tab" id="tab-assistant" hidden>
         <div class="assistant-log" id="assistant-log">

@@ -13,7 +13,7 @@ namespace SimEco;
 /// </summary>
 public class Program
 {
-    private const string ReferencePath = "../../NetBioDyn_Models/eco.netbiodyn";
+    private const string ReferencePath = "../../NetBioDyn_Models/Old_Models/eco/eco.netbiodyn";
 
     public static void Main()
     {

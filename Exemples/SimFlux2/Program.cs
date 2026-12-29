@@ -13,7 +13,7 @@ namespace flux2;
 /// </summary>
 public class Program
 {
-    private const string ReferencePath = "../../NetBioDyn_Models/flux2.netbiodyn";
+    private const string ReferencePath = "../../NetBioDyn_Models/Old_Models/flux2/flux2.netbiodyn";
 
     public static void Main()
     {

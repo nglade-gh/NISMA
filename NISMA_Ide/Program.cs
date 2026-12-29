@@ -183,19 +183,45 @@ public static class Program
 
         // Exemples pris dans NISMA/scripts : une seule source de vérité, pas de copie
         // dans wwwroot qui dériverait au premier changement de syntaxe.
+        // Exemples = projets de recherche de NetBioDyn_Models qui portent un script .ni.
         app.MapGet("/api/examples", () =>
         {
-            var folder = Path.GetFullPath(Path.Combine(app.Environment.ContentRootPath, "..", "scripts"));
-            if (!Directory.Exists(folder)) return Results.Ok(Array.Empty<object>());
-            var examples = Directory.EnumerateFiles(folder, "*.ni")
-                .OrderBy(path => path, StringComparer.Ordinal)
-                .Select(path => new
+            var root = Projects.Folder(app.Environment.ContentRootPath);
+            if (root is null) return Results.Ok(Array.Empty<object>());
+            var examples = Projects.All(app.Environment.ContentRootPath)
+                .Where(project => project.Script.Length > 0 && !project.Archived)
+                .OrderBy(project => project.Id, StringComparer.Ordinal)
+                .Select(project =>
                 {
-                    name = Path.GetFileNameWithoutExtension(path),
-                    source = File.ReadAllText(path),
+                    var folder = Path.Combine(root, project.Id);
+                    var path = Path.Combine(folder, project.Script);
+                    return File.Exists(path)
+                        ? new
+                        {
+                            name = project.Id,
+                            title = project.Title,
+                            project = project.Id,
+                            source = File.ReadAllText(path),
+                        }
+                        : null;
                 })
+                .Where(item => item is not null)
                 .ToList();
             return Results.Ok(examples);
+        });
+
+        // Projets de recherche : liste (pour l'onglet Projet) et fichiers joints.
+        app.MapGet("/api/projects", () => Results.Ok(new
+        {
+            projects = Projects.All(app.Environment.ContentRootPath),
+        }));
+
+        app.MapGet("/api/project/{id}/file/{name}", (string id, string name) =>
+        {
+            var path = Projects.ResolveFile(app.Environment.ContentRootPath, id, name);
+            return path is null
+                ? Results.NotFound(new { ok = false, error = "fichier inconnu" })
+                : Results.File(path, Projects.ContentType(name));
         });
 
         // Aide du langage : les deux textes de référence du dépôt, rendus à la demande.

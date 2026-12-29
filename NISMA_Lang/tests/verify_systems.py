@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Vérifie le modèle compilé depuis scripts/systems_demo.ni.
+"""Vérifie le modèle compilé depuis NetBioDyn_Models/Systems_demo/systems_demo.ni.
 
 Contrôle la section # systems : cibles agent / variables / champ(s), équations
 dont le taux est conservé tel quel, noyaux Lenia et SmoothLife, identifiants et
@@ -28,7 +28,7 @@ def close(a, b):
 
 def main():
     if len(sys.argv) < 2:
-        fail("argument attendu : modèle .nbd2 compilé depuis scripts/systems_demo.ni")
+        fail("argument attendu : modèle .nbd2 compilé depuis NetBioDyn_Models/Systems_demo/systems_demo.ni")
     model = json.load(open(sys.argv[1], encoding="utf-8"))["model"]
 
     systems = model.get("equationSystems", [])

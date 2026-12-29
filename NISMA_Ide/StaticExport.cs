@@ -65,14 +65,36 @@ public static class StaticExport
         var dataDir = Path.Combine(target, "data");
         Directory.CreateDirectory(dataDir);
 
-        var scripts = Path.Combine(repo, "scripts");
-        var examples = Directory.Exists(scripts)
-            ? Directory.EnumerateFiles(scripts, "*.ni")
-                .OrderBy(path => path, StringComparer.Ordinal)
-                .Select(path => new Example(Path.GetFileNameWithoutExtension(path), File.ReadAllText(path)))
-                .ToList()
-            : new List<Example>();
+        // Exemples = projets de recherche de NetBioDyn_Models qui portent un script .ni.
+        var projectRoot = Projects.Folder(root);
+        var projectList = Projects.All(root);
+        var examples = new List<object>();
+        foreach (var project in projectList.Where(p => p.Script.Length > 0 && !p.Archived)
+                     .OrderBy(p => p.Id, StringComparer.Ordinal))
+        {
+            var scriptPath = Path.Combine(projectRoot!, project.Id, project.Script);
+            if (!File.Exists(scriptPath)) continue;
+            examples.Add(new { name = project.Id, title = project.Title, project = project.Id, source = File.ReadAllText(scriptPath) });
+        }
         WriteJson(Path.Combine(dataDir, "examples.json"), examples);
+        WriteJson(Path.Combine(dataDir, "projects.json"), new { projects = projectList });
+        // Fichiers des projets copiés tels quels (l'onglet Projet les lit en relatif).
+        if (projectRoot is not null)
+        {
+            var projectsTarget = Path.Combine(target, "projects");
+            if (Directory.Exists(projectsTarget)) Directory.Delete(projectsTarget, true);
+            Directory.CreateDirectory(projectsTarget);
+            foreach (var project in projectList)
+            {
+                var source = project.Archived
+                    ? Path.Combine(projectRoot, "Old_Models", project.Id)
+                    : Path.Combine(projectRoot, project.Id);
+                var destination = Path.Combine(projectsTarget, project.Id);
+                Directory.CreateDirectory(destination);
+                foreach (var file in project.Files)
+                    File.Copy(Path.Combine(source, file.Name), Path.Combine(destination, file.Name), true);
+            }
+        }
 
         WriteJson(Path.Combine(dataDir, "help.json"), new
         {
