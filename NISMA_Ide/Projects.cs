@@ -109,6 +109,38 @@ public static class Projects
         }
     }
 
+    /// <summary>Crée un projet : dossier, descripteur XML et, si fourni, le script .ni.</summary>
+    public static (ProjectInfo? Project, string? Error) Create(
+        string contentRoot, string? id, string? title, string? description, string? script, string? source)
+    {
+        var active = ProjectsFolder(contentRoot);
+        if (active is null) return (null, "dossier NetBioDyn_Models/Projects introuvable");
+        id = (id ?? "").Trim();
+        if (!System.Text.RegularExpressions.Regex.IsMatch(id, "^[A-Za-z0-9][A-Za-z0-9_-]*$"))
+            return (null, "identifiant de projet invalide");
+        var directory = Path.Combine(active, id);
+        if (System.IO.Directory.Exists(directory)) return (null, "projet déjà existant : " + id);
+        var scriptName = string.IsNullOrWhiteSpace(script) ? id + ".ni" : Path.GetFileName(script);
+        if (!scriptName.EndsWith(".ni", StringComparison.OrdinalIgnoreCase)) scriptName = id + ".ni";
+        System.IO.Directory.CreateDirectory(directory);
+        var files = new List<XElement>();
+        if (source is not null)
+        {
+            File.WriteAllText(Path.Combine(directory, scriptName), source);
+            files.Add(new XElement("file", new XAttribute("name", scriptName), new XAttribute("kind", "script")));
+        }
+        var document = new XDocument(
+            new XDeclaration("1.0", "utf-8", null),
+            new XElement("project",
+                new XAttribute("id", id),
+                new XAttribute("title", string.IsNullOrWhiteSpace(title) ? id : title),
+                new XAttribute("script", source is null ? "" : scriptName),
+                new XElement("description", description ?? ""),
+                new XElement("files", files)));
+        document.Save(Path.Combine(directory, id + ".xml"));
+        return (Parse(directory, id, false), null);
+    }
+
     /// <summary>Chemin d'un fichier déclaré du projet, ou null (projet ou fichier inconnu).</summary>
     public static string? ResolveFile(string contentRoot, string id, string name)
     {

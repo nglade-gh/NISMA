@@ -93,7 +93,18 @@ Recommandations : `README.md` pour la description du travail, `.bib` pour la bib
 classes ou de séquence, `.url` pour un lien (article, jeu de données, dépôt) et `.csv` pour un
 export de mesures.
 
-## 5. Service et export statique
+## 5. Ouvrir un projet dans l'atelier
+
+- **Dossier** : « Ouvrir un dossier… » sur `NetBioDyn_Models/Projects/<Projet>/` → l'explorateur
+  montre tout le dossier, l'onglet Projet lit les fichiers (URLs blob locales) et charge le `.ni`.
+- **Descripteur** : « Ouvrir un projet (.xml)… » lit `<Projet>.xml` (titre, description, liste
+  des fichiers déclarés) ; cliquer un fichier demande d'ouvrir le dossier.
+- **Script seul** : un `.ni` chargé hors projet déclenche la proposition de créer le projet
+  (`<Id>` = nom du script) ; `POST /api/projects/create {id, title, description, script, source}`
+  crée le dossier, le descripteur et le script (201), refuse un identifiant invalide ou un
+  projet existant (400).
+
+## 6. Service et export statique
 
 - `GET /api/projects` — liste des projets (`id`, `title`, `description`, `script`, `archived`,
   `files` avec `name`, `kind`, `size`).

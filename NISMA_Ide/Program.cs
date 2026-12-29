@@ -210,6 +210,18 @@ public static class Program
             return Results.Ok(examples);
         });
 
+        // Création d'un projet de recherche : un script .ni hors projet reçoit son dossier et son
+        // descripteur XML (la notion de projet de recherche est imposée).
+        app.MapPost("/api/projects/create", (CreateProjectRequest request) =>
+        {
+            var contentRoot = app.Environment.ContentRootPath;
+            var (project, error) = Projects.Create(contentRoot, request.Id, request.Title,
+                request.Description, request.Script, request.Source);
+            return project is null
+                ? Results.Json(new { ok = false, error }, statusCode: 400)
+                : Results.Json(new { ok = true, project }, statusCode: 201);
+        });
+
         // Projets de recherche : liste (pour l'onglet Projet) et fichiers joints.
         app.MapGet("/api/projects", () => Results.Ok(new
         {
@@ -624,3 +636,5 @@ public static class Program
             if (now > pair.Value.Expires) Handoffs.TryRemove(pair.Key, out _);
     }
 }
+
+internal sealed record CreateProjectRequest(string? Id, string? Title, string? Description, string? Script, string? Source);

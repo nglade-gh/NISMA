@@ -76,6 +76,11 @@ du répertoire parent. L'origine autorisée pour la session liée se règle par
   (un dossier par projet, décrit par `<Projet>.xml` ; voir `docs/projets-recherche.md`). La liste
   déroulante affiche l'identifiant du projet ; charger un exemple invalide aussi l'ancienne
   sortie compilée.
+- **Ouvrir un projet** : bouton « Ouvrir un dossier… » (explorateur complet du dossier du
+  projet : `.ni`, XML, `README.md`, images, PDF… lus côté navigateur, rien n'est copié),
+  « Ouvrir un projet (.xml)… » (descripteur seul, les fichiers demandent le dossier), ou un `.ni`
+  chargé par « Ouvrir… » : s'il appartient à un projet, celui-ci s'affiche ; sinon NISMA propose
+  de créer le projet manquant (`POST /api/projects/create` : dossier, `<Projet>.xml` et script).
 - **Onglet Projet** (panneau de droite) : titre, description et **liste des fichiers joints** du
   projet courant (script `.ni`, modèle `.nbd2`, `README.md`, images, PDF, `.bib`, `.puml`,
   `.url`…). Un clic ouvre le fichier dans l'onglet : image affichée, PDF dans un cadre, texte

@@ -835,3 +835,6 @@ main {
 .project-markdown th, .project-markdown td { border: 1px solid #ccd; padding: 0.15rem 0.45rem; }
 .project-markdown th { background: #f2f4fa; }
 .project-markdown blockquote { margin: 0.4rem 0; padding: 0.2rem 0.6rem; border-left: 3px solid #b8c4e0; color: #334; }
+
+.project-actions { display: flex; gap: 0.4rem; margin-bottom: 0.5rem; flex-wrap: wrap; }
+.project-actions button { cursor: pointer; padding: 0.25rem 0.55rem; font-size: 0.8rem; border: 1px solid #ccd; border-radius: 3px; background: #f4f4f8; }

@@ -586,6 +586,7 @@
         return;
       }
       loadSourceText(text, 'chargé : ' + file.name);
+      attachOrCreateProject(file.name, text);
     };
     reader.onerror = function () {
       setStatus('lecture impossible : ' + file.name, 'bad');
@@ -628,8 +629,11 @@
   var projectInfo = {};        // id -> { id, title, description, script, archived, files }
   var currentProject = null;   // projet du script chargé (depuis la liste des exemples)
   var projectOpened = null;    // fichier affiché dans l'onglet Projet
+  var localProjects = {};      // projets ouverts depuis un dossier du navigateur : id -> { nom: URL blob }
 
   function projectUrl(id, name) {
+    var info = projectInfo[id];
+    if (info && info.local) return (localProjects[id] || {})[name] || '';
     return staticMode
       ? 'projects/' + encodeURIComponent(id) + '/' + encodeURIComponent(name)
       : 'api/project/' + encodeURIComponent(id) + '/file/' + encodeURIComponent(name);
@@ -669,6 +673,10 @@
     var project = currentProject ? projectInfo[currentProject] : null;
     if (!viewer || !project) return;
     var url = projectUrl(project.id, name);
+    if (project.local && !url) {
+      viewer.innerHTML = '<p class="empty">Ouvrez le dossier du projet (bouton « Ouvrir un dossier… ») pour lire ses fichiers.</p>';
+      return;
+    }
     var kind = fileViewerKind(name, '');
     if (kind === 'image') {
       viewer.innerHTML = '';
@@ -886,6 +894,130 @@
     editButton.addEventListener('click', function () { showMode('edit'); });
     viewButton.addEventListener('click', function () { showMode('view'); });
     showMode('view');
+  }
+
+  function parseProjectXml(text) {
+    try {
+      var doc = new DOMParser().parseFromString(text, 'application/xml');
+      var root = doc.documentElement;
+      if (!root || root.nodeName !== 'project') return null;
+      var files = [];
+      var list = root.getElementsByTagName('file');
+      for (var i = 0; i < list.length; i++) {
+        files.push({ name: list[i].getAttribute('name') || '', kind: list[i].getAttribute('kind') || 'resource' });
+      }
+      var description = root.getElementsByTagName('description')[0];
+      return {
+        id: root.getAttribute('id') || '',
+        title: root.getAttribute('title') || root.getAttribute('id') || '',
+        description: description ? description.textContent.replace(/\s+/g, ' ').trim() : '',
+        script: root.getAttribute('script') || '',
+        files: files
+      };
+    } catch (error) { return null; }
+  }
+
+  // Ouvre un dossier de projet NISMA choisi dans le navigateur : l'explorateur liste tous les
+  // fichiers et l'onglet Projet les lit (URLs blob), comme pour un projet du serveur.
+  function openProjectFolder(fileList) {
+    var files = Array.prototype.slice.call(fileList);
+    if (!files.length) return;
+    var descriptor = null;
+    for (var i = 0; i < files.length; i++) {
+      var path = files[i].webkitRelativePath || files[i].name;
+      var rootName = path.split('/')[0];
+      if (/\.xml$/i.test(files[i].name) && files[i].name.replace(/\.xml$/i, '') === rootName) { descriptor = files[i]; break; }
+    }
+    if (!descriptor) {
+      for (var j = 0; j < files.length; j++) if (/\.xml$/i.test(files[j].name)) { descriptor = files[j]; break; }
+    }
+    if (!descriptor) { setStatus('aucun descripteur <Projet>.xml dans ce dossier', 'bad'); return; }
+    var reader = new FileReader();
+    reader.onload = function () {
+      var meta = parseProjectXml(String(reader.result || ''));
+      if (!meta) { setStatus('descripteur de projet illisible', 'bad'); return; }
+      var key = 'local:' + meta.id;
+      var present = {};
+      var urls = {};
+      files.forEach(function (file) {
+        var name = (file.webkitRelativePath || file.name).split('/').pop();
+        present[name] = file;
+        urls[name] = URL.createObjectURL(file);
+      });
+      localProjects[key] = urls;
+      var listed = [];
+      meta.files.forEach(function (item) {
+        if (present[item.name]) listed.push({ name: item.name, kind: item.kind, size: present[item.name].size });
+      });
+      Object.keys(present).forEach(function (name) {
+        if (listed.some(function (item) { return item.name === name; })) return;
+        listed.push({ name: name, kind: /\.ni$/i.test(name) ? 'script' : 'resource', size: present[name].size });
+      });
+      projectInfo[key] = {
+        id: key, title: meta.title, description: meta.description, script: meta.script,
+        archived: false, local: true, files: listed
+      };
+      currentProject = key;
+      projectOpened = null;
+      renderProject();
+      activateTab('project');
+      if (meta.script && present[meta.script]) {
+        var scriptReader = new FileReader();
+        scriptReader.onload = function () {
+          loadSourceText(String(scriptReader.result || ''), 'projet : ' + meta.id);
+        };
+        scriptReader.readAsText(present[meta.script]);
+      }
+      setStatus('projet ouvert : ' + meta.id);
+    };
+    reader.readAsText(descriptor);
+  }
+
+  function openProjectXmlFile(file) {
+    if (!file) return;
+    var reader = new FileReader();
+    reader.onload = function () {
+      var meta = parseProjectXml(String(reader.result || ''));
+      if (!meta) { setStatus('descripteur de projet illisible', 'bad'); return; }
+      var key = 'local:' + meta.id;
+      localProjects[key] = {};
+      projectInfo[key] = {
+        id: key, title: meta.title, description: meta.description, script: meta.script,
+        archived: false, local: true,
+        files: meta.files.map(function (item) { return { name: item.name, kind: item.kind, size: 0 }; })
+      };
+      currentProject = key;
+      projectOpened = null;
+      renderProject();
+      activateTab('project');
+      setStatus('projet ' + meta.id + ' — cliquez « Ouvrir un dossier… » pour lire ses fichiers');
+    };
+    reader.readAsText(file);
+  }
+
+  // Un .ni sans projet : NISMA propose et crée le projet de recherche associé.
+  function attachOrCreateProject(fileName, text) {
+    if (!/\.ni$/i.test(fileName)) { setProject(null); return; }
+    var hit = null;
+    Object.keys(projectInfo).forEach(function (key) {
+      var project = projectInfo[key];
+      if (project.local) return;
+      if (project.script === fileName || project.id === fileName.replace(/\.ni$/i, '')) hit = project.id;
+    });
+    if (hit) { setProject(hit); return; }
+    if (staticMode) { setProject(null); return; }
+    var dialog = document.getElementById('project-dialog');
+    if (!dialog) { setProject(null); return; }
+    var stem = fileName.replace(/\.ni$/i, '').replace(/[^A-Za-z0-9_-]/g, '_');
+    document.getElementById('project-id').value = stem;
+    document.getElementById('project-title').value = stem;
+    document.getElementById('project-description').value = '';
+    document.getElementById('project-dialog-message').innerHTML =
+      'Le script « ' + escapeHtml(fileName) + ' » n\'appartient à aucun projet de recherche. ' +
+      'NISMA en crée un : dossier <code>NetBioDyn_Models/Projects/&lt;Id&gt;</code>, ' +
+      'descripteur <code>&lt;Id&gt;.xml</code> et script.';
+    dialog._pending = { fileName: fileName, text: text };
+    openDialog(dialog);
   }
 
   function renderProject() {
@@ -1464,6 +1596,51 @@
     var file = fileInput.files && fileInput.files[0];
     fileInput.value = '';
     loadLocalFile(file);
+  });
+  var openFolderBtn = document.getElementById('open-folder');
+  var folderInput = document.getElementById('folder-input');
+  var openProjectXmlBtn = document.getElementById('open-project-xml');
+  var projectXmlInput = document.getElementById('project-xml-input');
+  if (openFolderBtn && folderInput) {
+    openFolderBtn.addEventListener('click', function () { folderInput.click(); });
+    folderInput.addEventListener('change', function () {
+      openProjectFolder(folderInput.files || []);
+      folderInput.value = '';
+    });
+  }
+  if (openProjectXmlBtn && projectXmlInput) {
+    openProjectXmlBtn.addEventListener('click', function () { projectXmlInput.click(); });
+    projectXmlInput.addEventListener('change', function () {
+      openProjectXmlFile(projectXmlInput.files && projectXmlInput.files[0]);
+      projectXmlInput.value = '';
+    });
+  }
+  var projectCreateBtn = document.getElementById('project-create');
+  if (projectCreateBtn) projectCreateBtn.addEventListener('click', function () {
+    var dialog = document.getElementById('project-dialog');
+    var pending = dialog._pending || {};
+    var payload = {
+      id: document.getElementById('project-id').value.trim(),
+      title: document.getElementById('project-title').value.trim(),
+      description: document.getElementById('project-description').value.trim(),
+      script: pending.fileName || '',
+      source: pending.text || ''
+    };
+    fetch('api/projects/create', {
+      method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(payload)
+    }).then(function (response) {
+      return response.json().then(function (data) { return { status: response.status, data: data }; });
+    }).then(function (result) {
+      if (result.status !== 200 && result.status !== 201) {
+        setStatus((result.data && result.data.error) || 'création refusée', 'bad');
+        return;
+      }
+      dialog.close();
+      loadProjects().then(function () {
+        setProject(payload.id);
+        setStatus('projet créé : ' + payload.id, 'ok');
+      });
+    }).catch(function (error) { setStatus('création impossible : ' + error.message, 'bad'); });
   });
   if (sendBtn) sendBtn.addEventListener('click', sendToNetBioDyn);
 

@@ -55,6 +55,12 @@
         <ul id="problems"></ul>
       </div>
       <div class="tab" id="tab-project">
+        <div class="project-actions">
+          <button id="open-folder" title="Ouvrir un dossier de projet NISMA : l'explorateur montre tous ses fichiers">Ouvrir un dossier…</button>
+          <button id="open-project-xml" title="Ouvrir le descripteur de projet &lt;Projet&gt;.xml">Ouvrir un projet (.xml)…</button>
+        </div>
+        <input id="folder-input" type="file" webkitdirectory multiple hidden>
+        <input id="project-xml-input" type="file" accept=".xml" hidden>
         <div class="project-head" id="project-head"></div>
         <ul class="project-files" id="project-files"></ul>
         <div class="project-viewer" id="project-viewer"></div>
@@ -98,6 +104,20 @@
     <code># section</code> · <code>## bloc</code> · <code>- objet</code> ·
     <code>Ctrl+Entrée</code> compile · <code>Ctrl+S</code> enregistre sous · <code>Ctrl+O</code> charge un <code>.ni</code> · <code>Tab Tab</code> suggestions
   </footer>
+
+  <dialog id="project-dialog" class="about" aria-labelledby="project-dialog-title">
+    <form method="dialog">
+      <h2 id="project-dialog-title">Créer le projet de recherche</h2>
+      <p id="project-dialog-message"></p>
+      <p><label>Identifiant <input id="project-id" type="text" required></label></p>
+      <p><label>Titre <input id="project-title" type="text"></label></p>
+      <p><label>Description <textarea id="project-description" rows="3"></textarea></label></p>
+      <p class="project-dialog-buttons">
+        <button id="project-create" type="button">Créer le projet</button>
+        <button class="about-close" value="cancel" type="submit">Annuler</button>
+      </p>
+    </form>
+  </dialog>
 
   <dialog id="tutorial-dialog" class="tutorial" aria-labelledby="tutorial-title">
     <header class="tutorial-head">
