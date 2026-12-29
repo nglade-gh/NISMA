@@ -1,0 +1,660 @@
+#!/usr/bin/env python3
+"""Code autonome généré par NISMA (PAUL) — modèle : @@model_name@@.
+
+Aucun moteur NetBioDyn requis : bibliothèque standard Python uniquement.
+Options en ligne de commande : --steps, --seed, --out, --frame-every, --quiet.
+"""
+import argparse
+import json
+import math
+import os
+import random
+import sys
+
+W = @@width@@
+H = @@height@@
+MODEL_NAME = @@model_name@@
+GUI_MODE = "@@gui@@"
+GPU_BACKEND = "@@gpu@@"
+SOLVER_MODE = "@@solver@@"
+
+INITIAL_AGENTS = @@initial_agents@@
+FIELD_IDS = @@field_ids@@
+FIELD_COLORS = @@field_colors@@
+FIELD_TORIC = @@field_toric@@
+FIELD_OPACITY = @@field_opacity@@
+FIELD_NAMES = @@field_names@@
+GRAIN_COLORS = @@grain_colors@@
+GRAIN_TORIC = @@grain_toric@@
+GRAIN_NAMES = @@grain_names@@
+PROP_DEFAULTS = @@prop_defaults@@
+GRAIN_DEFAULTS = @@grain_defaults@@
+
+VARS = {}
+MEASURES = {}
+step = 0
+RNG = random.Random(1)
+
+
+def _new_grid(value=0.0):
+    return [[value for _ in range(W)] for _ in range(H)]
+
+
+FIELDS = {fid: _new_grid(0.0) for fid in FIELD_IDS}
+PROPS = {name: _new_grid(default) for name, default in PROP_DEFAULTS.items()}
+AGENTS = _new_grid(-1)
+
+
+def _safe_exp(value):
+    try:
+        return math.exp(value)
+    except OverflowError:
+        return float("inf")
+
+
+def _clamp01(value):
+    if value < 0.0:
+        return 0.0
+    if value > 1.0:
+        return 1.0
+    return float(value)
+
+
+def _fld(fid, y, x, dx=0, dy=0):
+    if fid not in FIELDS:
+        return 0.0
+    yy = int(y) + int(dy)
+    xx = int(x) + int(dx)
+    if FIELD_TORIC.get(str(fid), False):
+        yy %= H
+        xx %= W
+    else:
+        if yy < 0:
+            yy = 0
+        elif yy >= H:
+            yy = H - 1
+        if xx < 0:
+            xx = 0
+        elif xx >= W:
+            xx = W - 1
+    return FIELDS[fid][yy][xx]
+
+
+def _laplacian(fid, y, x):
+    c = _fld(fid, y, x)
+    return _fld(fid, y, x, 1, 0) + _fld(fid, y, x, -1, 0) + _fld(fid, y, x, 0, 1) + _fld(fid, y, x, 0, -1) - 4.0 * c
+
+
+def _gradx(fid, y, x):
+    return 0.5 * (_fld(fid, y, x, 1, 0) - _fld(fid, y, x, -1, 0))
+
+
+def _grady(fid, y, x):
+    return 0.5 * (_fld(fid, y, x, 0, 1) - _fld(fid, y, x, 0, -1))
+
+
+def _chemotaxis(nid, cid, chi, g0, y, x):
+    n = _fld(nid, y, x)
+    lap = _laplacian(cid, y, x)
+    gx = _gradx(cid, y, x)
+    gy = _grady(cid, y, x)
+    nx = _gradx(nid, y, x) if nid in FIELDS else 0.0
+    ny = _grady(nid, y, x) if nid in FIELDS else 0.0
+    denom = 1.0 + (math.hypot(gx, gy) / g0 if g0 else 0.0) ** 2
+    return chi * (n * lap + (nx * gx + ny * gy) / denom)
+
+
+def _agent_at(y, x):
+    yy = int(y)
+    xx = int(x)
+    if GRAIN_TORIC.get("0", True):
+        yy %= H
+        xx %= W
+    else:
+        if yy < 0 or yy >= H or xx < 0 or xx >= W:
+            return -1
+    return AGENTS[yy][xx]
+
+
+def _neighbour_cells(y, x, toric):
+    for dy in (-1, 0, 1):
+        for dx in (-1, 0, 1):
+            if dx == 0 and dy == 0:
+                continue
+            yy = y + dy
+            xx = x + dx
+            if toric:
+                yy %= H
+                xx %= W
+            elif yy < 0 or yy >= H or xx < 0 or xx >= W:
+                continue
+            yield yy, xx
+
+
+def _count(grain, y, x):
+    toric = GRAIN_TORIC.get(str(grain if grain >= 0 else 0), True)
+    total = 0
+    for yy, xx in _neighbour_cells(y, x, toric):
+        gid = AGENTS[yy][xx]
+        if grain == -2:
+            total += 1 if gid < 0 else 0
+        elif grain == -1:
+            total += 1 if gid >= 0 else 0
+        elif gid == grain:
+            total += 1
+    return total
+
+
+def _count_empty(y, x):
+    return _count(-2, y, x)
+
+
+def _count_global(grain):
+    total = 0
+    for y in range(H):
+        for x in range(W):
+            gid = AGENTS[y][x]
+            if grain == -2:
+                total += 1 if gid < 0 else 0
+            elif grain == -1:
+                total += 1 if gid >= 0 else 0
+            elif gid == grain:
+                total += 1
+    return total
+
+
+def _get_p(name, y, x):
+    grid = PROPS.get(name)
+    if grid is None or y < 0 or y >= H or x < 0 or x >= W:
+        return 0.0
+    return grid[y][x]
+
+
+def _set_p(name, y, x, value):
+    grid = PROPS.get(name)
+    if grid is None:
+        grid = PROPS[name] = _new_grid(PROP_DEFAULTS.get(name, 0.0))
+    if 0 <= y < H and 0 <= x < W:
+        grid[y][x] = value
+
+
+def _reset_props_at(y, x, gid):
+    defaults = GRAIN_DEFAULTS.get(str(gid), {})
+    for name in PROPS:
+        PROPS[name][y][x] = defaults.get(name, PROP_DEFAULTS.get(name, 0.0))
+
+
+def _move_agent(y, x, dx, dy):
+    gid = AGENTS[y][x]
+    if gid < 0:
+        return
+    ty = y + dy
+    tx = x + dx
+    if GRAIN_TORIC.get(str(gid), True):
+        ty %= H
+        tx %= W
+    elif ty < 0 or ty >= H or tx < 0 or tx >= W:
+        return
+    other = AGENTS[ty][tx]
+    for name in PROPS:
+        a = PROPS[name][y][x]
+        b = PROPS[name][ty][tx]
+        PROPS[name][ty][tx] = a
+        PROPS[name][y][x] = b if other >= 0 else PROP_DEFAULTS.get(name, 0.0)
+    AGENTS[y][x] = other
+    AGENTS[ty][tx] = gid
+    if other < 0:
+        _reset_props_at(y, x, -1)
+
+
+def _rand(kind, dist, *args):
+    kind = str(kind)
+    dist = str(dist)
+    try:
+        if kind == "double":
+            if dist == "uniform":
+                return RNG.uniform(float(args[0]), float(args[1]))
+            if dist == "gauss":
+                return RNG.gauss(float(args[0]), float(args[1]))
+            if dist == "exponential":
+                return RNG.expovariate(float(args[0]))
+        if kind == "int":
+            if dist == "uniform":
+                return RNG.randint(int(args[0]), int(args[1]))
+            if dist == "poisson":
+                lam = float(args[0])
+                k, p, L = 0, 1.0, math.exp(-lam)
+                while p > L:
+                    k += 1
+                    p *= RNG.random()
+                return k - 1
+        if kind == "bool":
+            if dist in ("bernoulli", "binomial"):
+                return RNG.random() < float(args[0])
+        if kind == "string" and len(args) >= 2:
+            n = int(args[0]); alphabet = str(args[1])
+            return "".join(RNG.choice(alphabet) for _ in range(n))
+    except Exception:
+        pass
+    return 0
+
+
+def _measure(name, prop):
+    return MEASURES.get((name, prop), 0.0)
+
+
+# ---------------------------------------------------------------- code généré pour le modèle
+
+@@defs@@
+
+FIELD_FORMULAS = @@field_formulas@@
+FIELD_SYSTEMS = @@field_systems@@
+ODE_AGENT_SYSTEMS = @@ode_agents@@
+ODE_VARIABLE_SYSTEMS = @@ode_vars@@
+BEHAVIOURS = @@behaviours@@
+MODIFIERS = @@modifiers@@
+MEASURE_DEFS = @@measures@@
+TRANSPORT_FIELDS = @@transport_fields@@
+
+
+def _reset_state():
+    global step, AGENTS
+    step = 0
+    for fid in FIELD_IDS:
+        FIELDS[fid] = _new_grid(0.0)
+    for name, default in PROP_DEFAULTS.items():
+        PROPS[name] = _new_grid(default)
+    AGENTS = [[-1 for _ in range(W)] for _ in range(H)]
+    for y in range(H):
+        for x in range(W):
+            gid = INITIAL_AGENTS[y * W + x]
+            AGENTS[y][x] = gid
+            if gid >= 0:
+                _reset_props_at(y, x, gid)
+    VARS.clear()
+    @@init_vars@@
+    MEASURES.clear()
+
+
+def _compute_measures():
+    MEASURES.clear()
+    for mdef in MEASURE_DEFS:
+        prop = mdef["prop"]
+        grid = PROPS.get(prop)
+        if grid is None:
+            continue
+        if mdef["rect"]:
+            x1, y1, x2, y2, fill = mdef["rect"]
+            xa, xb = max(0, int(round(x1))), min(W - 1, int(round(x2)))
+            ya, yb = max(0, int(round(y1))), min(H - 1, int(round(y2)))
+        else:
+            xa, xb, ya, yb = 0, W - 1, 0, H - 1
+        values = []
+        for y in range(ya, yb + 1):
+            for x in range(xa, xb + 1):
+                if AGENTS[y][x] >= 0:
+                    values.append(grid[y][x])
+        if not values:
+            continue
+        op = mdef["op"]
+        if op == "min":
+            value = min(values)
+        elif op == "max":
+            value = max(values)
+        elif op == "sum":
+            value = sum(values)
+        elif op == "first":
+            value = values[0]
+        else:
+            value = sum(values) / len(values)
+        MEASURES[(mdef["measure"], mdef["key"])] = value
+
+
+def _run_field_systems():
+    for sysdef in FIELD_SYSTEMS:
+        if sysdef["kind"] == "kernel":
+            _apply_kernel_system(sysdef)
+            continue
+        if step == 1 and sysdef["init"]:
+            outputs = {}
+            for fid, fn in sysdef["init"]:
+                outputs[fid] = [[_clamp01(fn(y, x)) for x in range(W)] for y in range(H)]
+            for fid, grid in outputs.items():
+                FIELDS[fid] = grid
+            continue
+        dt = sysdef["dt"]
+        for _ in range(max(1, sysdef["substeps"])):
+            outputs = {}
+            for st in sysdef["states"]:
+                outputs.setdefault(st["fid"], _new_grid(0.0))
+            for y in range(H):
+                for x in range(W):
+                    for st in sysdef["states"]:
+                        fid = st["fid"]
+                        cur = FIELDS[fid][y][x]
+                        outputs[fid][y][x] = _clamp01(cur + dt * st["rate"](y, x, cur))
+            for fid, grid in outputs.items():
+                FIELDS[fid] = grid
+
+
+def _apply_kernel_system(sysdef):
+    fid = sysdef["fid"]
+    kernel = sysdef["kernel"]
+    dt = sysdef["dt"]
+    substeps = max(1, sysdef["substeps"])
+    if step == 1 and sysdef["initial"]:
+        fn = sysdef["initial"]
+        FIELDS[fid] = [[_clamp01(fn(y, x)) for x in range(W)] for y in range(H)]
+        return
+    preset = kernel.get("preset", "lenia")
+    if preset == "lenia":
+        radius = max(1, int(kernel.get("radius", 13) or 13))
+        rank = max(1, int(kernel.get("rank", 1) or 1))
+        beta = kernel.get("beta") or [1.0]
+        taps = []
+        total = 0.0
+        for dy in range(-radius, radius + 1):
+            for dx in range(-radius, radius + 1):
+                rho = math.hypot(dx, dy) / radius
+                if rho <= 0.0 or rho >= 1.0:
+                    continue
+                scaled = rank * rho
+                ring = min(rank - 1, int(math.floor(scaled)))
+                frac = scaled - math.floor(scaled)
+                if frac <= 0.0 or frac >= 1.0:
+                    continue
+                core_name = kernel.get("core", "polynomial")
+                if core_name == "exponential":
+                    core = math.exp(4.0 - 1.0 / (frac * (1.0 - frac)))
+                elif core_name == "rectangular":
+                    core = 1.0 if 0.25 <= frac <= 0.75 else 0.0
+                else:
+                    core = (4.0 * frac * (1.0 - frac)) ** 4
+                weight = float(beta[min(ring, len(beta) - 1)]) * core
+                if weight > 0.0:
+                    taps.append((dx, dy, weight))
+                    total += weight
+        if not taps or total <= 0.0:
+            return
+        taps = [(dx, dy, w / total) for dx, dy, w in taps]
+        mu = float(kernel.get("mu", 0.15))
+        sigma = float(kernel.get("sigma", 0.015))
+        growth_name = kernel.get("growth", "gaussian")
+        for _ in range(substeps):
+            arr = FIELDS[fid]
+            out = _new_grid(0.0)
+            for y in range(H):
+                for x in range(W):
+                    u = 0.0
+                    for dx, dy, w in taps:
+                        u += w * _fld(fid, y, x, dx, dy)
+                    if growth_name == "rectangular":
+                        g = 1.0 if abs(u - mu) <= sigma else -1.0
+                    elif growth_name == "polynomial":
+                        d = u - mu
+                        if abs(d) <= 3.0 * sigma:
+                            g = 2.0 * (1.0 - d * d / (9.0 * sigma * sigma)) ** 4 - 1.0
+                        else:
+                            g = -1.0
+                    else:
+                        g = 2.0 * math.exp(-((u - mu) ** 2) / (2.0 * sigma * sigma)) - 1.0
+                    out[y][x] = _clamp01(arr[y][x] + dt * g)
+            FIELDS[fid] = out
+    elif preset == "smoothlife":
+        radius = max(1, int(kernel.get("radius", 9) or 9))
+        inner = int(kernel.get("innerRadius", 3) or 3)
+        inner_r2 = inner * inner
+        outer_r2 = radius * radius
+        inner_taps, outer_taps = [], []
+        for dy in range(-radius, radius + 1):
+            for dx in range(-radius, radius + 1):
+                d2 = dx * dx + dy * dy
+                if d2 <= inner_r2:
+                    inner_taps.append((dx, dy))
+                elif d2 <= outer_r2:
+                    outer_taps.append((dx, dy))
+        if not inner_taps or not outer_taps:
+            return
+        b1 = float(kernel.get("birth1", 0.278)); b2 = float(kernel.get("birth2", 0.365))
+        s1 = float(kernel.get("survival1", 0.267)); s2 = float(kernel.get("survival2", 0.445))
+        alpha_n = float(kernel.get("alphaN", 0.028)); alpha_m = float(kernel.get("alphaM", 0.147))
+
+        def sigmoid(value, x0, alpha):
+            return 1.0 / (1.0 + math.exp(-4.0 / alpha * (value - x0)))
+
+        for _ in range(substeps):
+            arr = FIELDS[fid]
+            out = _new_grid(0.0)
+            for y in range(H):
+                for x in range(W):
+                    m = sum(_fld(fid, y, x, dx, dy) for dx, dy in inner_taps) / len(inner_taps)
+                    n = sum(_fld(fid, y, x, dx, dy) for dx, dy in outer_taps) / len(outer_taps)
+                    alive = sigmoid(m, 0.5, alpha_m)
+                    t1 = b1 + (s1 - b1) * alive
+                    t2 = b2 + (s2 - b2) * alive
+                    out[y][x] = _clamp01(sigmoid(n, t1, alpha_n) * (1.0 - sigmoid(n, t2, alpha_n)))
+            FIELDS[fid] = out
+
+
+def _run_field_formulas():
+    for fid, fn in FIELD_FORMULAS:
+        FIELDS[fid] = [[_clamp01(fn(y, x)) for x in range(W)] for y in range(H)]
+
+
+def _run_field_transport():
+    for tf in TRANSPORT_FIELDS:
+        fid = tf["fid"]
+        arr = FIELDS.get(fid)
+        if arr is None:
+            continue
+        next_grid = _new_grid(0.0)
+        speed = tf["speed"]
+        decay = math.log(2.0) / tf["halfLife"] if tf["halfLife"] > 0 else 0.0
+        productions = tf["productions"]
+        for y in range(H):
+            for x in range(W):
+                cur = arr[y][x]
+                value = cur
+                if speed:
+                    value += speed * _laplacian(fid, y, x)
+                if decay:
+                    value -= decay * cur
+                if productions:
+                    gid = AGENTS[y][x]
+                    if gid >= 0:
+                        value += float(productions.get(str(gid), 0.0))
+                next_grid[y][x] = _clamp01(value)
+        FIELDS[fid] = next_grid
+
+
+def _run_behaviours():
+    old = [row[:] for row in AGENTS]
+    changes = {}
+    for b in BEHAVIOURS:
+        if not b["enabled"]:
+            continue
+        prob = b["prob"]
+        if prob <= 0.0:
+            continue
+        reactive = b["reactive"]
+        product = b["product"]
+        formula = b["formula"]
+        actions = b["actions"]
+        if actions is None:
+            if reactive is None:
+                for y in range(H):
+                    for x in range(W):
+                        if old[y][x] == -1 and (prob >= 1.0 or RNG.random() < prob) and formula(y, x):
+                            changes[(y, x)] = product if product is not None else -1
+            else:
+                for y in range(H):
+                    for x in range(W):
+                        if old[y][x] == reactive and (prob >= 1.0 or RNG.random() < prob) and formula(y, x):
+                            changes[(y, x)] = product if product is not None else -1
+        else:
+            positions = []
+            for y in range(H):
+                for x in range(W):
+                    if reactive is None:
+                        if AGENTS[y][x] == -1:
+                            positions.append((y, x))
+                    elif AGENTS[y][x] == reactive:
+                        positions.append((y, x))
+            for y, x in positions:
+                current = AGENTS[y][x]
+                if reactive is not None and current != reactive:
+                    continue
+                if reactive is None and current != -1:
+                    continue
+                if (prob >= 1.0 or RNG.random() < prob) and formula(y, x):
+                    old_reactive = current
+                    actions(y, x)
+                    if product is not None and product != old_reactive:
+                        AGENTS[y][x] = product
+                        _reset_props_at(y, x, product)
+                    elif product is None and old_reactive >= 0:
+                        AGENTS[y][x] = -1
+                        _reset_props_at(y, x, -1)
+    for (y, x), new_grain in changes.items():
+        old_grain = old[y][x]
+        if old_grain == new_grain:
+            continue
+        AGENTS[y][x] = new_grain
+        _reset_props_at(y, x, new_grain)
+
+
+def _run_ode_systems():
+    for sysdef in ODE_AGENT_SYSTEMS:
+        grain = sysdef["grain"]
+        dt = sysdef["dt"]
+        for _ in range(max(1, sysdef["substeps"])):
+            updates = []
+            for y in range(H):
+                for x in range(W):
+                    if AGENTS[y][x] != grain:
+                        continue
+                    newvals = {}
+                    for name, rate_fn in sysdef["states"]:
+                        cur = _get_p(name, y, x)
+                        newvals[name] = cur + dt * rate_fn(y, x, cur)
+                    updates.append((y, x, newvals))
+            for y, x, newvals in updates:
+                for name, value in newvals.items():
+                    _set_p(name, y, x, value)
+    for sysdef in ODE_VARIABLE_SYSTEMS:
+        dt = sysdef["dt"]
+        for _ in range(max(1, sysdef["substeps"])):
+            rates = {}
+            for name, rate_fn in sysdef["states"]:
+                rates[name] = rate_fn()
+            for name, rate in rates.items():
+                VARS[name] = VARS.get(name, 0.0) + dt * rate
+
+
+def _step_once():
+    global step
+    step += 1
+    _compute_measures()
+    for mod in MODIFIERS:
+        if mod["enabled"] and mod["formula"]():
+            mod["actions"]()
+    _run_field_systems()
+    _run_field_formulas()
+    _run_field_transport()
+    _run_behaviours()
+    _run_ode_systems()
+
+
+# ---------------------------------------------------------------- sortie graphique
+
+def _render_ppm(path):
+    pixels = bytearray()
+    for y in range(H):
+        for x in range(W):
+            r = g = b = 0.0
+            for fid in FIELD_IDS:
+                value = _clamp01(FIELDS[fid][y][x])
+                opacity = FIELD_OPACITY.get(str(fid), 1.0)
+                if value > 0.0 and opacity > 0.0:
+                    col = FIELD_COLORS.get(str(fid), [128, 128, 128])
+                    r += col[0] * value * opacity
+                    g += col[1] * value * opacity
+                    b += col[2] * value * opacity
+            gid = AGENTS[y][x]
+            if gid >= 0:
+                col = GRAIN_COLORS.get(str(gid), [255, 255, 255])
+                r, g, b = col[0], col[1], col[2]
+            pixels.append(max(0, min(255, int(r))))
+            pixels.append(max(0, min(255, int(g))))
+            pixels.append(max(0, min(255, int(b))))
+    with open(path, "wb") as handle:
+        handle.write(b"P6\n%d %d\n255\n" % (W, H))
+        handle.write(pixels)
+
+
+def _summary():
+    counts = {}
+    for gid in GRAIN_NAMES:
+        counts[GRAIN_NAMES[gid]] = sum(1 for row in AGENTS for value in row if value == int(gid))
+    fields = {}
+    for fid in FIELD_IDS:
+        values = [value for row in FIELDS[fid] for value in row]
+        fields[FIELD_NAMES.get(str(fid), str(fid))] = {
+            "min": min(values) if values else 0.0,
+            "max": max(values) if values else 0.0,
+            "mean": (sum(values) / len(values)) if values else 0.0,
+        }
+    return {"model": MODEL_NAME, "step": step, "width": W, "height": H,
+            "agents": counts, "fields": fields, "variables": dict(VARS)}
+
+
+def main():
+    parser = argparse.ArgumentParser(description="Simulation autonome NISMA")
+    parser.add_argument("--steps", type=int, default=@@steps@@)
+    parser.add_argument("--seed", type=int, default=1)
+    parser.add_argument("--out", default="output")
+    parser.add_argument("--frame-every", type=int, default=0)
+    parser.add_argument("--quiet", action="store_true")
+    args = parser.parse_args()
+    os.makedirs(args.out, exist_ok=True)
+    RNG.seed(args.seed)
+    _reset_state()
+    frame_every = args.frame_every
+    if frame_every <= 0 and GUI_MODE in ("html", "matplotlib"):
+        frame_every = max(1, args.steps // 10)
+    frames = []
+    for _ in range(args.steps):
+        _step_once()
+        if frame_every > 0 and (step % frame_every == 0 or step == args.steps):
+            os.makedirs(os.path.join(args.out, "frames"), exist_ok=True)
+            name = "frames/frame_%05d.ppm" % step
+            _render_ppm(os.path.join(args.out, name))
+            frames.append(name)
+            if not args.quiet:
+                print("frame", step, name, flush=True)
+        if not args.quiet and frame_every <= 0 and step % max(1, args.steps // 10) == 0:
+            print("step", step, flush=True)
+    result = _summary()
+    result["frames"] = frames
+    with open(os.path.join(args.out, "result.json"), "w", encoding="utf-8") as handle:
+        json.dump(result, handle, indent=2, ensure_ascii=False)
+    if GUI_MODE == "html":
+        with open(os.path.join(args.out, "manifest.json"), "w", encoding="utf-8") as handle:
+            json.dump({"model": MODEL_NAME, "width": W, "height": H, "frames": frames}, handle, indent=2)
+    if GUI_MODE == "matplotlib" and frames:
+        try:
+            import matplotlib.pyplot as plt
+            from PIL import Image
+            fig, ax = plt.subplots()
+            ax.imshow(Image.open(os.path.join(args.out, frames[-1])))
+            ax.set_title(MODEL_NAME + " — pas " + str(step))
+            plt.show()
+        except Exception as error:
+            if not args.quiet:
+                print("matplotlib indisponible (%s) ; images PPM conservées dans %s" % (error, args.out))
+    if not args.quiet:
+        print(json.dumps(result, ensure_ascii=False))
+
+
+if __name__ == "__main__":
+    main()

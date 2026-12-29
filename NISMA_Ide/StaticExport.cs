@@ -73,12 +73,27 @@ public static class StaticExport
         foreach (var project in projectList.Where(p => p.Script.Length > 0 && !p.Archived)
                      .OrderBy(p => p.Id, StringComparer.Ordinal))
         {
-            var scriptPath = Path.Combine(projectsRoot!, project.Id, project.Script);
-            if (!File.Exists(scriptPath)) continue;
+            var scriptPath = Projects.SafePath(Path.Combine(projectsRoot!, project.Id), project.Script);
+            if (scriptPath is null || !File.Exists(scriptPath)) continue;
             examples.Add(new { name = project.Id, title = project.Title, project = project.Id, source = File.ReadAllText(scriptPath) });
         }
         WriteJson(Path.Combine(dataDir, "examples.json"), examples);
-        WriteJson(Path.Combine(dataDir, "projects.json"), new { projects = projectList });
+        var fileTypesPath = Path.Combine(root, "default-filetypes.json");
+        if (File.Exists(fileTypesPath)) File.Copy(fileTypesPath, Path.Combine(dataDir, "filetypes.json"), true);
+        // En export statique les liens symboliques sont copiés comme fichiers ordinaires :
+        // ne pas exposer leur chemin cible (potentiellement privé sur la machine de build).
+        var exportedProjects = projectList.Select(project => new
+        {
+            project.Id,
+            project.Title,
+            project.Description,
+            project.Script,
+            project.Archived,
+            Files = project.Files.Select(file => new { file.Name, file.Kind, file.Size }).ToList(),
+            project.Directories,
+            project.Links,
+        }).ToList();
+        WriteJson(Path.Combine(dataDir, "projects.json"), new { projects = exportedProjects });
         // Fichiers des projets copiés tels quels (l'onglet Projet les lit en relatif).
         if (projectRoot is not null)
         {
@@ -92,7 +107,13 @@ public static class StaticExport
                 var destination = Path.Combine(projectsTarget, project.Id);
                 Directory.CreateDirectory(destination);
                 foreach (var file in project.Files)
-                    File.Copy(Path.Combine(source, file.Name), Path.Combine(destination, file.Name), true);
+                {
+                    var from = Projects.SafePath(source, file.Name);
+                    var to = Projects.SafePath(destination, file.Name);
+                    if (from is null || to is null || !File.Exists(from)) continue;
+                    Directory.CreateDirectory(Path.GetDirectoryName(to)!);
+                    File.Copy(from, to, true);
+                }
             }
         }
 

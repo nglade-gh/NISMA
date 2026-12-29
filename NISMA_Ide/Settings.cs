@@ -9,6 +9,33 @@ public sealed record ModelSaveRequest(string? Name, string? Nbd2);
 /// <summary>Corps de PUT /api/project/{id}/file/{name} et /api/home/file : texte à enregistrer.</summary>
 public sealed record TextSaveRequest(string? Content);
 
+/// <summary>Création d'un fichier texte : nom relatif et contenu (projets et home).</summary>
+public sealed record FileCreateRequest(string? Name, string? Content);
+
+public sealed record HomeFileCreateRequest(string? Path, string? Name, string? Content);
+
+/// <summary>Lien URL (projet ou home) : nom et URL.</summary>
+public sealed record LinkRequest(string? Path, string? Name, string? Url);
+
+/// <summary>Suppression d'un lien (path de dossier pour le home, name du lien).</summary>
+public sealed record LinkDeleteRequest(string? Path, string? Name);
+
+/// <summary>Lien symbolique : cible et nom relatif (path de dossier pour le home).</summary>
+public sealed record SymlinkRequest(string? Path, string? Name, string? Target);
+
+/// <summary>Nom relatif d'un fichier ou dossier (duplication, création de dossier).</summary>
+public sealed record FileNameRequest(string? Name);
+
+public sealed record HomeNameRequest(string? Path, string? Name);
+
+/// <summary>Déplacement d'un fichier ou dossier vers un dossier relatif (vide = racine).</summary>
+public sealed record MoveRequest(string? Source, string? Target);
+
+public sealed record HomeMoveRequest(string? Path, string? Source, string? Target);
+
+/// <summary>Contenu JSON du fichier de types de fichiers (Réglages).</summary>
+public sealed record FileTypesRequest(string? Content);
+
 /// <summary>Corps de POST /api/settings : home et, en construction standalone, assistant IA.</summary>
 public sealed record SettingsRequest(
     string? Home,
@@ -115,6 +142,112 @@ public sealed class SettingsStore
         if (!Directory.Exists(full)) return "dossier introuvable : " + full;
         _saved.Home = full;
         return Save() ? null : "écriture des réglages impossible : " + _file;
+    }
+
+    /// <summary>Fichier utilisateur des types de fichiers (templates) : ~/.config/paul/filetypes.json.</summary>
+    public string FileTypesPath
+    {
+        get
+        {
+            var overridePath = Environment.GetEnvironmentVariable("PAUL_FILETYPES_FILE");
+            if (!string.IsNullOrWhiteSpace(overridePath)) return Path.GetFullPath(overridePath);
+            var dir = Path.GetDirectoryName(_file);
+            return string.IsNullOrEmpty(dir) ? "filetypes.json" : Path.Combine(dir, "filetypes.json");
+        }
+    }
+
+    /// <summary>Texte des types de fichiers : fichier utilisateur s'il existe, sinon défaut du dépôt.</summary>
+    public (string Content, bool IsDefault, string Path) GetFileTypes()
+    {
+        try
+        {
+            if (File.Exists(FileTypesPath))
+                return (File.ReadAllText(FileTypesPath), false, FileTypesPath);
+        }
+        catch (Exception) { /* repli sur le défaut */ }
+        var defaultPath = Path.Combine(_contentRoot, "default-filetypes.json");
+        string content = "{\n  \"types\": []\n}\n";
+        try
+        {
+            if (File.Exists(defaultPath)) content = File.ReadAllText(defaultPath);
+        }
+        catch (Exception) { /* vide */ }
+        return (content, true, FileTypesPath);
+    }
+
+    /// <summary>Valide et enregistre le fichier de types de fichiers (JSON, 600 sur Unix).</summary>
+    public string? SetFileTypes(string? content)
+    {
+        if (content is null) return "contenu manquant";
+        if (content.Length > 500_000) return "fichier trop volumineux (500 Ko au plus)";
+        try
+        {
+            using var document = JsonDocument.Parse(content);
+            if (document.RootElement.ValueKind != JsonValueKind.Object ||
+                !document.RootElement.TryGetProperty("types", out var types) ||
+                types.ValueKind != JsonValueKind.Array)
+                return "format attendu : {\"types\": [...]}";
+            var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+            foreach (var item in types.EnumerateArray())
+            {
+                if (item.ValueKind != JsonValueKind.Object) return "chaque type doit être un objet";
+                if (!item.TryGetProperty("id", out var idElement) || idElement.ValueKind != JsonValueKind.String ||
+                    string.IsNullOrWhiteSpace(idElement.GetString()))
+                    return "chaque type a besoin d'un identifiant « id »";
+                var id = idElement.GetString()!.Trim();
+                if (!seen.Add(id)) return "identifiant de type en double : " + id;
+                if (!item.TryGetProperty("extensions", out var extensionsElement) ||
+                    extensionsElement.ValueKind != JsonValueKind.Array || extensionsElement.GetArrayLength() == 0)
+                    return "le type « " + id + " » doit déclarer au moins une extension dans « extensions »";
+                var editable = item.TryGetProperty("editable", out var editableElement) &&
+                               editableElement.ValueKind == JsonValueKind.True;
+                foreach (var extension in extensionsElement.EnumerateArray())
+                {
+                    if (extension.ValueKind != JsonValueKind.String) return "extensions doivent être des chaînes (type « " + id + " »)";
+                    var ext = extension.GetString()!.Trim().ToLowerInvariant();
+                    if (!ext.StartsWith(".", StringComparison.Ordinal) || ext.Length < 2)
+                        return "extension invalide dans le type « " + id + " » : " + ext;
+                    if ((ext == ".nbd2" || ext == ".netbiodyn") && editable)
+                        return "un modèle .nbd2 ne peut pas être marqué éditable";
+                }
+                if (item.TryGetProperty("template", out var templateElement) &&
+                    templateElement.ValueKind != JsonValueKind.String)
+                    return "le template du type « " + id + " » doit être une chaîne";
+            }
+        }
+        catch (JsonException error)
+        {
+            return "JSON invalide : " + error.Message;
+        }
+        try
+        {
+            var dir = Path.GetDirectoryName(FileTypesPath);
+            if (!string.IsNullOrEmpty(dir)) Directory.CreateDirectory(dir);
+            var temp = FileTypesPath + ".tmp";
+            File.WriteAllText(temp, content);
+            if (!OperatingSystem.IsWindows())
+                File.SetUnixFileMode(temp, UnixFileMode.UserRead | UnixFileMode.UserWrite);
+            File.Move(temp, FileTypesPath, overwrite: true);
+            return null;
+        }
+        catch (Exception error)
+        {
+            return "écriture des types de fichiers impossible : " + error.Message;
+        }
+    }
+
+    /// <summary>Supprime le fichier utilisateur des types de fichiers (retour au défaut du dépôt).</summary>
+    public string? ClearFileTypes()
+    {
+        try
+        {
+            if (File.Exists(FileTypesPath)) File.Delete(FileTypesPath);
+            return null;
+        }
+        catch (Exception error)
+        {
+            return "suppression impossible : " + error.Message;
+        }
     }
 
     private bool Save()

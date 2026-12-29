@@ -1175,3 +1175,144 @@ html[data-theme="dark"] .settings-form select { background: #2a3444; color: var(
 .md-save-button:disabled { opacity: .5; cursor: default; }
 .md-save-state { font-size: 0.78rem; color: var(--dim); margin-left: auto; align-self: center; }
 .code-view { white-space: pre-wrap; word-break: break-word; }
+
+/* ---------------------------------------------------------------- fichiers du projet : arbre, actions, création */
+
+.project-files { list-style: none; margin: 0; padding: 0; }
+.project-tree-row { display: flex; align-items: center; gap: 4px; }
+.project-tree-row .project-file,
+.project-tree-row .project-folder {
+  flex: 1; min-width: 0; width: auto; text-align: left; cursor: pointer;
+  background: #f6f6f6; border: 1px solid #ddd; border-radius: 3px;
+  padding: 0.3rem 0.5rem; font-family: var(--mono); font-size: 0.82rem;
+  overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+}
+.project-tree-row .project-folder { background: #eef2f7; font-weight: 600; }
+.project-tree-row .project-file.active { background: #e6ecff; border-color: #9ab; }
+.project-row-actions { display: flex; align-items: center; gap: 2px; flex: 0 0 auto; }
+.project-action-btn {
+  border: 1px solid transparent; background: transparent; color: #555;
+  padding: 1px 4px; font-size: 0.85rem; line-height: 1.2; border-radius: 3px; cursor: pointer;
+}
+.project-action-btn:hover { background: #e9edf5; border-color: #ccd; }
+.project-action-btn.delete { color: #c62828; font-weight: 700; }
+.project-action-btn.delete:hover { background: #c62828; color: #fff; border-color: #c62828; }
+.project-folder.drag-over,
+.project-head.drop-target,
+.project-root-drop.drop-target {
+  outline: 2px dashed var(--accent);
+  outline-offset: 1px;
+}
+.project-root-drop {
+  margin-top: 0.4rem; padding: 0.25rem 0.5rem; border: 1px dashed #ccd;
+  border-radius: 3px; font-size: 0.75rem; color: var(--dim);
+}
+.project-head { border: 1px dashed transparent; border-radius: 4px; padding: 2px 4px; }
+.create-dialog { width: min(720px, 94vw); }
+.create-types { display: flex; flex-wrap: wrap; gap: 6px; margin: 8px 0; max-height: 14rem; overflow: auto; }
+.create-type {
+  border: 1px solid var(--line); border-radius: 6px; padding: 5px 9px;
+  background: #f6f8fb; cursor: pointer; font-size: 0.82rem;
+}
+.create-type.active { border-color: var(--accent); background: #e8efff; font-weight: 600; }
+button.danger { background: #c62828; border-color: #c62828; color: #fff; }
+button.danger:hover:not(:disabled) { background: #a51f1f; }
+
+/* ---------------------------------------------------------------- onglet Réglages : sous-onglets */
+
+.settings-tabs { display: flex; flex-wrap: wrap; gap: 4px; border-bottom: 1px solid var(--line); margin: 6px 0 10px; }
+.settings-tabs button {
+  border: 1px solid var(--line); border-bottom: 0; border-radius: 5px 5px 0 0;
+  background: #f4f5f8; color: var(--ink); padding: 4px 10px; font-size: 0.82rem; cursor: pointer;
+}
+.settings-tabs button.active { background: var(--panel); font-weight: 600; color: var(--accent); border-color: var(--accent); }
+.settings-panel { display: none; }
+.settings-panel.active { display: block; }
+.settings-textarea {
+  display: block; width: 100%; box-sizing: border-box; padding: 6px 8px;
+  font: 12px/1.45 var(--mono); border: 1px solid #ccd; border-radius: 3px; resize: vertical;
+}
+.log-title { margin: 0.4rem 0 0.3rem; font-size: 0.9rem; color: var(--dim); }
+#tab-log h3:first-child { margin-top: 0; }
+#log-summary { margin-bottom: 10px; }
+
+/* ---------------------------------------------------------------- miniatures du projet (hauteur lisible) */
+
+.project-viewer { min-height: 400px; }
+.project-viewer .project-image { min-height: 400px; max-height: none; width: 100%; object-fit: contain; display: block; }
+.project-viewer .project-pdf { height: 40rem; min-height: 400px; }
+.project-viewer .project-text { min-height: 400px; max-height: 40rem; }
+.project-viewer .project-markdown { min-height: 400px; max-height: 40rem; overflow: auto; }
+
+/* ---------------------------------------------------------------- Markdown : bascule Markdown / WYSIWYG */
+
+.md-toolbar { display: flex; flex-wrap: wrap; align-items: center; gap: 4px; margin-bottom: 5px; }
+.md-toolbar button {
+  border: 1px solid var(--line); background: #f4f5f8; color: var(--ink);
+  border-radius: 4px; padding: 2px 7px; font-size: 0.78rem; cursor: pointer;
+}
+.md-toolbar button:hover { background: #e8edf7; }
+.md-switch {
+  display: inline-flex; align-items: center; gap: 7px; font-size: 0.8rem;
+  font-weight: 600; color: var(--ink); margin-right: 6px; user-select: none;
+}
+.md-switch input {
+  appearance: none; -webkit-appearance: none; width: 40px; height: 21px;
+  background: #b6bcc8; border-radius: 11px; position: relative; cursor: pointer;
+  border: 0; margin: 0; flex: 0 0 auto; transition: background .15s;
+}
+.md-switch input::after {
+  content: ""; position: absolute; top: 2px; left: 2px; width: 17px; height: 17px;
+  background: #fff; border-radius: 50%; transition: left .15s; box-shadow: 0 1px 2px rgba(0,0,0,.3);
+}
+.md-switch input:checked { background: var(--accent); }
+.md-switch input:checked::after { left: 21px; }
+.wysiwyg {
+  flex: 1; min-height: 320px; padding: 10px 12px; border: 1px solid var(--line);
+  border-radius: 4px; background: var(--bg); color: var(--ink); overflow: auto; outline: none;
+  font-size: 0.9rem; line-height: 1.5;
+}
+.wysiwyg:focus { border-color: var(--accent); }
+.wysiwyg img { max-width: 100%; }
+.wysiwyg h1 { font-size: 1.3rem; } .wysiwyg h2 { font-size: 1.12rem; } .wysiwyg h3 { font-size: 1rem; }
+.wysiwyg blockquote { border-left: 3px solid var(--line); margin: 0.4rem 0; padding-left: 8px; color: var(--dim); }
+.wysiwyg pre { background: #f4f6f9; border: 1px solid var(--line); padding: 6px; border-radius: 4px; }
+.file-pane-body .code-editor { margin-top: 4px; }
+
+/* ---------------------------------------------------------------- thème sombre : nouveaux contrôles */
+
+html[data-theme="dark"] .project-tree-row .project-file,
+html[data-theme="dark"] .project-tree-row .project-folder { background: #262b35; border-color: #3a4250; color: #e6e8ee; }
+html[data-theme="dark"] .project-tree-row .project-file.active { background: #2c3a5c; border-color: #5b79b8; }
+html[data-theme="dark"] .project-action-btn { color: #cfd4de; }
+html[data-theme="dark"] .project-action-btn:hover { background: #333b49; border-color: #4a5466; }
+html[data-theme="dark"] .project-action-btn.delete { color: #ff6b6b; }
+html[data-theme="dark"] .project-root-drop { border-color: #3a4250; color: #aab1c0; }
+html[data-theme="dark"] .settings-tabs button,
+html[data-theme="dark"] .md-toolbar button,
+html[data-theme="dark"] .create-type { background: #262b35; color: #e6e8ee; border-color: #3a4250; }
+html[data-theme="dark"] .settings-tabs button.active,
+html[data-theme="dark"] .create-type.active { background: #2c3a5c; border-color: var(--accent); color: #fff; }
+html[data-theme="dark"] .settings-textarea { background: #1e222a; color: #e6e8ee; border-color: #3a4250; }
+html[data-theme="dark"] .wysiwyg { background: #1e222a; color: #e6e8ee; border-color: #3a4250; }
+html[data-theme="dark"] .wysiwyg pre { background: #262b35; border-color: #3a4250; }
+html[data-theme="dark"] .md-switch input { background: #4a5466; }
+html[data-theme="dark"] .md-switch input:checked { background: var(--accent); }
+
+/* ---------------------------------------------------------------- liens URL, liens symboliques */
+
+.project-tree-row .project-link {
+  flex: 1; min-width: 0; width: auto; text-align: left; cursor: pointer;
+  background: #eef6ff; border: 1px solid #c4d9f2; border-radius: 3px;
+  padding: 0.3rem 0.5rem; font-family: var(--mono); font-size: 0.82rem;
+  overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: #1b4b8a;
+}
+html[data-theme="dark"] .project-tree-row .project-link { background: #1f3552; border-color: #3c5d8a; color: #cfe2ff; }
+.project-action-btn.project-link-icon { color: #1565c0; }
+html[data-theme="dark"] .project-action-btn.project-link-icon { color: #7fb3ff; }
+.link-bar { display: flex; gap: 6px; align-items: center; margin: 0.35rem 0; flex-wrap: wrap; }
+.link-url { flex: 1; min-width: 160px; font-family: var(--mono); font-size: 0.78rem; padding: 3px 6px; border: 1px solid var(--line); border-radius: 4px; background: var(--bg); color: var(--ink); }
+.link-open-external { font-size: 0.78rem; color: var(--accent); }
+.link-notice { margin: 0.2rem 0 0.4rem; }
+.link-frame { width: 100%; min-height: 420px; height: 60vh; border: 1px solid var(--line); border-radius: 4px; background: #fff; }
+.link-pane { display: flex; flex-direction: column; }

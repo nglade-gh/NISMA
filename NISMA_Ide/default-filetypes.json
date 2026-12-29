@@ -1,0 +1,202 @@
+{
+  "types": [
+    {
+      "id": "markdown",
+      "label": "Markdown (.md)",
+      "extensions": [".md", ".markdown"],
+      "language": "markdown",
+      "kind": "documentation",
+      "editable": true,
+      "wysiwyg": true,
+      "template": "# Nouveau document\n\nDécrivez ici le projet, le modèle ou l'expérience.\n\n## Sections\n\n- première idée\n- seconde idée\n"
+    },
+    {
+      "id": "xml",
+      "label": "XML (.xml)",
+      "extensions": [".xml"],
+      "language": "xml",
+      "kind": "text",
+      "editable": true,
+      "template": "<?xml version=\"1.0\" encoding=\"utf-8\"?>\n<racine>\n  <element attribut=\"valeur\">contenu</element>\n</racine>\n"
+    },
+    {
+      "id": "plantuml",
+      "label": "UML / PlantUML (.puml, .uml)",
+      "extensions": [".puml", ".plantuml", ".uml", ".pu", ".iuml"],
+      "language": "plantuml",
+      "kind": "diagram",
+      "editable": true,
+      "template": "@startuml\nclass Classe {\n  +attribut: Type\n  +methode()\n}\nClasse --> Autre\n@enduml\n"
+    },
+    {
+      "id": "mermaid",
+      "label": "Mermaid (.mmd)",
+      "extensions": [".mmd", ".mermaid"],
+      "language": "mermaid",
+      "kind": "diagram",
+      "editable": true,
+      "template": "flowchart LR\n  A[Départ] --> B[Étape]\n  B --> C[Fin]\n"
+    },
+    {
+      "id": "text",
+      "label": "Texte brut (.txt)",
+      "extensions": [".txt"],
+      "language": "text",
+      "kind": "text",
+      "editable": true,
+      "template": ""
+    },
+    {
+      "id": "python",
+      "label": "Python (.py)",
+      "extensions": [".py"],
+      "language": "python",
+      "kind": "code",
+      "editable": true,
+      "template": "#!/usr/bin/env python3\n\"\"\"Script Python.\"\"\"\n\n\ndef main():\n    pass\n\n\nif __name__ == \"__main__\":\n    main()\n"
+    },
+    {
+      "id": "julia",
+      "label": "Julia (.jl)",
+      "extensions": [".jl"],
+      "language": "julia",
+      "kind": "code",
+      "editable": true,
+      "template": "# Script Julia\n\nfunction main()\n    nothing\nend\n\nmain()\n"
+    },
+    {
+      "id": "json",
+      "label": "JSON (.json)",
+      "extensions": [".json"],
+      "language": "json",
+      "kind": "data",
+      "editable": true,
+      "template": "{\n  \n}\n"
+    },
+    {
+      "id": "yaml",
+      "label": "YAML (.yml, .yaml)",
+      "extensions": [".yml", ".yaml"],
+      "language": "yaml",
+      "kind": "text",
+      "editable": true,
+      "template": "cle: valeur\n"
+    },
+    {
+      "id": "toml",
+      "label": "TOML / INI (.toml, .ini)",
+      "extensions": [".toml", ".ini", ".cfg", ".conf"],
+      "language": "toml",
+      "kind": "text",
+      "editable": true,
+      "template": "[section]\ncle = \"valeur\"\n"
+    },
+    {
+      "id": "html",
+      "label": "HTML (.html)",
+      "extensions": [".html", ".htm"],
+      "language": "html",
+      "kind": "code",
+      "editable": true,
+      "template": "<!doctype html>\n<html lang=\"fr\">\n<head>\n  <meta charset=\"utf-8\">\n  <title>Titre</title>\n</head>\n<body>\n\n</body>\n</html>\n"
+    },
+    {
+      "id": "css",
+      "label": "CSS (.css)",
+      "extensions": [".css"],
+      "language": "css",
+      "kind": "code",
+      "editable": true,
+      "template": "/* Feuille de style */\n"
+    },
+    {
+      "id": "sql",
+      "label": "SQL (.sql)",
+      "extensions": [".sql"],
+      "language": "sql",
+      "kind": "code",
+      "editable": true,
+      "template": "-- Requête SQL\n"
+    },
+    {
+      "id": "latex",
+      "label": "LaTeX (.tex)",
+      "extensions": [".tex", ".sty", ".cls"],
+      "language": "latex",
+      "kind": "documentation",
+      "editable": true,
+      "template": "\\documentclass{article}\n\\begin{document}\n\n\\end{document}\n"
+    },
+    {
+      "id": "bibtex",
+      "label": "BibTeX (.bib)",
+      "extensions": [".bib", ".bibtex"],
+      "language": "latex",
+      "kind": "bibliography",
+      "editable": true,
+      "template": "@article{cle,\n  author = {},\n  title = {},\n  year = {}\n}\n"
+    },
+    {
+      "id": "c",
+      "label": "C / C++ (.c, .h, .cpp, .hpp)",
+      "extensions": [".c", ".h", ".cpp", ".hpp", ".cc", ".cxx"],
+      "language": "cpp",
+      "kind": "code",
+      "editable": true,
+      "template": "#include <stdio.h>\n\nint main(void) {\n    return 0;\n}\n"
+    },
+    {
+      "id": "csharp",
+      "label": "C# (.cs)",
+      "extensions": [".cs"],
+      "language": "csharp",
+      "kind": "code",
+      "editable": true,
+      "template": "using System;\n\nclass Program {\n    static void Main() {\n    }\n}\n"
+    },
+    {
+      "id": "javascript",
+      "label": "JavaScript (.js)",
+      "extensions": [".js", ".mjs", ".ts"],
+      "language": "javascript",
+      "kind": "code",
+      "editable": true,
+      "template": "// Script JavaScript\n"
+    },
+    {
+      "id": "shell",
+      "label": "Shell (.sh)",
+      "extensions": [".sh", ".bash"],
+      "language": "shell",
+      "kind": "code",
+      "editable": true,
+      "template": "#!/usr/bin/env bash\nset -euo pipefail\n"
+    },
+    {
+      "id": "r",
+      "label": "R (.r)",
+      "extensions": [".r"],
+      "language": "r",
+      "kind": "code",
+      "editable": true,
+      "template": "# Script R\n"
+    },
+    {
+      "id": "nisma",
+      "label": "Script NISMA (.ni)",
+      "extensions": [".ni"],
+      "language": "nisma",
+      "kind": "script",
+      "editable": true,
+      "template": "# declare\n- grid 50 50\n- agent Cell [Lime] walls\n\n# model\n\n# start\n- 100 Cell random\n"
+    },
+    {
+      "id": "nbd2",
+      "label": "Modèle NetBioDyn (.nbd2)",
+      "extensions": [".nbd2", ".netbiodyn"],
+      "language": "json",
+      "kind": "model",
+      "editable": false
+    }
+  ]
+}

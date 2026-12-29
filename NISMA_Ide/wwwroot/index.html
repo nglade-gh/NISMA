@@ -47,26 +47,23 @@
 
     <aside class="panel">
       <nav class="tabs">
-        <button data-tab="summary" class="active">Résumé</button>
-        <button data-tab="problems">Problèmes <span id="problemCount" class="badge hidden">0</span></button>
-        <button data-tab="project" title="Projet PAUL : recherche entière (script, modèle, documentation, images, PDF…)">Projet</button>
+        <button data-tab="project" class="active" title="Projet PAUL : recherche entière (script, modèle, documentation, images, PDF…)">Projet</button>
         <button data-tab="assistant" id="assistant-tab-button" hidden>Assistant</button>
-        <button data-tab="settings" title="Réglages de PAUL : home des projets NetBioDyn, assistant IA (build standalone)">Réglages</button>
+        <button data-tab="log" title="Résumé de compilation et problèmes">Log <span id="problemCount" class="badge hidden">0</span></button>
+        <button data-tab="settings" title="Réglages de PAUL : home, assistant IA, styles, types de fichiers">Réglages</button>
         <button data-tab="help">Aide</button>
       </nav>
 
-      <div class="tab active" id="tab-summary">
-        <p class="empty">Compilez le script pour voir ce qu'il produit.</p>
-      </div>
-      <div class="tab" id="tab-problems">
-        <ul id="problems"></ul>
-      </div>
-      <div class="tab" id="tab-project">
+      <div class="tab active" id="tab-project">
         <p class="project-paul">Projet <b>PAUL</b> — <b>P</b>rototyping <b>A</b>gents and <b>U</b>niverses <b>L</b>ab</p>
         <div class="project-actions">
           <button id="open-folder" title="Ouvrir un dossier du home PAUL (explorateur intégré) ; en export statique, sélecteur du navigateur">Ouvrir un dossier…</button>
           <button id="open-project-xml" title="Ouvrir le descripteur de projet &lt;Projet&gt;.paul">Ouvrir un projet (.paul)…</button>
-          <button id="add-resource" hidden title="Ajouter une ou plusieurs ressources au projet : le fichier est copié dans le dossier du projet et déclaré dans son descripteur .paul">Ajouter une ressource…</button>
+          <button id="add-resource" hidden title="Ajouter une ou plusieurs ressources au projet : le fichier est copié dans le dossier du projet et déclaré dans son descripteur .paul">Ajouter</button>
+          <button id="create-resource" hidden title="Créer un fichier à partir d'un type/template">Créer</button>
+          <button id="create-folder" hidden title="Créer un sous-dossier dans le projet">Nouveau dossier…</button>
+          <button id="add-link" hidden title="Ajouter un lien URL au projet (ouvert dans un sous-navigateur de l'atelier)">Ajouter un lien…</button>
+          <button id="add-symlink" hidden title="Ajouter une ressource comme lien symbolique vers un fichier du disque (version locale)">Lien symbolique…</button>
         </div>
         <input id="folder-input" type="file" webkitdirectory multiple hidden>
         <input id="project-xml-input" type="file" accept=".paul,.xml" hidden>
@@ -77,6 +74,12 @@
           <button id="open-file-tab" type="button" title="Ouvrir ce fichier dans un onglet de la fenêtre de gauche (ou double-clic sur le fichier)">Ouvrir dans un onglet</button>
         </div>
         <div class="project-viewer" id="project-viewer"></div>
+      </div>
+      <div class="tab" id="tab-log">
+        <h3 class="log-title">Résumé de compilation</h3>
+        <div id="log-summary"><p class="empty">Compilez le script pour voir ce qu'il produit.</p></div>
+        <h3 class="log-title">Problèmes</h3>
+        <ul id="problems"></ul>
       </div>
       <div class="tab" id="tab-assistant" hidden>
         <div class="assistant-log" id="assistant-log">
@@ -97,15 +100,28 @@
         </form>
       </div>
       <div class="tab" id="tab-settings">
-        <div class="settings-form">
-          <p class="settings-mode" id="settings-mode"></p>
-          <p class="empty" id="settings-static-note" hidden>Export statique : les réglages serveur (home, assistant IA) ne sont pas disponibles.</p>
-          <div id="settings-server">
+        <p class="settings-mode" id="settings-mode"></p>
+        <p class="empty" id="settings-static-note" hidden>Export statique : les réglages serveur (home, assistant IA, types de fichiers) ne sont pas modifiables ; l'apparence reste modifiable.</p>
+        <nav class="settings-tabs" id="settings-tabs" role="tablist">
+          <button type="button" data-settings-tab="home" class="active">Home</button>
+          <button type="button" data-settings-tab="assistant" id="settings-tab-assistant">Assistant IA</button>
+          <button type="button" data-settings-tab="style">Styles</button>
+          <button type="button" data-settings-tab="filetypes">Types de fichiers</button>
+        </nav>
+        <p id="settings-message" class="settings-message"></p>
+
+        <div class="settings-panel active" data-settings-panel="home" id="settings-panel-home">
+          <div class="settings-form">
             <h3>Home des projets NetBioDyn</h3>
             <p class="settings-hint">Répertoire de départ de l'explorateur « Ouvrir un dossier… » (home par défaut : dossier NetBioDyn_Models du dépôt).</p>
             <p><label>Home <input id="settings-home" type="text" spellcheck="false" autocomplete="off"></label></p>
             <p><button id="settings-home-save" class="primary" type="button">Enregistrer le home</button>
                <button id="settings-home-reset" type="button">Home par défaut</button></p>
+          </div>
+        </div>
+
+        <div class="settings-panel" data-settings-panel="assistant" id="settings-panel-assistant">
+          <div class="settings-form">
             <div id="settings-assistant" hidden>
               <h3>Assistant IA <span class="settings-tag">version locale</span></h3>
               <p class="settings-hint">Point d'API compatible OpenAI (le chemin <code>/chat/completions</code> est ajouté) et modèle ; la clé n'est jamais réaffichée.</p>
@@ -116,35 +132,52 @@
               <p><button id="settings-assistant-save" class="primary" type="button">Enregistrer l'assistant</button>
                  <button id="settings-assistant-clear-key" type="button">Effacer la clé</button></p>
             </div>
-            <p id="settings-message" class="settings-message"></p>
+            <p class="empty" id="settings-assistant-unavailable">Assistant IA non compilé dans cette construction (ou export statique).</p>
           </div>
-          <div id="settings-style">
-            <h3>Apparence</h3>
-            <p><label>Profil de couleur
-              <select id="style-theme">
-                <option value="light">Clair</option>
-                <option value="dark">Sombre</option>
-              </select></label></p>
-            <p><label>Coloration syntaxique
-              <select id="style-syntax">
-                <option value="default">Classique</option>
-                <option value="vivid">Vif</option>
-                <option value="monokai">Monokai</option>
-                <option value="solarized">Solarized</option>
-                <option value="contrast">Contraste</option>
-              </select></label></p>
-            <p><label>Police de l'éditeur
-              <select id="style-font">
-                <option value="system">Monospace système</option>
-                <option value="fira">Fira Code / JetBrains Mono / Cascadia</option>
-                <option value="classic">Menlo / Consolas / Courier New</option>
-                <option value="sans">Sans-serif</option>
-                <option value="serif">Serif</option>
-              </select></label></p>
-            <p><label>Taille de la police de l'éditeur (px)
-              <input id="style-size" type="number" min="9" max="28" step="1" value="13"></label></p>
-            <p><button id="style-reset" type="button">Réinitialiser l'apparence</button></p>
-            <p class="settings-hint">L'apparence est propre à ce navigateur (stockée localement) et s'applique aussi en version statique.</p>
+        </div>
+
+        <div class="settings-panel" data-settings-panel="style" id="settings-panel-style">
+          <div class="settings-form">
+            <div id="settings-style">
+              <h3>Apparence</h3>
+              <p><label>Profil de couleur
+                <select id="style-theme">
+                  <option value="light">Clair</option>
+                  <option value="dark">Sombre</option>
+                </select></label></p>
+              <p><label>Coloration syntaxique
+                <select id="style-syntax">
+                  <option value="default">Classique</option>
+                  <option value="vivid">Vif</option>
+                  <option value="monokai">Monokai</option>
+                  <option value="solarized">Solarized</option>
+                  <option value="contrast">Contraste</option>
+                </select></label></p>
+              <p><label>Police de l'éditeur
+                <select id="style-font">
+                  <option value="system">Monospace système</option>
+                  <option value="fira">Fira Code / JetBrains Mono / Cascadia</option>
+                  <option value="classic">Menlo / Consolas / Courier New</option>
+                  <option value="sans">Sans-serif</option>
+                  <option value="serif">Serif</option>
+                </select></label></p>
+              <p><label>Taille de la police de l'éditeur (px)
+                <input id="style-size" type="number" min="9" max="28" step="1" value="13"></label></p>
+              <p><button id="style-reset" type="button">Réinitialiser l'apparence</button></p>
+              <p class="settings-hint">L'apparence est propre à ce navigateur (stockée localement) et s'applique aussi en version statique.</p>
+            </div>
+          </div>
+        </div>
+
+        <div class="settings-panel" data-settings-panel="filetypes" id="settings-panel-filetypes">
+          <div class="settings-form">
+            <h3>Types de fichiers et templates</h3>
+            <p class="settings-hint">Fichier JSON éditable : <code id="settings-filetypes-path"></code></p>
+            <p class="settings-hint">Chaque type décrit : <code>id</code>, <code>label</code>, <code>extensions</code>, <code>language</code>, <code>kind</code>, <code>editable</code> (true/false), <code>wysiwyg</code> et <code>template</code>. Un <code>.nbd2</code> ne peut jamais être rendu éditable.</p>
+            <p><textarea id="settings-filetypes" class="settings-textarea" rows="18" spellcheck="false"></textarea></p>
+            <p><button id="settings-filetypes-save" class="primary" type="button">Enregistrer les types</button>
+               <button id="settings-filetypes-reset" type="button">Revenir aux types par défaut</button>
+               <span id="settings-filetypes-message" class="settings-message"></span></p>
           </div>
         </div>
       </div>
@@ -180,6 +213,97 @@
       <p class="project-dialog-buttons">
         <button id="project-create" type="button">Créer le projet</button>
         <button class="about-close" value="cancel" type="submit">Annuler</button>
+      </p>
+    </form>
+  </dialog>
+
+  <dialog id="confirm-dialog" class="about" aria-labelledby="confirm-title">
+    <form method="dialog">
+      <h2 id="confirm-title">Confirmer</h2>
+      <p id="confirm-message"></p>
+      <p class="project-dialog-buttons">
+        <button id="confirm-ok" type="button" class="danger">Supprimer</button>
+        <button value="cancel" type="submit">Annuler</button>
+      </p>
+    </form>
+  </dialog>
+
+  <dialog id="create-dialog" class="about create-dialog" aria-labelledby="create-title">
+    <form method="dialog">
+      <button class="about-close" aria-label="Fermer">×</button>
+      <h2 id="create-title">Créer un fichier</h2>
+      <p class="settings-hint">Choisissez un type (template) puis un nom.</p>
+      <div id="create-types" class="create-types"></div>
+      <p><label>Dossier de destination <select id="create-folder-select"></select></label></p>
+      <p><label>Nom du fichier <input id="create-name" type="text" spellcheck="false" placeholder="ex. notes.md"></label></p>
+      <p class="project-dialog-buttons">
+        <button id="create-confirm" type="button" class="primary">Créer le fichier</button>
+        <button value="cancel" type="submit">Annuler</button>
+      </p>
+    </form>
+  </dialog>
+
+  <dialog id="folder-dialog" class="about" aria-labelledby="folder-title">
+    <form method="dialog">
+      <button class="about-close" aria-label="Fermer">×</button>
+      <h2 id="folder-title">Nouveau sous-dossier</h2>
+      <p><label>Dans <select id="folder-parent-select"></select></label></p>
+      <p><label>Nom du dossier <input id="folder-name-input" type="text" spellcheck="false"></label></p>
+      <p class="project-dialog-buttons">
+        <button id="folder-confirm" type="button" class="primary">Créer le dossier</button>
+        <button value="cancel" type="submit">Annuler</button>
+      </p>
+    </form>
+  </dialog>
+
+  <dialog id="move-dialog" class="about" aria-labelledby="move-title">
+    <form method="dialog">
+      <button class="about-close" aria-label="Fermer">×</button>
+      <h2 id="move-title">Déplacer</h2>
+      <p id="move-source-label"></p>
+      <p><label>Destination <select id="move-target-select"></select></label></p>
+      <p class="project-dialog-buttons">
+        <button id="move-confirm" type="button" class="primary">Déplacer</button>
+        <button value="cancel" type="submit">Annuler</button>
+      </p>
+    </form>
+  </dialog>
+
+  <dialog id="link-dialog" class="about" aria-labelledby="link-title">
+    <form method="dialog">
+      <button class="about-close" aria-label="Fermer">×</button>
+      <h2 id="link-title">Ajouter un lien URL</h2>
+      <p><label>Titre du lien <input id="link-name" type="text" spellcheck="false" placeholder="ex. Article de référence"></label></p>
+      <p><label>URL <input id="link-url" type="text" spellcheck="false" placeholder="https://…"></label></p>
+      <p class="settings-hint">Seules les URL http:// et https:// sont acceptées ; le clic ouvre le lien dans un onglet (sous-navigateur).</p>
+      <p class="project-dialog-buttons">
+        <button id="link-confirm" type="button" class="primary">Ajouter le lien</button>
+        <button value="cancel" type="submit">Annuler</button>
+      </p>
+    </form>
+  </dialog>
+
+  <dialog id="symlink-dialog" class="about" aria-labelledby="symlink-title">
+    <form method="dialog">
+      <button class="about-close" aria-label="Fermer">×</button>
+      <h2 id="symlink-title">Ajouter un lien symbolique</h2>
+      <p><label>Chemin du fichier cible <input id="symlink-target" type="text" spellcheck="false" placeholder="/chemin/absolu/vers/fichier ou ~/…"></label></p>
+      <p><label>Nom dans le projet <input id="symlink-name" type="text" spellcheck="false" placeholder="laisser vide pour reprendre le nom du fichier"></label></p>
+      <p class="settings-hint">Version locale uniquement : crée un lien symbolique dans le dossier du projet vers le fichier cible (le contenu n'est pas copié). Un clic sur l'icône 🔗 affiche le chemin ; l'édition est refusée sur un fichier lié.</p>
+      <p class="project-dialog-buttons">
+        <button id="symlink-confirm" type="button" class="primary">Créer le lien</button>
+        <button value="cancel" type="submit">Annuler</button>
+      </p>
+    </form>
+  </dialog>
+
+  <dialog id="info-dialog" class="about" aria-labelledby="info-title">
+    <form method="dialog">
+      <button class="about-close" aria-label="Fermer">×</button>
+      <h2 id="info-title">Information</h2>
+      <p id="info-message"></p>
+      <p class="project-dialog-buttons">
+        <button value="close" type="submit" class="primary">Fermer</button>
       </p>
     </form>
   </dialog>

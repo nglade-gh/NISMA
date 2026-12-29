@@ -260,7 +260,7 @@ public static class Program
             projects = Projects.All(app.Environment.ContentRootPath),
         }));
 
-        app.MapGet("/api/project/{id}/file/{name}", (string id, string name) =>
+        app.MapGet("/api/project/{id}/file/{**name}", (string id, string name) =>
         {
             var path = Projects.ResolveFile(app.Environment.ContentRootPath, id, name);
             return path is null
@@ -310,6 +310,31 @@ public static class Program
             return Results.Ok(snapshot);
         });
 
+        // Types de fichiers configurables (templates de création, éditable/ouvrable).
+        app.MapGet("/api/filetypes", () =>
+        {
+            var (content, isDefault, path) = settingsStore.GetFileTypes();
+            return Results.Ok(new { ok = true, path, isDefault, content });
+        });
+
+        app.MapDelete("/api/filetypes", () =>
+        {
+            var error = settingsStore.ClearFileTypes();
+            if (error is not null)
+                return Results.Json(new { ok = false, error }, statusCode: 500);
+            var (content, isDefault, path) = settingsStore.GetFileTypes();
+            return Results.Ok(new { ok = true, path, isDefault, content });
+        });
+
+        app.MapPut("/api/filetypes", (FileTypesRequest request) =>
+        {
+            var error = settingsStore.SetFileTypes(request.Content);
+            if (error is not null)
+                return Results.Json(new { ok = false, error }, statusCode: 400);
+            var (content, isDefault, path) = settingsStore.GetFileTypes();
+            return Results.Ok(new { ok = true, path, isDefault, content });
+        });
+
         // Explorateur du home PAUL : dossiers sous le home, descripteur .paul et fichiers.
         app.MapGet("/api/home/browse", (string? path) =>
         {
@@ -333,6 +358,8 @@ public static class Program
                 local = true,
                 homePath = info.Path,
                 files = info.Files,
+                directories = info.Directories,
+                links = info.Links,
             },
         };
 
@@ -391,12 +418,164 @@ public static class Program
                 : Results.File(file, Projects.ContentType(name!));
         });
 
+        app.MapDelete("/api/home/file", (string? path, string? name) =>
+        {
+            var (info, error, status) = HomeBrowser.DeleteFile(settingsStore.Home, path, name);
+            return info is null
+                ? Results.Json(new { ok = false, error }, statusCode: status)
+                : Results.Json(HomeProjectPayload(info), statusCode: status);
+        });
+
+        // Création, duplication, déplacement et dossiers dans un dossier du home.
+        app.MapPost("/api/home/create", (HomeFileCreateRequest request) =>
+        {
+            var (info, error, status) = HomeBrowser.CreateFile(settingsStore.Home, request.Path, request.Name, request.Content);
+            return info is null
+                ? Results.Json(new { ok = false, error }, statusCode: status)
+                : Results.Json(HomeProjectPayload(info), statusCode: status);
+        });
+
+        app.MapPost("/api/home/duplicate", (HomeNameRequest request) =>
+        {
+            var (info, error, status) = HomeBrowser.DuplicateFile(settingsStore.Home, request.Path, request.Name);
+            return info is null
+                ? Results.Json(new { ok = false, error }, statusCode: status)
+                : Results.Json(HomeProjectPayload(info), statusCode: status);
+        });
+
+        app.MapPost("/api/home/move", (HomeMoveRequest request) =>
+        {
+            var (info, error, status) = HomeBrowser.MoveEntry(settingsStore.Home, request.Path, request.Source, request.Target);
+            return info is null
+                ? Results.Json(new { ok = false, error }, statusCode: status)
+                : Results.Json(HomeProjectPayload(info), statusCode: status);
+        });
+
+        app.MapPost("/api/home/folder", (HomeNameRequest request) =>
+        {
+            var (info, error, status) = HomeBrowser.CreateFolder(settingsStore.Home, request.Path, request.Name);
+            return info is null
+                ? Results.Json(new { ok = false, error }, statusCode: status)
+                : Results.Json(HomeProjectPayload(info), statusCode: status);
+        });
+
+        app.MapDelete("/api/home/folder", (string? path, string? name) =>
+        {
+            var (info, error, status) = HomeBrowser.DeleteFolder(settingsStore.Home, path, name);
+            return info is null
+                ? Results.Json(new { ok = false, error }, statusCode: status)
+                : Results.Json(HomeProjectPayload(info), statusCode: status);
+        });
+
+        // Liens URL et liens symboliques dans un dossier du home.
+        app.MapPost("/api/home/link", (LinkRequest request) =>
+        {
+            var (info, error, status) = HomeBrowser.AddLink(settingsStore.Home, request.Path, request.Name, request.Url);
+            return info is null
+                ? Results.Json(new { ok = false, error }, statusCode: status)
+                : Results.Json(HomeProjectPayload(info), statusCode: status);
+        });
+
+        app.MapDelete("/api/home/link", (HttpRequest request) =>
+        {
+            var name = request.Query["name"].ToString();
+            var path = request.Query["path"].ToString();
+            var (info, error, status) = HomeBrowser.DeleteLink(settingsStore.Home, path, name);
+            return info is null
+                ? Results.Json(new { ok = false, error }, statusCode: status)
+                : Results.Json(HomeProjectPayload(info), statusCode: status);
+        });
+
+        app.MapPost("/api/home/symlink", (SymlinkRequest request) =>
+        {
+            var (info, error, status) = HomeBrowser.AddSymlink(settingsStore.Home, request.Path, request.Target, request.Name);
+            return info is null
+                ? Results.Json(new { ok = false, error }, statusCode: status)
+                : Results.Json(HomeProjectPayload(info), statusCode: status);
+        });
+
         // Enregistrement du texte d'un fichier texte existant d'un projet actif de Projects/.
-        app.MapPut("/api/project/{id}/file/{name}", (string id, string name, TextSaveRequest request) =>
+        app.MapPut("/api/project/{id}/file/{**name}", (string id, string name, TextSaveRequest request) =>
         {
             if (request.Content is null)
                 return Results.BadRequest(new { ok = false, error = "contenu manquant" });
             var (project, error, status2) = Projects.SaveFile(app.Environment.ContentRootPath, id, name, request.Content);
+            return project is null
+                ? Results.Json(new { ok = false, error }, statusCode: status2)
+                : Results.Json(new { ok = true, project }, statusCode: status2);
+        });
+
+        app.MapDelete("/api/project/{id}/file/{**name}", (string id, string name) =>
+        {
+            var (project, error, status2) = Projects.DeleteFile(app.Environment.ContentRootPath, id, name);
+            return project is null
+                ? Results.Json(new { ok = false, error }, statusCode: status2)
+                : Results.Json(new { ok = true, project }, statusCode: status2);
+        });
+
+        // Création d'un fichier texte (template), duplication, déplacement et dossiers d'un projet.
+        app.MapPost("/api/project/{id}/create", (string id, FileCreateRequest request) =>
+        {
+            var (project, error, status2) = Projects.CreateFile(app.Environment.ContentRootPath, id,
+                request.Name, request.Content);
+            return project is null
+                ? Results.Json(new { ok = false, error }, statusCode: status2)
+                : Results.Json(new { ok = true, project }, statusCode: status2);
+        });
+
+        app.MapPost("/api/project/{id}/duplicate", (string id, FileNameRequest request) =>
+        {
+            var (project, error, status2) = Projects.DuplicateFile(app.Environment.ContentRootPath, id, request.Name);
+            return project is null
+                ? Results.Json(new { ok = false, error }, statusCode: status2)
+                : Results.Json(new { ok = true, project }, statusCode: status2);
+        });
+
+        app.MapPost("/api/project/{id}/move", (string id, MoveRequest request) =>
+        {
+            var (project, error, status2) = Projects.MoveEntry(app.Environment.ContentRootPath, id,
+                request.Source, request.Target);
+            return project is null
+                ? Results.Json(new { ok = false, error }, statusCode: status2)
+                : Results.Json(new { ok = true, project }, statusCode: status2);
+        });
+
+        app.MapPost("/api/project/{id}/folder", (string id, FileNameRequest request) =>
+        {
+            var (project, error, status2) = Projects.CreateFolder(app.Environment.ContentRootPath, id, request.Name);
+            return project is null
+                ? Results.Json(new { ok = false, error }, statusCode: status2)
+                : Results.Json(new { ok = true, project }, statusCode: status2);
+        });
+
+        app.MapDelete("/api/project/{id}/folder/{**name}", (string id, string name) =>
+        {
+            var (project, error, status2) = Projects.DeleteFolder(app.Environment.ContentRootPath, id, name);
+            return project is null
+                ? Results.Json(new { ok = false, error }, statusCode: status2)
+                : Results.Json(new { ok = true, project }, statusCode: status2);
+        });
+
+        // Liens URL et liens symboliques dans un projet actif de Projects/.
+        app.MapPost("/api/project/{id}/link", (string id, LinkRequest request) =>
+        {
+            var (project, error, status2) = Projects.AddLink(app.Environment.ContentRootPath, id, request.Name, request.Url);
+            return project is null
+                ? Results.Json(new { ok = false, error }, statusCode: status2)
+                : Results.Json(new { ok = true, project }, statusCode: status2);
+        });
+
+        app.MapDelete("/api/project/{id}/link", (string id, HttpRequest request) =>
+        {
+            var (project, error, status2) = Projects.DeleteLink(app.Environment.ContentRootPath, id, request.Query["name"].ToString());
+            return project is null
+                ? Results.Json(new { ok = false, error }, statusCode: status2)
+                : Results.Json(new { ok = true, project }, statusCode: status2);
+        });
+
+        app.MapPost("/api/project/{id}/symlink", (string id, SymlinkRequest request) =>
+        {
+            var (project, error, status2) = Projects.AddSymlink(app.Environment.ContentRootPath, id, request.Target, request.Name);
             return project is null
                 ? Results.Json(new { ok = false, error }, statusCode: status2)
                 : Results.Json(new { ok = true, project }, statusCode: status2);

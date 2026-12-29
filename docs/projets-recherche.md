@@ -129,9 +129,38 @@ export de mesures.
   crée le dossier, le descripteur `.paul` et le script (201), refuse un identifiant invalide ou un
   projet existant (400).
 
+### Opérations fichiers et types de fichiers
+
+L'arbre du projet (sous-dossiers inclus) propose : **Ajouter** (ressources existantes),
+**Créer** (fichier issu d'un type/template), **Nouveau dossier…**, **Ajouter un lien…**,
+**Lien symbolique…**, et par ligne `⇄` déplacer, `⧉` dupliquer un fichier, `✕` supprimer
+(confirmation). Le glisser-déposer déplace vers un dossier, l'en-tête ou la racine. Les mêmes
+opérations existent par API (`POST /api/project/{id}/folder`, `/create`, `/duplicate`, `/move`,
+`/link`, `/symlink`, `DELETE /api/project/{id}/file/{**name}`, `/folder/{**name}`, `/link?name=`,
+et leur miroir `/api/home/...`). Les types de fichiers et leurs templates sont dans
+`NISMA_Ide/default-filetypes.json`, modifiables dans **Réglages > Types de fichiers**
+(`GET/PUT/DELETE /api/filetypes`, fichier utilisateur `~/.config/paul/filetypes.json` ou
+`PAUL_FILETYPES_FILE`) ; un `.nbd2` ne peut jamais être marqué éditable.
+
+**Liens URL** : déclarés dans le descripteur `.paul` sous `<links><link name="Titre"
+url="https://…"/></links>` (ou via `POST /api/project/{id}/link` et `/api/home/link` avec
+`{name, url}` ; seules les URL `http://` et `https://` sont acceptées). Un clic ouvre l'URL dans
+un onglet **sous-navigateur** de l'atelier (iframe + barre d'URL + bouton « Ouvrir dans un onglet
+du navigateur » si le site refuse l'intégration) ; suppression par la croix rouge avec
+confirmation (`DELETE …/link?name=`).
+
+**Liens symboliques** (version locale uniquement, pas en export statique) : `POST
+/api/project/{id}/symlink` ou `/api/home/symlink` avec `{name, target}` (chemin absolu ou `~/…`,
+nom optionnel). Le lien est créé dans le dossier du projet et déclaré dans le `.paul`
+(`<file name="…" kind="…" linked="true" linkTarget="…"/>`). L'explorateur affiche une icône 🔗
+sur l'entrée ; un clic sur l'icône donne le chemin cible. Un fichier lié est en lecture seule
+(l'enregistrement répond `400`), sa duplication recrée un lien et sa suppression retire le lien
+sans effacer la cible. En export statique, le contenu est copié comme fichier ordinaire et le
+chemin cible n'est pas exposé.
+
 ### Ajouter une ressource depuis l'explorateur
 
-Dans l'onglet **Projet**, le bouton **« Ajouter une ressource… »** (visible pour un projet actif
+Dans l'onglet **Projet**, le bouton **« Ajouter »** (visible pour un projet actif
 servi par le serveur, masqué pour un projet ouvert depuis un dossier local, en export statique ou
 archivé sous `Old_Models/`) ouvre un sélecteur de fichiers multiple. Chaque fichier est envoyé
 par `POST /api/project/{id}/file` (multipart, champ `file`), copié dans

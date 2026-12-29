@@ -1,0 +1,108 @@
+<!doctype html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>PAUL — visualiseur de simulation autonome</title>
+<style>
+  body { margin: 0; background: #11151c; color: #e6e8ee; font: 14px system-ui, sans-serif; display: flex; flex-direction: column; align-items: center; }
+  header { padding: 10px 16px; width: 100%; box-sizing: border-box; display: flex; gap: 12px; align-items: center; flex-wrap: wrap; background: #1b212b; }
+  h1 { font-size: 16px; margin: 0; flex: 1; }
+  canvas { background: #000; margin: 14px; max-width: 92vw; max-height: 80vh; image-rendering: pixelated; border: 1px solid #334; }
+  button, input[type=range] { cursor: pointer; }
+  button { background: #2c3a5c; color: #fff; border: 1px solid #5b79b8; border-radius: 5px; padding: 4px 12px; }
+  #status { font-size: 12px; color: #9aa4b5; }
+</style>
+</head>
+<body>
+<header>
+  <h1 id="title">Simulation PAUL</h1>
+  <button id="play">Pause</button>
+  <input id="slider" type="range" min="0" max="0" value="0" style="width: 240px">
+  <span id="status">chargement…</span>
+</header>
+<canvas id="canvas" width="16" height="16"></canvas>
+<script>
+const params = new URLSearchParams(location.search);
+const dir = params.get('dir') || 'output';
+const canvas = document.getElementById('canvas');
+const ctx = canvas.getContext('2d');
+const slider = document.getElementById('slider');
+const statusEl = document.getElementById('status');
+const playBtn = document.getElementById('play');
+let manifest = null;
+let frames = [];
+let index = 0;
+let timer = null;
+let playing = true;
+
+function parsePPM(buffer) {
+  let pos = 0;
+  function nextToken() {
+    while (true) {
+      while (pos < buffer.length && /\s/.test(String.fromCharCode(buffer[pos]))) pos++;
+      if (pos < buffer.length && buffer[pos] === 35) { // #
+        while (pos < buffer.length && buffer[pos] !== 10) pos++;
+        continue;
+      }
+      break;
+    }
+    const start = pos;
+    while (pos < buffer.length && !/\s/.test(String.fromCharCode(buffer[pos]))) pos++;
+    return buffer.slice(start, pos).map(b => String.fromCharCode(b)).join('');
+  }
+  const magic = nextToken();
+  if (magic !== 'P6') throw new Error('format PPM P6 attendu');
+  const width = parseInt(nextToken(), 10);
+  const height = parseInt(nextToken(), 10);
+  nextToken(); // maxval
+  while (pos < buffer.length && /\s/.test(String.fromCharCode(buffer[pos]))) pos++;
+  return { width, height, data: new Uint8ClampedArray(buffer.slice(pos)) };
+}
+
+function draw(imageData) {
+  canvas.width = imageData.width; canvas.height = imageData.height;
+  ctx.putImageData(imageData, 0, 0);
+}
+
+function showFrame(i) {
+  if (!frames.length) return;
+  index = ((i % frames.length) + frames.length) % frames.length;
+  slider.value = index;
+  statusEl.textContent = `image ${index + 1} / ${frames.length}`;
+  fetch(frames[index]).then(r => r.arrayBuffer()).then(buffer => {
+    const ppm = parsePPM(buffer);
+    const img = ctx.createImageData(ppm.width, ppm.height);
+    for (let p = 0; p < ppm.width * ppm.height; p++) {
+      img.data[p * 4] = ppm.data[p * 3];
+      img.data[p * 4 + 1] = ppm.data[p * 3 + 1];
+      img.data[p * 4 + 2] = ppm.data[p * 3 + 2];
+      img.data[p * 4 + 3] = 255;
+    }
+    draw(img);
+  }).catch(error => { statusEl.textContent = 'erreur : ' + error.message; });
+}
+
+function tick() {
+  if (!playing) return;
+  showFrame(index + 1);
+}
+
+fetch(dir + '/manifest.json').then(r => r.json()).then(data => {
+  manifest = data;
+  frames = data.frames.map(name => dir + '/' + name);
+  document.getElementById('title').textContent = data.model || 'Simulation PAUL';
+  slider.max = Math.max(0, frames.length - 1);
+  if (!frames.length) { statusEl.textContent = 'aucune image'; return; }
+  showFrame(0);
+  timer = setInterval(tick, 120);
+}).catch(error => { statusEl.textContent = 'manifest introuvable (' + error.message + ') — lancer la simulation avec --out ' + dir; });
+
+slider.addEventListener('input', () => { playing = false; playBtn.textContent = 'Lire'; showFrame(parseInt(slider.value, 10)); });
+playBtn.addEventListener('click', () => {
+  playing = !playing;
+  playBtn.textContent = playing ? 'Pause' : 'Lire';
+});
+</script>
+</body>
+</html>
