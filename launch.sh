@@ -33,6 +33,9 @@
 #   ./launch.sh --status | --logs | --stop
 #
 # Variables : DOTNET, CHROMIUM, NF_ORIGIN ; port via NISMA_PORT.
+if [ -z "${BASH_VERSION:-}" ]; then
+  exec bash "$0" "$@"
+fi
 set -euo pipefail
 
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
