@@ -1,4 +1,16 @@
-# Projets de recherche NISMA
+# Projets de recherche PAUL
+
+**PAUL** — *Prototyping Agents and Universes Lab* — est l'**éditeur** et la couche qui organise
+et ingère un projet de recherche entier : son descripteur `<Projet>.xml` et toutes ses ressources
+(script, modèle compilé, documentation, données, bibliographie). **NISMA** — *NetBioDyn
+Instructions for Simulation and Model Authoring* — est le **langage** dans lequel on écrit le
+modèle (`<Projet>.ni` → `.nbd2`) ; NetBioDyn Forever l'exécute : **PAUL est au-dessus des deux**.
+
+```
+PAUL (éditeur ; projet de recherche : descripteur XML + ressources)
+  └─ NISMA (langage .ni, compilateur)
+       └─ NetBioDyn Forever / Endless Bloom (moteur .nbd2)
+```
 
 Un projet de recherche réunit, dans un dossier de `NetBioDyn_Models/Projects/`, le code NISMA
 (`.ni`), le modèle compilé (`.nbd2`) et les ressources qui s'y rattachent (documentation, images,
@@ -34,9 +46,10 @@ dossier (pas de sous-dossier).
   NISMA : ils gardent leur description XML et restent consultables, mais ne sont pas proposés
   comme exemples.
 
-## 2. Fichier XML du projet
+## 2. Descripteur du projet (`<Projet>.xml`)
 
-Le XML décrit le projet et **la liste de ses fichiers associés** (le script `.ni` en premier).
+Le descripteur PAUL (XML) décrit le projet et **la liste de ses fichiers associés**
+(le script `.ni` en premier).
 Un fichier n'est visible dans l'atelier que s'il est déclaré dans ce fichier.
 
 ```xml

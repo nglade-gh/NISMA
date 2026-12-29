@@ -21,6 +21,12 @@ Lancer l'atelier :
 
 ## Projets de recherche
 
+**PAUL** (*Prototyping Agents and Universes Lab*) est l'éditeur et la couche qui organise un
+projet de recherche entier (descripteur `<Projet>.xml` et ressources : script, modèle,
+documentation, données, bibliographie). **NISMA** (*NetBioDyn Instructions for Simulation and
+Model Authoring*) est le langage qui décrit le modèle (`.ni` → `.nbd2`), exécuté par NetBioDyn
+Forever : PAUL est au-dessus des deux. Détail : `docs/projets-recherche.md`.
+
 Depuis NISMA, chaque modèle vit dans un **projet de recherche** : un dossier de
 `NetBioDyn_Models/Projects/<Projet>/` contenant le script `.ni`, le modèle compilé `.nbd2` et, en option,
 un `README.md`, des images, un PDF, une bibliographie `.bib`, un diagramme `.puml`, un lien
