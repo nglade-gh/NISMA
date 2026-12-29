@@ -65,11 +65,21 @@ public static class Projects
         return File.Exists(legacy) ? legacy : null;
     }
 
-    /// <summary>Dossier `NetBioDyn_Models` : deux niveaux au-dessus de NISMA_Ide.</summary>
+    /// <summary>
+    /// Dossier des modèles : désormais versionné dans `Centyllion/NetBioDyn_Forever/NetBioDyn_Models`
+    /// (repli sur l'ancien `NetBioDyn_Models` à la racine du workspace s'il existe encore).
+    /// </summary>
     public static string? Folder(string contentRoot)
     {
-        var directory = Path.GetFullPath(Path.Combine(contentRoot, "..", "..", "NetBioDyn_Models"));
-        return Directory.Exists(directory) ? directory : null;
+        var candidates = new[]
+        {
+            Path.GetFullPath(Path.Combine(contentRoot, "..", "..", "Centyllion", "NetBioDyn_Forever", "NetBioDyn_Models")),
+            Path.GetFullPath(Path.Combine(contentRoot, "..", "Centyllion", "NetBioDyn_Forever", "NetBioDyn_Models")),
+            Path.GetFullPath(Path.Combine(contentRoot, "..", "..", "NetBioDyn_Models")),
+        };
+        foreach (var directory in candidates)
+            if (Directory.Exists(directory)) return directory;
+        return null;
     }
 
     /// <summary>Dossier `NetBioDyn_Models/Projects` où vivent les projets actifs.</summary>
@@ -413,6 +423,9 @@ public static class Projects
         var scriptName = string.IsNullOrWhiteSpace(script) ? id + ".ni" : Path.GetFileName(script);
         if (!scriptName.EndsWith(".ni", StringComparison.OrdinalIgnoreCase)) scriptName = id + ".ni";
         System.IO.Directory.CreateDirectory(directory);
+        // Sous-dossiers de travail du projet : captures et exports y restent par défaut.
+        System.IO.Directory.CreateDirectory(Path.Combine(directory, "captures"));
+        System.IO.Directory.CreateDirectory(Path.Combine(directory, "exports"));
         var files = new List<XElement>();
         if (source is not null)
         {
@@ -615,6 +628,194 @@ public static class Projects
         }
     }
 
+    /// <summary>Valide un nouvel identifiant de projet (nom de dossier simple).</summary>
+    public static string? ValidateProjectName(string? raw)
+    {
+        var name = (raw ?? "").Trim();
+        if (name.Length == 0 || name.Length > 80) return "nom de projet invalide (1 à 80 caractères)";
+        if (name == "." || name == ".." || name.StartsWith(".", StringComparison.Ordinal))
+            return "nom de projet invalide (ne peut pas commencer par un point)";
+        foreach (var c in name)
+        {
+            if (!(char.IsLetterOrDigit(c) || c == '_' || c == '-' || c == '.'))
+                return "nom de projet invalide (lettres, chiffres, _, - et . seulement)";
+        }
+        return null;
+    }
+
+    /// <summary>
+    /// Renomme un projet sur le disque : dossier, descripteur &lt;Nom&gt;.paul, attribut id (et
+    /// title s'il reprenait l'ancien nom), fichiers &lt;Nom&gt;.ni et &lt;Nom&gt;.nbd2 associés et
+    /// leurs entrées dans le descripteur. Retourne le nouveau dossier.
+    /// </summary>
+    public static (string? NewDirectory, string? Error, int Status) RenameProjectDirectory(
+        string directory, string descriptorPath, string? rawNewName)
+    {
+        var error = ValidateProjectName(rawNewName);
+        if (error is not null) return (null, error, 400);
+        var newName = rawNewName!.Trim();
+        var oldFolder = Path.GetFileName(directory.TrimEnd(Path.DirectorySeparatorChar));
+        var parent = Directory.GetParent(directory.TrimEnd(Path.DirectorySeparatorChar))?.FullName;
+        if (parent is null) return (null, "dossier parent introuvable", 400);
+        if (newName.Equals(oldFolder, StringComparison.Ordinal))
+            return (null, "le nouveau nom est identique à l'ancien", 400);
+        var newDirectory = Path.Combine(parent, newName);
+        if (Directory.Exists(newDirectory) || File.Exists(newDirectory))
+            return (null, "un dossier porte déjà ce nom : " + newName, 409);
+        string oldId = oldFolder;
+        string oldTitle = oldFolder;
+        var oldDescriptorName = Path.GetFileName(descriptorPath);
+        try
+        {
+            var before = XDocument.Load(descriptorPath);
+            oldId = (string?)before.Root?.Attribute("id") ?? oldFolder;
+            oldTitle = (string?)before.Root?.Attribute("title") ?? oldId;
+        }
+        catch (Exception exception) { return (null, "descripteur illisible : " + exception.Message, 500); }
+        try
+        {
+            Directory.Move(directory, newDirectory);
+        }
+        catch (Exception exception)
+        {
+            return (null, "renommage du dossier impossible : " + exception.Message, 500);
+        }
+        try
+        {
+            var movedDescriptor = Path.Combine(newDirectory, oldDescriptorName);
+            var newDescriptor = Path.Combine(newDirectory, newName + DescriptorExtension);
+            if (!string.Equals(movedDescriptor, newDescriptor, StringComparison.Ordinal))
+                File.Move(movedDescriptor, newDescriptor);
+            var document = XDocument.Load(newDescriptor);
+            var root = document.Root ?? throw new InvalidOperationException("descripteur vide");
+            root.SetAttributeValue("id", newName);
+            if (string.IsNullOrWhiteSpace(oldTitle) ||
+                string.Equals(oldTitle, oldId, StringComparison.Ordinal) ||
+                string.Equals(oldTitle, oldFolder, StringComparison.Ordinal))
+                root.SetAttributeValue("title", newName);
+            var candidates = new HashSet<string>(StringComparer.OrdinalIgnoreCase) { oldFolder, oldId };
+            var renamed = new List<(string Old, string New)>();
+            foreach (var file in Directory.EnumerateFiles(newDirectory, "*", SearchOption.AllDirectories)
+                         .OrderBy(path => path, StringComparer.Ordinal).ToList())
+            {
+                var rel = Path.GetRelativePath(newDirectory, file).Replace('\\', '/');
+                if (rel.Split('/').Any(part => part.StartsWith(".", StringComparison.Ordinal))) continue;
+                var baseName = Path.GetFileName(rel);
+                var extension = Path.GetExtension(baseName);
+                if (!extension.Equals(".ni", StringComparison.OrdinalIgnoreCase) &&
+                    !extension.Equals(".nbd2", StringComparison.OrdinalIgnoreCase)) continue;
+                var stem = Path.GetFileNameWithoutExtension(baseName);
+                if (!candidates.Contains(stem)) continue;
+                var folder = rel.Contains('/') ? rel[..(rel.LastIndexOf('/') + 1)] : "";
+                var newRel = folder + newName + extension.ToLowerInvariant();
+                if (File.Exists(Path.Combine(newDirectory, newRel.Replace('/', Path.DirectorySeparatorChar)))) continue;
+                File.Move(file, Path.Combine(newDirectory, newRel.Replace('/', Path.DirectorySeparatorChar)));
+                renamed.Add((rel, newRel));
+            }
+            foreach (var (oldRel, newRel) in renamed) RenameInDescriptor(document, oldRel, newRel);
+            document.Save(newDescriptor);
+        }
+        catch (Exception exception)
+        {
+            return (null, "projet renommé sur le disque mais descripteur non mis à jour : " + exception.Message, 500);
+        }
+        return (newDirectory, null, 200);
+    }
+
+    /// <summary>Renomme le projet actif (identifiant = nom de dossier).</summary>
+    public static (ProjectInfo? Project, string? Error, int Status) RenameProject(
+        string contentRoot, string id, string? rawNewName)
+    {
+        var project = Find(contentRoot, id);
+        if (project is null) return (null, "projet inconnu : " + id, 404);
+        if (project.Archived) return (null, "projet archivé : écriture refusée", 400);
+        var directory = ProjectDirectory(contentRoot, project);
+        if (directory is null) return (null, "dossier du projet introuvable", 404);
+        var descriptor = DescriptorPath(directory, id) ?? Path.Combine(directory, id + DescriptorExtension);
+        var (newDirectory, error, status) = RenameProjectDirectory(directory, descriptor, rawNewName);
+        if (error is not null) return (null, error, status);
+        var newId = Path.GetFileName(newDirectory!.TrimEnd(Path.DirectorySeparatorChar));
+        return (Parse(newDirectory, newId, false), null, 200);
+    }
+
+    /// <summary>Renomme un fichier du projet (sauf .ni, .nbd2 et descripteur).</summary>
+    public static (ProjectInfo? Project, string? Error, int Status) RenameFile(
+        string contentRoot, string id, string? rawName, string? rawNewName)
+    {
+        var (project, error, status, directory, descriptor) = OpenForWrite(contentRoot, id);
+        if (error is not null) return (null, error, status);
+        var name = NormalizeRelativePath(rawName);
+        if (name is null) return (null, "nom de fichier invalide", 400);
+        if (name.EndsWith(".ni", StringComparison.OrdinalIgnoreCase) ||
+            name.EndsWith(".nbd2", StringComparison.OrdinalIgnoreCase))
+            return (null, "les fichiers .ni et .nbd2 ne peuvent pas être renommés seuls", 400);
+        if (name.Equals(id + DescriptorExtension, StringComparison.OrdinalIgnoreCase) ||
+            name.Equals(id + ".xml", StringComparison.OrdinalIgnoreCase))
+            return (null, "le descripteur ne peut pas être renommé ici", 400);
+        var source = SafePath(directory!, name);
+        if (source is null) return (null, "nom de fichier invalide", 400);
+        if (!File.Exists(source)) return (null, "fichier inconnu : " + name, 404);
+        var newName = NormalizeRelativePath(rawNewName);
+        if (newName is null) return (null, "nouveau nom invalide", 400);
+        if (!newName.Contains('/'))
+        {
+            var slash = name.LastIndexOf('/');
+            if (slash >= 0) newName = name[..(slash + 1)] + newName;
+        }
+        if (newName.EndsWith(".ni", StringComparison.OrdinalIgnoreCase) ||
+            newName.EndsWith(".nbd2", StringComparison.OrdinalIgnoreCase))
+            return (null, "les fichiers .ni et .nbd2 ne peuvent pas être créés par renommage", 400);
+        if (newName.Equals(id + DescriptorExtension, StringComparison.OrdinalIgnoreCase) ||
+            newName.Equals(id + ".xml", StringComparison.OrdinalIgnoreCase))
+            return (null, "nom de fichier réservé", 400);
+        if (newName == name) return (Parse(directory!, id, false), null, 200);
+        var destination = SafePath(directory!, newName);
+        if (destination is null) return (null, "nouveau nom invalide", 400);
+        if (File.Exists(destination) || Directory.Exists(destination))
+            return (null, "la destination existe déjà : " + newName, 409);
+        try
+        {
+            Directory.CreateDirectory(Path.GetDirectoryName(destination)!);
+            File.Move(source, destination);
+        }
+        catch (Exception exception) { return (null, "renommage impossible : " + exception.Message, 500); }
+        try
+        {
+            var document = XDocument.Load(descriptor!);
+            RenameInDescriptor(document, name, newName);
+            document.Save(descriptor!);
+        }
+        catch (Exception exception) { return (null, "descripteur non mis à jour : " + exception.Message, 500); }
+        return (Parse(directory!, id, false), null, 200);
+    }
+
+    /// <summary>Mémorise un fichier retiré du projet (conservé sur le disque, invisible dans PAUL).</summary>
+    public static void MarkRemoved(XDocument document, string name)
+    {
+        var root = document.Root;
+        if (root is null) return;
+        var removed = root.Element("removed");
+        if (removed is null)
+        {
+            removed = new XElement("removed");
+            root.Add(removed);
+        }
+        if (removed.Elements("entry").Any(e => (string?)e.Attribute("name") == name)) return;
+        removed.Add(new XElement("entry", new XAttribute("name", name)));
+    }
+
+    /// <summary>Noms des fichiers retirés du projet (élément &lt;removed&gt; du descripteur).</summary>
+    public static HashSet<string> RemovedNames(XDocument document)
+    {
+        var names = new HashSet<string>(StringComparer.Ordinal);
+        foreach (var entry in document.Root?.Element("removed")?.Elements("entry") ?? Enumerable.Empty<XElement>())
+        {
+            var name = (string?)entry.Attribute("name");
+            if (!string.IsNullOrWhiteSpace(name)) names.Add(name!);
+        }
+        return names;
+    }
+
     /// <summary>Renomme une entrée file (ou un préfixe de dossier) dans le descripteur.</summary>
     public static void RenameInDescriptor(XDocument document, string oldName, string newName)
     {
@@ -694,12 +895,12 @@ public static class Projects
         var target = SafePath(directory!, name);
         if (target is null) return (null, "nom de fichier invalide", 400);
         if (!File.Exists(target)) return (null, "fichier inconnu : " + name, 404);
-        try { File.Delete(target); }
-        catch (Exception exception) { return (null, "suppression impossible : " + exception.Message, 500); }
+        // Enlever du projet : retirer la déclaration, le fichier reste sur le disque.
         try
         {
             var document = XDocument.Load(descriptor!);
             RemoveFromDescriptor(document, n => n == name);
+            MarkRemoved(document, name);
             document.Save(descriptor!);
         }
         catch (Exception exception) { return (null, "descripteur non mis à jour : " + exception.Message, 500); }
@@ -734,8 +935,20 @@ public static class Projects
         var target = SafePath(directory!, path);
         if (target is null) return (null, "nom de dossier invalide", 400);
         if (!Directory.Exists(target)) return (null, "dossier inconnu : " + path, 404);
-        try { Directory.Delete(target, recursive: true); }
-        catch (Exception exception) { return (null, "suppression impossible : " + exception.Message, 500); }
+        if (path == ".removed" || path.StartsWith(".removed/", StringComparison.Ordinal))
+            return (null, "dossier technique non modifiable", 400);
+        try
+        {
+            var removedRoot = Path.Combine(directory!, ".removed");
+            Directory.CreateDirectory(removedRoot);
+            var baseName = Path.GetFileName(target);
+            var archiveName = DateTime.UtcNow.ToString("yyyyMMdd-HHmmss") + "-" + baseName;
+            var archivePath = Path.Combine(removedRoot, archiveName);
+            for (var index = 1; Directory.Exists(archivePath) && index < 1000; index++)
+                archivePath = Path.Combine(removedRoot, archiveName + "-" + index);
+            Directory.Move(target, archivePath);
+        }
+        catch (Exception exception) { return (null, "retrait du dossier impossible : " + exception.Message, 500); }
         try
         {
             var document = XDocument.Load(descriptor!);

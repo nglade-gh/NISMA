@@ -135,7 +135,8 @@ def main():
         status, body = request("/api/home/browse")
         check(status == 200, "/api/home/browse répond 200")
         data = json.loads(body)
-        check(data["path"] == "" and data.get("parent") is None, "racine du home")
+        check(data["path"] == "" and data.get("location") == str(home) and data.get("parent") is not None,
+              "racine du home (remontée possible au-delà)")
         names = {entry["name"]: entry for entry in data["entries"]}
         check("Projet_Test" in names and names["Projet_Test"]["project"] is True,
               "Projet_Test listé comme projet PAUL")
@@ -145,7 +146,7 @@ def main():
         data = json.loads(body)
         check(status == 200 and data["path"] == "Projet_Test" and data["hasProject"] is True,
               "browse dans Projet_Test")
-        check(data["parent"] == "", "parent de Projet_Test = racine")
+        check(data["parent"] == str(home), "parent de Projet_Test = home")
         check(any(e["name"] == "Sous" for e in data["entries"]), "sous-dossier visible")
 
         status, body = request("/api/home/folder?path=Projet_Test")
@@ -175,11 +176,12 @@ def main():
         status, _ = request("/api/home/file?path=Projet_Test&name=../Projet_Test.paul")
         check(status in (400, 404), "nom de fichier avec chemin refusé")
         status, _ = request("/api/home/browse?path=../")
-        check(status == 400, "sortie du home refusée (browse)")
+        check(status == 200, "remontée au-delà du home autorisée (browse)")
         status, _ = request("/api/home/folder?path=..")
-        check(status == 400, "sortie du home refusée (folder)")
-        status, _ = request("/api/home/browse?path=" + urllib.parse.quote(str(temp)))
-        check(status == 400, "chemin absolu hors home refusé")
+        check(status == 400, "dossier sans descripteur refusé")
+        status, body = request("/api/home/browse?path=" + urllib.parse.quote(str(temp)))
+        check(status == 200 and json.loads(body).get("location") == str(temp),
+              "chemin absolu hors home autorisé")
 
         status, body = post_json("/api/settings", {"home": ""})
         check(status == 200 and json.loads(body)["home"] == settings["defaultHome"],

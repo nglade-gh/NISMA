@@ -36,6 +36,10 @@ public sealed record MoveRequest(string? Source, string? Target);
 
 public sealed record HomeMoveRequest(string? Path, string? Source, string? Target);
 
+public sealed record RenameRequest(string? Path, string? Name, string? NewName);
+
+public sealed record ProjectRenameRequest(string? NewName);
+
 /// <summary>Contenu JSON du fichier de types de fichiers (Réglages).</summary>
 public sealed record FileTypesRequest(string? Content);
 

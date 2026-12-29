@@ -435,6 +435,21 @@ public static class Program
                 : Results.Json(HomeProjectPayload(info), statusCode: status);
         });
 
+        app.MapPost("/api/home/rename", (RenameRequest request) =>
+        {
+            var (info, error, status) = HomeBrowser.RenameFile(settingsStore.Home, request.Path, request.Name, request.NewName);
+            return info is null
+                ? Results.Json(new { ok = false, error }, statusCode: status)
+                : Results.Json(HomeProjectPayload(info), statusCode: status);
+        });
+        app.MapPost("/api/home/rename-project", (RenameRequest request) =>
+        {
+            var (info, error, status) = HomeBrowser.RenameProject(settingsStore.Home, request.Path, request.NewName);
+            return info is null
+                ? Results.Json(new { ok = false, error }, statusCode: status)
+                : Results.Json(HomeProjectPayload(info), statusCode: status);
+        });
+
         app.MapPost("/api/home/duplicate", (HomeNameRequest request) =>
         {
             var (info, error, status) = HomeBrowser.DuplicateFile(settingsStore.Home, request.Path, request.Name);
@@ -526,6 +541,21 @@ public static class Program
         {
             var (project, error, status2) = Projects.CreateFile(app.Environment.ContentRootPath, id,
                 request.Name, request.Content);
+            return project is null
+                ? Results.Json(new { ok = false, error }, statusCode: status2)
+                : Results.Json(new { ok = true, project }, statusCode: status2);
+        });
+
+        app.MapPost("/api/project/{id}/rename", (string id, RenameRequest request) =>
+        {
+            var (project, error, status2) = Projects.RenameFile(app.Environment.ContentRootPath, id, request.Name, request.NewName);
+            return project is null
+                ? Results.Json(new { ok = false, error }, statusCode: status2)
+                : Results.Json(new { ok = true, project }, statusCode: status2);
+        });
+        app.MapPost("/api/project/{id}/rename-project", (string id, ProjectRenameRequest request) =>
+        {
+            var (project, error, status2) = Projects.RenameProject(app.Environment.ContentRootPath, id, request.NewName);
             return project is null
                 ? Results.Json(new { ok = false, error }, statusCode: status2)
                 : Results.Json(new { ok = true, project }, statusCode: status2);

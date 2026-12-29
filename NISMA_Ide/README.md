@@ -97,13 +97,14 @@ du répertoire parent. L'origine autorisée pour la session liée se règle par
   (un dossier par projet, décrit par `<Projet>.paul` ; voir `docs/projets-recherche.md`). La liste
   déroulante affiche l'identifiant du projet ; charger un exemple invalide aussi l'ancienne
   sortie compilée.
-- **Ouvrir un projet** : bouton « Ouvrir un dossier… » (explorateur **intégré**, ancré sur le
-  home des projets réglable dans l'onglet **Réglages** : liste des sous-dossiers du home, badge
-  « projet PAUL » sur ceux qui portent un descripteur, fichier lu par le serveur ; en export
-  statique, sélecteur de dossier du navigateur), « Ouvrir un projet (.paul)… » (descripteur seul,
-  les fichiers demandent le dossier), ou un `.ni`
-  chargé par « Ouvrir… » : s'il appartient à un projet, celui-ci s'affiche ; sinon NISMA propose
-  de créer le projet manquant (`POST /api/projects/create` : dossier, `<Projet>.paul` et script).
+- **Ouvrir un projet** : un seul bouton **« Ouvrir un projet… »** (explorateur intégré : départ
+  sur le home des projets réglable dans l'onglet **Réglages**, badge « projet PAUL » sur les
+  dossiers qui portent un descripteur ; un clic sur le dossier ou sur son `.paul` ouvre le
+  projet). **« ↑ Remonter » permet de parcourir tout le système de fichiers** au-delà du home
+  (chemins absolus acceptés par l'API) ; en export statique, sélecteur de dossier du navigateur.
+  Un `.ni` chargé par « Ouvrir… » ouvre son projet s'il existe ; sinon NISMA propose de créer le
+  projet manquant (`POST /api/projects/create` : dossier, `<Projet>.paul`, script, `captures/`,
+  `exports/`).
 - **Onglet Projet** (panneau de droite) : titre, description, **arbre des sous-dossiers et
   fichiers** du projet courant (chemins relatifs, indentation). Un simple clic ouvre l'aperçu
   miniature sous l'arbre (image, PDF, Markdown rendu, texte coloré ; hauteur minimale 400 px pour
@@ -114,12 +115,13 @@ du répertoire parent. L'origine autorisée pour la session liée se règle par
   image envoyée au projet, ligne horizontale) ; le rendu Markdown résout les images relatives et
   dessine les blocs ```mermaid (`wwwroot/vendor/mermaid.min.js`, copie locale).
 - **Actions de l'explorateur** (projets modifiables : home local ou `Projects/` serveur) :
-  boutons **Ajouter**, **Créer** et **Nouveau dossier…**. Chaque fichier porte `⇄` (déplacer),
-  `⧉` (dupliquer) et une croix rouge `✕` (supprimer, avec confirmation) ; chaque dossier `⇄` et
-  `✕`. Déplacement par la fenêtre `⇄` ou par glisser-déposer vers un dossier, l'en-tête du projet
-  ou la zone racine. « Créer » ouvre les types templatés déclarés dans les réglages
-  (`default-filetypes.json` / fichier utilisateur) et crée le fichier avec son template dans le
-  dossier choisi. Les `.nbd2` ne sont jamais éditables.
+  boutons **Ajouter**, **Créer** et **Nouveau dossier…**. Chaque fichier porte `✎` (renommer ;
+  absent pour `.nbd2` ; sur `.ni`, renomme le projet : dossier, `<Projet>.paul`, `id`/`title`,
+  `.ni` et `.nbd2` associés), `⇄` (déplacer), `⧉` (dupliquer) et une croix rouge `✕`
+  (**« Enlever du projet »**, avec confirmation : le fichier reste sur le disque et devient
+  invisible via `<removed><entry name="…"/></removed>` ; un dossier part dans `.removed/`).
+  « Créer » présente une **liste déroulante** des types templatés (tri alphabétique) et crée le
+  fichier avec son template dans le dossier choisi. Les `.nbd2` ne sont jamais éditables.
 - **Réglages en sous-onglets** : Home, Assistant IA, Styles, Types de fichiers (JSON des types
   éditables/ouvrables + templates, enregistrement et retour aux défauts, `.nbd2` non éditable
   imposé).
@@ -132,7 +134,8 @@ du répertoire parent. L'origine autorisée pour la session liée se règle par
 - **Explorateur sans visionneuse permanente** : après 1 seconde de survol d'un fichier, une
   infobulle affiche sa miniature ; un clic ouvre directement un onglet (édition si éditable et
   non lié, visualisation sinon). Boutons « Ouvrir dans un onglet » / « Ouvrir dans l'éditeur »
-  supprimés.
+  supprimés. L'image insérée en WYSIWYG est ajoutée au projet, affichée et écrite dans le code
+  Markdown ; la même image peut être insérée plusieurs fois sans erreur de doublon.
 - **Persistance** du script courant dans `localStorage` ; un rechargement ne perd rien. Une
   session liée à NetBioDyn a son propre brouillon (`nisma.ide.session.<nonce>`) et s'ouvre sur un
   éditeur vide si aucune source ne lui a été transmise.

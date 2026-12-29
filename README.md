@@ -546,18 +546,25 @@ en mémoire pour les tests).
 - **Ouvrir un projet** : un seul bouton **« Ouvrir un projet… »** ; la fenêtre d'exploration
   liste les dossiers et les descripteurs `.paul` : un clic sur un dossier contenant un projet ou
   sur son fichier `.paul` ouvre directement le projet (un dossier ordinaire s'ouvre pour
-  continuer à naviguer). En export statique, le bouton garde le sélecteur de dossier.
+  continuer à naviguer). **« ↑ Remonter » parcourt tout le système de fichiers** au-delà du home
+  (chemins absolus acceptés par l'API browse/folder) ; « Annuler » ferme la fenêtre. En export
+  statique, le bouton garde le sélecteur de dossier.
 - **Arbre du projet** : sous-dossiers et fichiers imbriqués (indentation), responsives ; le
   bouton **« Ajouter »** propose **Un fichier** ou **Une URL** : « Un fichier » ouvre
-  l'explorateur du home avec la case **« En tant que lien symbolique »** (décochée par défaut :
-  copie du fichier ; cochée : lien symbolique, lecture seule), « Une URL » ouvre le formulaire
-  titre + URL. Les boutons sont complétés par **« Créer »** (fenêtre de types/templates) et
+  l'explorateur système (départ : home, remontée jusqu'à la racine ; « Annuler » referme) avec
+  la case **« En tant que lien symbolique »** (décochée par défaut : copie du fichier ; cochée :
+  lien symbolique, lecture seule), « Une URL » ouvre le formulaire titre + URL. Les boutons sont
+  complétés par **« Créer »** (liste déroulante des types/templates, triée par libellé) et
   **« Nouveau dossier… »**.
-- **Actions par ligne** : `⇄` déplacer, `⧉` dupliquer (fichiers, à gauche de la croix),
-  `✕` rouge supprimer (fichier ou dossier) avec **fenêtre de confirmation**. Le déplacement se
-  fait aussi par **glisser-déposer** sur un dossier, sur l'en-tête du projet ou sur la zone
-  « racine du projet » (sans confirmation). Les dossiers et fichiers se déplacent vers un
-  sous-dossier ou vers la racine.
+- **Actions par ligne** : `✎` renommer, `⇄` déplacer, `⧉` dupliquer (fichiers, à gauche de la
+  croix), `✕` rouge **« Enlever du projet »** (fichier ou dossier) avec **fenêtre de
+  confirmation**. Le renommage est refusé pour `.nbd2` ; sur un `.ni`, `✎` renomme **tout le
+  projet** (dossier, `<Projet>.paul`, attribut `id`/`title`, `.ni` et `.nbd2` associés,
+  attribut `script` et entrées du descripteur). « Enlever du projet » **ne détruit pas** les
+  fichiers : un fichier reste sur le disque et devient invisible dans PAUL (`<removed><entry
+  name="…"/></removed>` dans le `.paul`) ; un dossier est déplacé dans le sous-dossier caché
+  `.removed/` du projet. Le déplacement se fait aussi par **glisser-déposer** sur un dossier, sur
+  l'en-tête du projet ou sur la zone « racine du projet » (sans confirmation).
 - **API** (projets `Projects/` et dossiers du home) : `POST /api/project/{id}/folder`,
   `/create`, `/duplicate`, `/move`, `DELETE /api/project/{id}/file/{**name}` et `/folder/{**name}`
   (miroir `/api/home/{folder,create,duplicate,move}` et `DELETE /api/home/{file,folder}`);
@@ -572,7 +579,10 @@ en mémoire pour les tests).
 - **Édition** : les fichiers déclarés `editable` s'ouvrent en onglet d'édition (coloration,
   « Enregistrer », `Ctrl+S`) ; les `.md`/types `wysiwyg` ont en plus une **bascule WYSIWYG**
   (barre d'outils : H1–H3, paragraphe, gras, italique, listes, citation, code, lien, image
-  envoyée au projet, ligne horizontale) qui resérialise le Markdown au retour.
+  envoyée au projet, ligne horizontale) qui resérialise le Markdown au retour. L'image insérée
+  est ajoutée au projet, **affichée dans le WYSIWYG** et **écrite dans le code Markdown**
+  (`![alt](image.png)`) ; la même image peut être insérée plusieurs fois (fichier réutilisé sans
+  erreur de doublon).
 - **Réglages** en sous-onglets **Home**, **Assistant IA**, **Styles**, **Types de fichiers**.
 - **Onglets de droite** dans l'ordre : **Projet**, **Assistant**, **Log** (résumé de compilation
   + problèmes), **Réglages**, **Aide**. La compilation ouvre l'onglet Log ; ouvrir/charger un
@@ -601,9 +611,18 @@ en mémoire pour les tests).
   copie le contenu comme fichier ordinaire sans exposer le chemin cible. API :
   `POST /api/project/{id}/symlink` et `/api/home/symlink` (`{name,target}`), et
   `POST /api/project/{id}/attach` / `/api/home/attach` (`{source,name,symlink}`) pour ajouter
-  un fichier copié ou lié depuis l'explorateur du home ; `GET /api/home/browse` renvoie aussi
-  `files` (et `descriptor` par dossier projet) pour la fenêtre unique d'ouverture/ajout.
-- **Tests** : `NISMA_Ide/tests/verify_file_ops.py` (40 contrôles API home + projet + types +
+  un fichier copié ou lié depuis l'explorateur ; `GET /api/home/browse` renvoie aussi
+  `files`, `location` (chemin absolu courant) et `parent` (chemin absolu, remontée jusqu'à `/`)
+  pour la fenêtre unique d'ouverture/ajout ; `POST /api/project/{id}/rename`,
+  `/rename-project`, `/api/home/rename`, `/rename-project`.
+- **Projets et NF** (2026-12-30) : `Projects.Create` crée aussi `captures/` et `exports/` ; la
+  bibliothèque de modèles et projets NISMA est désormais **versionnée dans le dépôt
+  NetBioDyn Forever** (`Centyllion/NetBioDyn_Forever/NetBioDyn_Models/`, ancien emplacement
+  racine toujours accepté en repli). Côté NF, « Ouvrir un projet » et « Enregistrer sous »
+  (dossier de projet) écrivent `<Nom>.nbd2` + `<Nom>.paul`, créent `captures/` et `exports/` et
+  adoptent le dossier comme dossier de travail (captures, journal, exports dans le projet) ;
+  `save_bridge.py` crée le `.paul` et les sous-dossiers en repli hors File System Access.
+- **Tests** : `NISMA_Ide/tests/verify_file_ops.py` (51 contrôles API home + projet + types +
   liens URL + liens symboliques), CDP : arbre/actions, duplication, création Markdown, bascule
   WYSIWYG aller-retour (`<h1>Titre</h1>` → `# Titre`), déplacement, suppression avec
   confirmation, miniature (400 px), sous-onglets Réglages, ajout/suppression de lien URL,

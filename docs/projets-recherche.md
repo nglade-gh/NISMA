@@ -20,7 +20,7 @@ projets qui portent un script, et l'onglet **Projet** (panneau de droite) affich
 ## 1. Arborescence
 
 ```
-NetBioDyn_Models/
+Centyllion/NetBioDyn_Forever/NetBioDyn_Models/   # versionné dans le dépôt NetBioDyn Forever
   Projects/
     <Projet>/
       <Projet>.paul       description du projet (obligatoire, XML)
@@ -30,6 +30,8 @@ NetBioDyn_Models/
       figure.png          ressource (optionnel)
       article.pdf         ressource (optionnel)
       references.bib      ressource (optionnel)
+      captures/           captures du projet (NetBioDyn Forever)
+      exports/            exports CSV du projet (NetBioDyn Forever)
   Old_Models/
     <AncienProjet>/       modèles NetBioDyn non portables vers NISMA (archivés)
   captures/               captures d'écran de NetBioDyn Forever (<modèle>/<modèle>__<pas>.jpg)
@@ -132,8 +134,12 @@ export de mesures.
 ### Opérations fichiers et types de fichiers
 
 L'arbre du projet (sous-dossiers inclus) propose : **Ajouter** (ressources existantes),
-**Créer** (fichier issu d'un type/template), **Nouveau dossier…**, et par ligne `⇄` déplacer, `⧉` dupliquer un fichier, `✕` supprimer
-(confirmation). Le glisser-déposer déplace vers un dossier, l'en-tête ou la racine. Les mêmes
+**Créer** (fichier issu d'un type/template, liste déroulante), **Nouveau dossier…**, et par
+ligne `✎` renommer (sauf `.nbd2` ; sur `.ni`, renomme tout le projet : dossier, `.paul`, `.ni`
+et `.nbd2` associés), `⇄` déplacer, `⧉` dupliquer un fichier, `✕` **Enlever du projet**
+(confirmation ; le fichier reste sur le disque et devient invisible dans PAUL via
+`<removed><entry name="…"/></removed>` ; un dossier est déplacé dans `.removed/`). Le
+glisser-déposer déplace vers un dossier, l'en-tête ou la racine. Les mêmes
 opérations existent par API (`POST /api/project/{id}/folder`, `/create`, `/duplicate`, `/move`,
 `/link`, `/symlink`, `DELETE /api/project/{id}/file/{**name}`, `/folder/{**name}`, `/link?name=`,
 et leur miroir `/api/home/...`). Les types de fichiers et leurs templates sont dans

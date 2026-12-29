@@ -1273,11 +1273,19 @@
       .then(function (result) {
         if (result.status !== 200 || !result.data || !result.data.ok) return;
         var fresh = result.data.project;
-        projectInfo[key] = {
-          id: key, projectId: fresh.id, title: fresh.title, description: fresh.description,
-          script: fresh.script, archived: false, local: true, homePath: fresh.homePath || '',
-          files: fresh.files || [], directories: fresh.directories || [], links: fresh.links || []
-        };
+        var target = projectInfo[key] || project;
+        target.id = key;
+        target.projectId = fresh.id;
+        target.title = fresh.title;
+        target.description = fresh.description;
+        target.script = fresh.script;
+        target.archived = false;
+        target.local = true;
+        target.homePath = fresh.homePath || '';
+        target.files = fresh.files || [];
+        target.directories = fresh.directories || [];
+        target.links = fresh.links || [];
+        projectInfo[key] = target;
         renderProject();
       });
   }
@@ -1826,17 +1834,39 @@
   function uploadFileToProject(project, file) {
     var mode = writableMode(project);
     if (!mode) return Promise.reject(new Error('ajout indisponible hors version locale'));
+    // Réutiliser un fichier déjà déclaré dans le projet (la même image peut être insérée
+    // plusieurs fois dans un Markdown sans être renvoyée ni refusée comme doublon).
+    if ((project.files || []).some(function (f) { return f.name === file.name; }))
+      return Promise.resolve(file.name);
     var form = new FormData();
     form.append('file', file, file.name);
     var url = mode === 'home'
       ? 'api/home/file?path=' + encodeURIComponent(project.homePath || '')
       : 'api/project/' + encodeURIComponent(project.id) + '/file';
     return fetch(url, { method: 'POST', body: form }).then(function (response) {
-      return response.json().then(function (data) { return { status: response.status, data: data }; });
+      return response.text().then(function (text) {
+        var data = null;
+        if (text) { try { data = JSON.parse(text); } catch (error) { data = null; } }
+        return { status: response.status, data: data };
+      });
     }).then(function (result) {
+      if (result.status === 409 && result.data && /déjà présent/.test(result.data.error || ''))
+        return refreshProjectView(project).then(function () { return file.name; });
       if (result.status !== 200 && result.status !== 201)
         throw new Error((result.data && result.data.error) || 'ajout refusé');
-      return refreshProjectView(project).then(function () { return file.name; });
+      return refreshProjectView(project).then(function () {
+        var fresh = currentProject ? projectInfo[currentProject] : null;
+        if (fresh && fresh !== project) {
+          // projet serveur : loadProjects() remplace projectInfo ; garder la référence de
+          // l'éditeur à jour pour que l'image soit résolue dans le rendu et le Markdown.
+          project.files = (fresh.files || []).slice();
+          project.directories = (fresh.directories || []).slice();
+          project.links = (fresh.links || []).slice();
+        }
+        if (!(project.files || []).some(function (f) { return f.name === file.name; }))
+          project.files = (project.files || []).concat([{ name: file.name, kind: 'image', size: file.size || 0 }]);
+        return file.name;
+      });
     });
   }
 
@@ -1906,6 +1936,10 @@
         return;
       }
       if (tag === 'hr') { blocks.push('---'); return; }
+      if (tag === 'img') {
+        blocks.push('![' + (node.getAttribute('alt') || '') + '](' + imageSrcToProjectName(node.getAttribute('src') || '', project) + ')');
+        return;
+      }
       if (tag === 'table') {
         var rows = [];
         node.querySelectorAll('tr').forEach(function (tr) {
@@ -2218,6 +2252,15 @@
         if (url) exec('insertImage', url);
         return;
       }
+      // Le sélecteur de fichier déplace le focus : mémoriser la selection dans le WYSIWYG
+      // pour insérer l'image exactement à l'endroit du curseur après l'envoi.
+      var savedRange = null;
+      try {
+        var currentSelection = window.getSelection();
+        if (currentSelection && currentSelection.rangeCount &&
+            wysiwygDiv && wysiwygDiv.contains(currentSelection.anchorNode))
+          savedRange = currentSelection.getRangeAt(0).cloneRange();
+      } catch (error) { savedRange = null; }
       var input = document.createElement('input');
       input.type = 'file';
       input.accept = 'image/*';
@@ -2225,8 +2268,36 @@
         var file = input.files && input.files[0];
         if (!file) return;
         uploadFileToProject(projectNow, file).then(function (uploadedName) {
-          exec('insertImage', projectUrl(projectNow.id, uploadedName));
-          setStatus('image ajoutée au projet : ' + uploadedName, 'ok');
+          var imageUrl = projectUrl(projectNow.id, uploadedName);
+          var insertOk = false;
+          try {
+            if (savedRange && wysiwygDiv && wysiwygDiv.contains(savedRange.startContainer)) {
+              wysiwygDiv.focus();
+              var selection = window.getSelection();
+              selection.removeAllRanges();
+              selection.addRange(savedRange);
+              var img = document.createElement('img');
+              img.setAttribute('src', imageUrl);
+              img.setAttribute('alt', uploadedName.replace(/\.[^.]+$/, ''));
+              img.setAttribute('data-project-image', uploadedName);
+              savedRange.deleteContents();
+              savedRange.insertNode(img);
+              var caret = document.createRange();
+              caret.setStartAfter(img);
+              caret.collapse(true);
+              selection.removeAllRanges();
+              selection.addRange(caret);
+              insertOk = true;
+            }
+          } catch (error) { insertOk = false; }
+          if (!insertOk) {
+            try { wysiwygDiv.focus(); document.execCommand('insertImage', false, imageUrl); insertOk = true; }
+            catch (error) { insertOk = false; }
+          }
+          if (!insertOk) { setStatus('image ajoutée au projet mais insertion impossible dans l’éditeur', 'bad'); return; }
+          currentText = wysiwygToMarkdown(wysiwygDiv, projectNow);
+          updateState();
+          setStatus('image ajoutée au projet et insérée : ' + uploadedName, 'ok');
         }).catch(function (error) { setStatus('image non ajoutée : ' + error.message, 'bad'); });
       });
       input.click();
@@ -2431,6 +2502,16 @@
       body = mode === 'home'
         ? { path: project.homePath || '', source: args.source, name: args.name || '', symlink: !!args.symlink }
         : { source: args.source, name: args.name || '', symlink: !!args.symlink };
+    } else if (action === 'rename') {
+      url = mode === 'home' ? 'api/home/rename' : 'api/project/' + id + '/rename';
+      body = mode === 'home'
+        ? { path: project.homePath || '', name: args.name, newName: args.newName }
+        : { name: args.name, newName: args.newName };
+    } else if (action === 'rename-project') {
+      url = mode === 'home' ? 'api/home/rename-project' : 'api/project/' + id + '/rename-project';
+      body = mode === 'home'
+        ? { path: project.homePath || '', newName: args.newName }
+        : { newName: args.newName };
     } else {
       return Promise.reject(new Error('action inconnue : ' + action));
     }
@@ -2457,6 +2538,26 @@
       if (result.status !== 200 && result.status !== 201)
         throw new Error((result.data && result.data.error) ||
           ('HTTP ' + result.status + (result.empty ? ' (réponse vide : serveur à reconstruire ?)' : '')));
+      if (action === 'rename-project') {
+        var fresh = result.data && result.data.project;
+        closeProjectFileTabs();
+        if (mode === 'home' && fresh) {
+          project.homePath = fresh.homePath || fresh.path || project.homePath;
+          project.projectId = fresh.id || project.projectId;
+          project.title = fresh.title || project.title;
+          project.description = fresh.description || '';
+          project.script = fresh.script || '';
+          project.files = fresh.files || [];
+          project.directories = fresh.directories || [];
+          project.links = fresh.links || [];
+          renderProject();
+          return;
+        }
+        if (mode === 'server' && fresh && fresh.id) {
+          return loadProjects().then(function () { setProject(fresh.id); });
+        }
+        return;
+      }
       return refreshProjectView(project);
     });
   }
@@ -2597,17 +2698,74 @@
     openDialog(dialog);
   }
 
+  var renameState = null;
+  function openRenameDialog(project, name, projectMode) {
+    var dialog = document.getElementById('rename-dialog');
+    if (!dialog) return;
+    var input = document.getElementById('rename-input');
+    var title = document.getElementById('rename-title');
+    var hint = document.getElementById('rename-hint');
+    var message = document.getElementById('rename-message');
+    if (message) message.textContent = '';
+    if (projectMode) {
+      title.textContent = 'Renommer le projet';
+      hint.textContent = 'Le fichier de script .ni ne peut pas être renommé seul : le dossier du projet, son descripteur .paul, le .ni et le .nbd2 associés sont renommés ensemble.';
+      input.value = project.projectId || (project.homePath ? project.homePath.split('/').pop() : project.id) || '';
+    } else {
+      title.textContent = 'Renommer le fichier';
+      hint.textContent = 'Le nom peut être modifié dans le même dossier ; extension comprise.';
+      input.value = name.split('/').pop();
+    }
+    input.dataset.auto = '0';
+    renameState = { project: project, name: name, projectMode: !!projectMode };
+    openDialog(dialog);
+    input.focus();
+    input.select();
+  }
+
+  var renameDialog = document.getElementById('rename-dialog');
+  if (renameDialog) {
+    document.getElementById('rename-confirm').addEventListener('click', function () {
+      if (!renameState) return;
+      var input = document.getElementById('rename-input');
+      var newName = input.value.trim();
+      var message = document.getElementById('rename-message');
+      if (!newName) { if (message) message.textContent = 'Nom manquant.'; return; }
+      var state = renameState;
+      var button = this;
+      button.disabled = true;
+      var action = state.projectMode ? 'rename-project' : 'rename';
+      var args = state.projectMode ? { newName: newName } : { name: state.name, newName: newName };
+      mutateProject(state.project, action, args)
+        .then(function () {
+          if (renameDialog.open) renameDialog.close();
+          renameState = null;
+          if (state.projectMode) {
+            setStatus('projet renommé : ' + newName, 'ok');
+          } else {
+            closeTabsForPrefix(state.name);
+            setStatus('fichier renommé : ' + state.name + ' → ' + newName, 'ok');
+          }
+        })
+        .catch(function (error) {
+          if (message) message.textContent = 'renommage impossible : ' + error.message;
+          setStatus('renommage impossible : ' + error.message, 'bad');
+        })
+        .finally(function () { button.disabled = false; });
+    });
+  }
+
   function deleteProjectEntry(project, name, isDir) {
-    openConfirm(isDir ? 'Supprimer le dossier' : 'Supprimer le fichier',
-      (isDir ? 'Supprimer définitivement le dossier « ' + name + ' » et tout son contenu ?'
-             : 'Supprimer définitivement le fichier « ' + name + ' » ?'),
-      'Supprimer', function () {
+    openConfirm(isDir ? 'Enlever le dossier du projet' : 'Enlever le fichier du projet',
+      (isDir ? 'Enlever le dossier « ' + name + ' » du projet ? Son contenu est conservé sur le disque (déplacé dans le sous-dossier caché .removed du projet).'
+             : 'Enlever le fichier « ' + name + ' » du projet ? Le fichier est conservé sur le disque, il n’est pas détruit.'),
+      'Enlever du projet', function () {
         mutateProject(project, isDir ? 'delete-folder' : 'delete-file', { name: name })
           .then(function () {
             closeTabsForPrefix(name);
-            setStatus((isDir ? 'dossier supprimé : ' : 'fichier supprimé : ') + name, 'ok');
+            setStatus((isDir ? 'dossier enlevé du projet : ' : 'fichier enlevé du projet : ') + name, 'ok');
           })
-          .catch(function (error) { setStatus('suppression impossible : ' + error.message, 'bad'); });
+          .catch(function (error) { setStatus('retrait impossible : ' + error.message, 'bad'); });
       });
   }
 
@@ -2721,7 +2879,7 @@
         actions.className = 'project-row-actions';
         if (canModify) {
           actions.appendChild(actionButton('⇄', 'Déplacer ' + dir, 'move', function () { openMoveDialog(project, dir, true); }));
-          actions.appendChild(actionButton('✕', 'Supprimer le dossier ' + dir, 'delete', function () {
+          actions.appendChild(actionButton('✕', 'Enlever le dossier du projet ' + dir, 'delete', function () {
             deleteProjectEntry(project, dir, true);
           }));
         }
@@ -2770,6 +2928,15 @@
         var actions = document.createElement('span');
         actions.className = 'project-row-actions';
         if (canModify) {
+          if (/\.ni$/i.test(file.name)) {
+            actions.appendChild(actionButton('✎', 'Renommer le projet (le fichier .ni ne peut pas être renommé seul)', 'rename', function () {
+              openRenameDialog(project, file.name, true);
+            }));
+          } else if (!/\.nbd2$/i.test(file.name)) {
+            actions.appendChild(actionButton('✎', 'Renommer ' + file.name, 'rename', function () {
+              openRenameDialog(project, file.name, false);
+            }));
+          }
           actions.appendChild(actionButton('⇄', 'Déplacer ' + file.name, 'move', function () {
             openMoveDialog(project, file.name, false);
           }));
@@ -2778,7 +2945,7 @@
               .then(function () { setStatus('fichier dupliqué : ' + file.name, 'ok'); })
               .catch(function (error) { setStatus('duplication impossible : ' + error.message, 'bad'); });
           }));
-          actions.appendChild(actionButton('✕', 'Supprimer ' + file.name, 'delete', function () {
+          actions.appendChild(actionButton('✕', 'Enlever le fichier du projet ' + file.name, 'delete', function () {
             deleteProjectEntry(project, file.name, false);
           }));
         }
@@ -2805,12 +2972,12 @@
       var linkActions = document.createElement('span');
       linkActions.className = 'project-row-actions';
       if (canModify) {
-        linkActions.appendChild(actionButton('✕', 'Supprimer le lien ' + link.name, 'delete', function () {
-          openConfirm('Supprimer le lien', 'Supprimer le lien « ' + link.name + ' » ?',
-            'Supprimer', function () {
+        linkActions.appendChild(actionButton('✕', 'Enlever le lien du projet ' + link.name, 'delete', function () {
+          openConfirm('Enlever le lien du projet', 'Enlever le lien « ' + link.name + ' » du projet ?',
+            'Enlever du projet', function () {
               mutateProject(project, 'delete-link', { name: link.name })
-                .then(function () { setStatus('lien supprimé : ' + link.name, 'ok'); })
-                .catch(function (error) { setStatus('suppression du lien impossible : ' + error.message, 'bad'); });
+                .then(function () { setStatus('lien enlevé du projet : ' + link.name, 'ok'); })
+                .catch(function (error) { setStatus('retrait du lien impossible : ' + error.message, 'bad'); });
             });
         }));
       }
@@ -2977,16 +3144,17 @@
       .then(function (result) {
         if (result.status !== 200) throw new Error((result.data && result.data.error) || 'lecture refusée');
         var data = result.data;
-        browsePath = data.path || '';
+        var location = data.location || data.path || '';
+        browsePath = location;
         browseParent = data.parent;
         browseHasProject = !!data.hasProject;
         document.getElementById('browse-home-path').textContent = data.home || '';
-        document.getElementById('browse-current').textContent = '/' + browsePath;
+        document.getElementById('browse-current').textContent = location;
         document.getElementById('browse-up').disabled = data.parent === null;
         list.innerHTML = '';
         var count = 0;
         (data.entries || []).forEach(function (entry) {
-          var entryPath = data.path ? data.path + '/' + entry.name : entry.name;
+          var entryPath = location.replace(/\/$/, '') + '/' + entry.name;
           var li = document.createElement('li');
           var button = document.createElement('button');
           button.type = 'button';
@@ -3024,13 +3192,14 @@
           button.type = 'button';
           button.className = 'browse-entry browse-entry-file';
           button.textContent = '📄 ' + file.name;
-          button.addEventListener('click', function () { openProjectFromBrowse(data.path || ''); });
+          button.title = 'Ouvrir le projet porté par ce dossier';
+          button.addEventListener('click', function () { openProjectFromBrowse(location); });
           li.appendChild(button);
           list.appendChild(li);
           count++;
         });
         if (!count) list.innerHTML = '<li class="browse-empty">aucun dossier</li>';
-        if (message) message.textContent = 'Cliquez sur un dossier « projet PAUL » ou sur son fichier .paul pour l’ouvrir.';
+        if (message) message.textContent = 'Cliquez sur un dossier « projet PAUL » ou sur son fichier .paul pour l’ouvrir. « ↑ Remonter » parcourt tout le système de fichiers.';
       })
       .catch(function (error) {
         if (message) message.textContent = error.message || 'lecture impossible';
@@ -3770,30 +3939,29 @@
   function populateCreateDialog() {
     var project = currentProject ? projectInfo[currentProject] : null;
     if (!project) return;
-    var box = document.getElementById('create-types');
-    box.innerHTML = '';
+    var select = document.getElementById('create-type-select');
+    select.innerHTML = '';
     var creatable = fileTypes.filter(function (type) { return type.editable; });
     if (!creatable.length) creatable = defaultFileTypes().filter(function (type) { return type.editable; });
-    createPendingType = creatable[0] || null;
-    creatable.forEach(function (type) {
-      var button = document.createElement('button');
-      button.type = 'button';
-      button.className = 'create-type' + (type === createPendingType ? ' active' : '');
-      button.textContent = type.label;
-      button.title = (type.template || '').split('\n')[0].slice(0, 80) || type.label;
-      button.addEventListener('click', function () {
-        createPendingType = type;
-        var all = box.querySelectorAll('.create-type');
-        for (var i = 0; i < all.length; i++) all[i].classList.remove('active');
-        button.classList.add('active');
-        var nameInput = document.getElementById('create-name');
-        if (!nameInput.value.trim() || nameInput.dataset.auto === '1') {
-          nameInput.value = 'nouveau' + type.extensions[0];
-          nameInput.dataset.auto = '1';
-        }
-      });
-      box.appendChild(button);
+    creatable = creatable.slice().sort(function (a, b) {
+      return String(a.label || a.name || '').localeCompare(String(b.label || b.name || ''), 'fr', { sensitivity: 'base' });
     });
+    createPendingType = creatable[0] || null;
+    creatable.forEach(function (type, index) {
+      var option = document.createElement('option');
+      option.value = String(index);
+      option.textContent = type.label;
+      option.title = (type.template || '').split('\n')[0].slice(0, 80) || type.label;
+      select.appendChild(option);
+    });
+    select.onchange = function () {
+      createPendingType = creatable[parseInt(select.value, 10)] || creatable[0] || null;
+      var nameInput = document.getElementById('create-name');
+      if (!nameInput.value.trim() || nameInput.dataset.auto === '1') {
+        nameInput.value = 'nouveau' + createPendingType.extensions[0];
+        nameInput.dataset.auto = '1';
+      }
+    };
     var nameInput = document.getElementById('create-name');
     nameInput.value = createPendingType ? 'nouveau' + createPendingType.extensions[0] : '';
     nameInput.dataset.auto = '1';
@@ -3884,15 +4052,15 @@
         if (result.status !== 200) throw new Error((result.data && result.data.error) || 'lecture refusée');
         var data = result.data;
         addFileState.home = data.home || '';
-        addFileState.path = data.path || '';
+        addFileState.path = data.location || data.path || '';
         addFileState.parent = data.parent;
         document.getElementById('addfile-home-path').textContent = addFileState.home;
-        document.getElementById('addfile-current').textContent = '/' + addFileState.path;
+        document.getElementById('addfile-current').textContent = addFileState.path;
         document.getElementById('addfile-up').disabled = data.parent === null;
         list.innerHTML = '';
         var count = 0;
         (data.entries || []).forEach(function (entry) {
-          var entryPath = data.path ? data.path + '/' + entry.name : entry.name;
+          var entryPath = addFileState.path.replace(/\/$/, '') + '/' + entry.name;
           var li = document.createElement('li');
           var button = document.createElement('button');
           button.type = 'button';
@@ -3914,10 +4082,10 @@
             var active = list.querySelectorAll('.addfile-file.active');
             for (var i = 0; i < active.length; i++) active[i].classList.remove('active');
             button.classList.add('active');
-            var relative = addFileState.path ? addFileState.path + '/' + file.name : file.name;
-            addFileState.selected = addFileState.home.replace(/\/$/, '') + '/' + relative;
+            var fullPath = addFileState.path.replace(/\/$/, '') + '/' + file.name;
+            addFileState.selected = fullPath;
             addFileState.selectedName = file.name;
-            document.getElementById('addfile-selected').textContent = 'Fichier sélectionné : ' + relative;
+            document.getElementById('addfile-selected').textContent = 'Fichier sélectionné : ' + fullPath;
           });
           li.appendChild(button);
           list.appendChild(li);
