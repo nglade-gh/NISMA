@@ -236,6 +236,26 @@ public static class Program
                 : Results.File(path, Projects.ContentType(name));
         });
 
+        // Ajout d'une ressource à un projet actif : envoi multipart (champ « file »), le fichier
+        // rejoint le dossier du projet et son descripteur .paul ; refus 400/404/409/413.
+        app.MapPost("/api/project/{id}/file", async (string id, HttpRequest request) =>
+        {
+            if (!request.HasFormContentType)
+                return Results.BadRequest(new { ok = false, error = "envoi multipart attendu (champ file)" });
+            var form = await request.ReadFormAsync();
+            var upload = form.Files.FirstOrDefault();
+            if (upload is null || upload.Length == 0)
+                return Results.BadRequest(new { ok = false, error = "fichier manquant ou vide" });
+            if (upload.Length > 50L * 1024 * 1024)
+                return Results.Json(new { ok = false, error = "fichier trop volumineux (50 Mo au plus)" }, statusCode: 413);
+            using var stream = upload.OpenReadStream();
+            var (project, error, status) = Projects.AddFile(app.Environment.ContentRootPath, id,
+                upload.FileName, stream);
+            return project is null
+                ? Results.Json(new { ok = false, error }, statusCode: status)
+                : Results.Json(new { ok = true, project }, statusCode: 201);
+        });
+
         // Aide du langage : les deux textes de référence du dépôt, rendus à la demande.
         // Rien n'est recopié dans wwwroot : la documentation affichée est celle du disque.
         app.MapGet("/api/help", () => Results.Ok(new

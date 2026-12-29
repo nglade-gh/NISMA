@@ -926,12 +926,13 @@
     for (var i = 0; i < files.length; i++) {
       var path = files[i].webkitRelativePath || files[i].name;
       var rootName = path.split('/')[0];
-      if (/\.xml$/i.test(files[i].name) && files[i].name.replace(/\.xml$/i, '') === rootName) { descriptor = files[i]; break; }
+      if (/\.(paul|xml)$/i.test(files[i].name) && files[i].name.replace(/\.(paul|xml)$/i, '') === rootName) { descriptor = files[i]; break; }
     }
     if (!descriptor) {
-      for (var j = 0; j < files.length; j++) if (/\.xml$/i.test(files[j].name)) { descriptor = files[j]; break; }
+      for (var j = 0; j < files.length; j++) if (/\.paul$/i.test(files[j].name)) { descriptor = files[j]; break; }
+      if (!descriptor) for (var k = 0; k < files.length; k++) if (/\.xml$/i.test(files[k].name)) { descriptor = files[k]; break; }
     }
-    if (!descriptor) { setStatus('aucun descripteur <Projet>.xml dans ce dossier', 'bad'); return; }
+    if (!descriptor) { setStatus('aucun descripteur <Projet>.paul dans ce dossier', 'bad'); return; }
     var reader = new FileReader();
     reader.onload = function () {
       var meta = parseProjectXml(String(reader.result || ''));
@@ -1015,7 +1016,7 @@
     document.getElementById('project-dialog-message').innerHTML =
       'Le script « ' + escapeHtml(fileName) + ' » n\'appartient à aucun projet de recherche PAUL. ' +
       'PAUL en crée un : dossier <code>NetBioDyn_Models/Projects/&lt;Id&gt;</code>, ' +
-      'descripteur <code>&lt;Id&gt;.xml</code> et script.';
+      'descripteur <code>&lt;Id&gt;.paul</code> et script.';
     dialog._pending = { fileName: fileName, text: text };
     openDialog(dialog);
   }
@@ -1025,6 +1026,12 @@
     var list = document.getElementById('project-files');
     if (!head || !list) return;
     var project = currentProject ? projectInfo[currentProject] : null;
+    var addButton = document.getElementById('add-resource');
+    if (addButton) {
+      var canAdd = !!project && !project.local && !staticMode && !project.archived;
+      addButton.hidden = !canAdd;
+      addButton.disabled = !canAdd;
+    }
     if (!project) {
       head.innerHTML = '<p class="empty">Aucun projet PAUL associé : chargez un exemple (projet) ou écrivez un script.</p>';
       list.innerHTML = '';
@@ -1043,6 +1050,46 @@
       button.addEventListener('click', function () { openProjectFile(file.name); });
       li.appendChild(button);
       list.appendChild(li);
+    });
+  }
+
+  // Ajoute une ou plusieurs ressources au projet serveur courant (multipart, une requête par
+  // fichier) ; le serveur les copie dans le dossier du projet et les déclare dans le .paul.
+  function uploadResources(fileList) {
+    var files = Array.prototype.slice.call(fileList);
+    if (!files.length) return;
+    var project = currentProject ? projectInfo[currentProject] : null;
+    if (!project) { setStatus('aucun projet PAUL ouvert', 'bad'); return; }
+    if (project.local || staticMode || project.archived) {
+      setStatus('ajout de ressource indisponible pour ce projet', 'bad');
+      return;
+    }
+    var added = [];
+    var chain = Promise.resolve();
+    files.forEach(function (file) {
+      chain = chain.then(function () {
+        var form = new FormData();
+        form.append('file', file, file.name);
+        return fetch('api/project/' + encodeURIComponent(project.id) + '/file', { method: 'POST', body: form })
+          .then(function (response) {
+            return response.json().then(function (data) { return { status: response.status, data: data }; });
+          })
+          .then(function (result) {
+            if (result.status !== 200 && result.status !== 201) {
+              throw new Error((result.data && result.data.error) || 'ajout refusé');
+            }
+            added.push(file.name);
+          });
+      });
+    });
+    chain.then(function () {
+      return loadProjects().then(function () {
+        setProject(project.id);
+        setStatus('ressource(s) ajoutée(s) : ' + added.join(', '), 'ok');
+      });
+    }).catch(function (error) {
+      setStatus('ajout impossible : ' + error.message, 'bad');
+      if (added.length) loadProjects().then(function () { setProject(project.id); });
     });
   }
 
@@ -1613,6 +1660,15 @@
     projectXmlInput.addEventListener('change', function () {
       openProjectXmlFile(projectXmlInput.files && projectXmlInput.files[0]);
       projectXmlInput.value = '';
+    });
+  }
+  var addResourceBtn = document.getElementById('add-resource');
+  var resourceInput = document.getElementById('resource-input');
+  if (addResourceBtn && resourceInput) {
+    addResourceBtn.addEventListener('click', function () { resourceInput.click(); });
+    resourceInput.addEventListener('change', function () {
+      uploadResources(resourceInput.files || []);
+      resourceInput.value = '';
     });
   }
   var projectCreateBtn = document.getElementById('project-create');

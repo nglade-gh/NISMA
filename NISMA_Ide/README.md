@@ -77,14 +77,14 @@ du répertoire parent. L'origine autorisée pour la session liée se règle par
   NetBioDyn Forever (voir `docs/projets-recherche.md`). L'onglet **Projet**, la boîte de création
   et la fenêtre **À propos** le nomment.
 - **Exemples** = projets de recherche de `NetBioDyn_Models/Projects/` qui portent un script `.ni`
-  (un dossier par projet, décrit par `<Projet>.xml` ; voir `docs/projets-recherche.md`). La liste
+  (un dossier par projet, décrit par `<Projet>.paul` ; voir `docs/projets-recherche.md`). La liste
   déroulante affiche l'identifiant du projet ; charger un exemple invalide aussi l'ancienne
   sortie compilée.
 - **Ouvrir un projet** : bouton « Ouvrir un dossier… » (explorateur complet du dossier du
   projet : `.ni`, XML, `README.md`, images, PDF… lus côté navigateur, rien n'est copié),
-  « Ouvrir un projet (.xml)… » (descripteur seul, les fichiers demandent le dossier), ou un `.ni`
+  « Ouvrir un projet (.paul)… » (descripteur seul, les fichiers demandent le dossier), ou un `.ni`
   chargé par « Ouvrir… » : s'il appartient à un projet, celui-ci s'affiche ; sinon NISMA propose
-  de créer le projet manquant (`POST /api/projects/create` : dossier, `<Projet>.xml` et script).
+  de créer le projet manquant (`POST /api/projects/create` : dossier, `<Projet>.paul` et script).
 - **Onglet Projet** (panneau de droite) : titre, description et **liste des fichiers joints** du
   projet courant (script `.ni`, modèle `.nbd2`, `README.md`, images, PDF, `.bib`, `.puml`,
   `.url`…). Un clic ouvre le fichier dans l'onglet : image affichée, PDF dans un cadre, texte
@@ -94,7 +94,10 @@ du répertoire parent. L'origine autorisée pour la session liée se règle par
   **Édition / Visualisation** : en visualisation, le Markdown est rendu en HTML (titres, listes,
   tableaux, citations, code), les images relatives sont résolues vers les fichiers du projet et
   les blocs ```mermaid sont dessinés par `wwwroot/vendor/mermaid.min.js` (copie locale, aucun
-  appel réseau).
+  appel réseau). Bouton **« Ajouter une ressource… »** pour un projet serveur actif : envoi
+  multipart `POST /api/project/{id}/file` (une requête par fichier), copie dans le dossier du
+  projet et déclaration dans `<Projet>.paul` (`kind` déduite de l'extension ; refus d'un chemin,
+  d'un fichier déjà présent, d'un projet archivé ou d'un fichier > 50 Mo).
 - **Persistance** du script courant dans `localStorage` ; un rechargement ne perd rien. Une
   session liée à NetBioDyn a son propre brouillon (`nisma.ide.session.<nonce>`) et s'ouvre sur un
   éditeur vide si aucune source ne lui a été transmise.

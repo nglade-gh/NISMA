@@ -58,10 +58,12 @@
         <p class="project-paul">Projet <b>PAUL</b> — <b>P</b>rototyping <b>A</b>gents and <b>U</b>niverses <b>L</b>ab</p>
         <div class="project-actions">
           <button id="open-folder" title="Ouvrir un dossier de projet PAUL : l'explorateur montre tous ses fichiers">Ouvrir un dossier…</button>
-          <button id="open-project-xml" title="Ouvrir le descripteur de projet &lt;Projet&gt;.xml">Ouvrir un projet (.xml)…</button>
+          <button id="open-project-xml" title="Ouvrir le descripteur de projet &lt;Projet&gt;.paul">Ouvrir un projet (.paul)…</button>
+          <button id="add-resource" hidden title="Ajouter une ou plusieurs ressources au projet : le fichier est copié dans le dossier du projet et déclaré dans son descripteur .paul">Ajouter une ressource…</button>
         </div>
         <input id="folder-input" type="file" webkitdirectory multiple hidden>
-        <input id="project-xml-input" type="file" accept=".xml" hidden>
+        <input id="project-xml-input" type="file" accept=".paul,.xml" hidden>
+        <input id="resource-input" type="file" multiple hidden>
         <div class="project-head" id="project-head"></div>
         <ul class="project-files" id="project-files"></ul>
         <div class="project-viewer" id="project-viewer"></div>
