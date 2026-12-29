@@ -118,6 +118,7 @@ public static class Program
                 model = assistant.Model,
                 apiKeySet = assistant.ApiKey.Length > 0,
                 enabled = assistant.Enabled,
+                reasoningEffort = assistant.ReasoningEffort,
             };
 #endif
             return snapshot;
@@ -299,9 +300,10 @@ public static class Program
 #if NISMA_ASSISTANT
             if (error is null && (request.AssistantUrl is not null || request.AssistantModel is not null ||
                 request.AssistantApiKey is not null || request.ClearAssistantApiKey ||
-                request.AssistantEnabled is not null))
+                request.AssistantEnabled is not null || request.AssistantReasoningEffort is not null))
                 error = settingsStore.SetAssistant(request.AssistantUrl, request.AssistantModel,
-                    request.AssistantApiKey, request.ClearAssistantApiKey, request.AssistantEnabled);
+                    request.AssistantApiKey, request.ClearAssistantApiKey, request.AssistantEnabled,
+                    request.AssistantReasoningEffort);
 #endif
             if (error is not null)
                 return Results.Json(new { ok = false, error }, statusCode: 400);
@@ -718,7 +720,62 @@ public static class Program
             {
                 available = assistantSettings.Enabled,
                 model = assistantSettings.Enabled ? assistantSettings.Model : null,
+                reasoningEffort = assistantSettings.ReasoningEffort,
             });
+        });
+
+        // Détection des modèles et de leurs niveaux de réflexion (OpenAI-compatible /models,
+        // métadonnées OpenRouter, /api/show Ollama, estimation par nom en dernier recours).
+        app.MapGet("/api/assistant/models", async (HttpContext context) =>
+        {
+            var assistantSettings = ResolveAssistantSettings(app.Configuration, settingsStore);
+            var (url, apiKey, _, probeError) = ResolveAssistantProbe(null, assistantSettings);
+            if (probeError is not null)
+                return Results.Json(new { ok = false, error = probeError }, statusCode: 400);
+            var result = await AssistantUpstream.ListModelsAsync(url, apiKey, context.RequestAborted);
+            return Results.Ok(ProbePayload(result));
+        });
+
+        app.MapPost("/api/assistant/models", async (HttpContext context, AssistantProbeRequest? request) =>
+        {
+            if (!AssistantOriginAllowed(context, allowedOrigins))
+                return Results.Json(new { ok = false, error = "origine non autorisée" }, statusCode: 403);
+            var assistantSettings = ResolveAssistantSettings(app.Configuration, settingsStore);
+            var (url, apiKey, _, probeError) = ResolveAssistantProbe(request, assistantSettings);
+            if (probeError is not null)
+                return Results.Json(new { ok = false, error = probeError }, statusCode: 400);
+            var result = await AssistantUpstream.ListModelsAsync(url, apiKey, context.RequestAborted);
+            return Results.Ok(ProbePayload(result));
+        });
+
+        app.MapPost("/api/assistant/test", async (HttpContext context, AssistantProbeRequest? request) =>
+        {
+            if (!AssistantOriginAllowed(context, allowedOrigins))
+                return Results.Json(new { ok = false, error = "origine non autorisée" }, statusCode: 403);
+            var assistantSettings = ResolveAssistantSettings(app.Configuration, settingsStore);
+            var (url, apiKey, model, probeError) = ResolveAssistantProbe(request, assistantSettings);
+            if (probeError is not null)
+                return Results.Json(new { ok = false, error = probeError }, statusCode: 400);
+            if (!AssistantRateAllowed(context))
+                return Results.Json(new { ok = false, error = "trop de demandes, réessayez plus tard" }, statusCode: 429);
+            var result = await AssistantUpstream.TestConnectionAsync(url, apiKey, model, context.RequestAborted);
+            var payload = ProbePayload(result);
+            if (result.Ok && !result.UsedChatFallback && model.Length > 0 && result.Models.Length > 0)
+            {
+                var present = result.Models.Contains(model, StringComparer.Ordinal);
+                payload["model"] = model;
+                payload["modelPresent"] = present;
+                payload["message"] = present
+                    ? "connexion réussie : modèle disponible"
+                    : "connexion réussie : liste des modèles récupérée, mais le modèle demandé n'est pas dans la liste";
+            }
+            else if (result.Ok)
+            {
+                payload["message"] = result.UsedChatFallback
+                    ? "connexion réussie : Chat Completions accessible (liste des modèles non exposée)"
+                    : "connexion réussie";
+            }
+            return Results.Ok(payload);
         });
 
         app.MapPost("/api/assistant", async (HttpContext context) =>
@@ -763,14 +820,32 @@ public static class Program
             messageRequest.Headers.Accept.Add(new MediaTypeWithQualityHeaderValue("application/json"));
             if (assistantSettings.ApiKey.Length > 0)
                 messageRequest.Headers.Authorization = new AuthenticationHeaderValue("Bearer", assistantSettings.ApiKey);
-            var payload = new
+            var reasoningEffort = assistantSettings.ReasoningEffort;
+            var payload = new Dictionary<string, object?>
             {
-                model = assistantSettings.Model,
-                messages = upstreamMessages,
-                temperature = 0.2,
-                max_tokens = assistantSettings.MaxTokens,
-                stream = false,
+                ["model"] = assistantSettings.Model,
+                ["messages"] = upstreamMessages,
+                ["stream"] = false,
             };
+            if (reasoningEffort.Length > 0)
+            {
+                // OpenAI-compatible : reasoning_effort au niveau supérieur ; OpenRouter utilise
+                // l'objet reasoning { effort }. On omet temperature, que les modèles de
+                // raisonnement refusent, et max_tokens au profit de max_completion_tokens chez OpenAI.
+                if (AssistantUpstream.IsOpenRouter(assistantSettings.Url))
+                    payload["reasoning"] = new Dictionary<string, object?> { ["effort"] = reasoningEffort };
+                else
+                    payload["reasoning_effort"] = reasoningEffort;
+                if (AssistantUpstream.IsOpenAi(assistantSettings.Url))
+                    payload["max_completion_tokens"] = assistantSettings.MaxTokens;
+                else
+                    payload["max_tokens"] = assistantSettings.MaxTokens;
+            }
+            else
+            {
+                payload["temperature"] = 0.2;
+                payload["max_tokens"] = assistantSettings.MaxTokens;
+            }
             messageRequest.Content = new StringContent(JsonSerializer.Serialize(payload), Encoding.UTF8, "application/json");
 
             using var timeout = CancellationTokenSource.CreateLinkedTokenSource(context.RequestAborted);
@@ -815,7 +890,13 @@ public static class Program
                     if (string.IsNullOrWhiteSpace(reply))
                         return Results.Json(new { ok = false, error = "réponse IA vide ou invalide" }, statusCode: 502);
                     if (reply.Length > AssistantMaxReplyChars) reply = reply[..AssistantMaxReplyChars];
-                    return Results.Ok(new { ok = true, reply, model = assistantSettings.Model });
+                    return Results.Ok(new
+                    {
+                        ok = true,
+                        reply,
+                        model = assistantSettings.Model,
+                        reasoningEffort = reasoningEffort.Length > 0 ? reasoningEffort : null,
+                    });
                 }
                 catch (JsonException)
                 {
@@ -834,7 +915,7 @@ public static class Program
     }
 
 #if NISMA_ASSISTANT
-    private const int AssistantMaxBodyChars = 400_000;
+    private const int AssistantMaxBodyChars = 600_000;
     private const int AssistantMaxMessages = 40;
     private const int AssistantMaxMessageChars = 20_000;
     private const int AssistantMaxTotalChars = 120_000;
@@ -842,6 +923,9 @@ public static class Program
     private const int AssistantMaxSelectionChars = 10_000;
     private const int AssistantMaxErrorChars = 4_000;
     private const int AssistantMaxReplyChars = 100_000;
+    private const int AssistantMaxProjectFiles = 200;
+    private const int AssistantMaxProjectFileChars = 60_000;
+    private const int AssistantMaxProjectTotalChars = 180_000;
 
     private static readonly JsonSerializerOptions AssistantJsonOptions = new() { PropertyNameCaseInsensitive = true };
     private static readonly HttpClient AssistantHttp = new();
@@ -858,17 +942,31 @@ public static class Program
         "ode/edp/formula/kernel avec initial et d(...)/dt ; actions et méta-actions de dessin de champs.",
         "N'invente pas de commande : le compilateur NISMA reste la référence et rapporte les erreurs.",
         "Ne prétends pas avoir compilé ou exécuté le script.",
+        "Le contexte fourni par l'utilisateur peut contenir l'ensemble des fichiers du projet courant",
+        "(descripteur .paul, scripts .ni, documentation, ressources texte, modèle .nbd2 éventuellement",
+        "tronqué) : appuie-toi sur eux et cite les noms de fichiers quand c'est utile.",
     });
 
-    private sealed record AssistantSettings(bool Enabled, string Url, string Model, string ApiKey, int TimeoutSeconds, int MaxTokens);
+    private sealed record AssistantSettings(bool Enabled, string Url, string Model, string ApiKey, int TimeoutSeconds, int MaxTokens, string ReasoningEffort);
 
     private sealed record AssistantMessage(string? Role, string? Content);
+
+    private sealed record AssistantProjectFile(
+        string? Name,
+        string? Kind,
+        string? Content,
+        bool? Truncated = null,
+        int? Size = null);
 
     private sealed record AssistantRequest(
         List<AssistantMessage>? Messages,
         string? Script,
         string? Selection,
-        string? CompileError);
+        string? CompileError,
+        string? ProjectId = null,
+        string? ProjectTitle = null,
+        string? ProjectDescription = null,
+        List<AssistantProjectFile>? ProjectFiles = null);
 
     private static string AssistantConfigValue(IConfiguration configuration, string key, string env)
     {
@@ -887,12 +985,53 @@ public static class Program
         var enabledText = AssistantConfigValue(configuration, "Nisma:Assistant:Enabled", "NISMA_ASSISTANT_ENABLED").ToLowerInvariant();
         var timeout = ParseInt(AssistantConfigValue(configuration, "Nisma:Assistant:TimeoutSeconds", "NISMA_ASSISTANT_TIMEOUT_SECONDS"), 60, 5, 300);
         var maxTokens = ParseInt(AssistantConfigValue(configuration, "Nisma:Assistant:MaxTokens", "NISMA_ASSISTANT_MAX_TOKENS"), 1200, 64, 8000);
+        var reasoningEffort = (store.SavedAssistantReasoningEffort ??
+            AssistantConfigValue(configuration, "Nisma:Assistant:ReasoningEffort", "NISMA_ASSISTANT_REASONING_EFFORT"))
+            .Trim().ToLowerInvariant();
+        if (reasoningEffort == "auto" || !AssistantUpstream.StandardEfforts.Contains(reasoningEffort))
+            reasoningEffort = "";
         var uriValid = Uri.TryCreate(url, UriKind.Absolute, out var uri) && (uri.Scheme == Uri.UriSchemeHttp || uri.Scheme == Uri.UriSchemeHttps);
         var enabled = uriValid && model.Length > 0;
         if (enabledText is "false" or "0" or "no" or "off" or "non") enabled = false;
         if (store.SavedAssistantEnabled is false) enabled = false;
         if (store.SavedAssistantEnabled is true) enabled = uriValid && model.Length > 0;
-        return new AssistantSettings(enabled, url, model, apiKey, timeout, maxTokens);
+        return new AssistantSettings(enabled, url, model, apiKey, timeout, maxTokens, reasoningEffort);
+    }
+
+    private static Dictionary<string, object?> ProbePayload(AssistantProbeResult result)
+    {
+        return new Dictionary<string, object?>
+        {
+            ["ok"] = result.Ok,
+            ["error"] = result.Ok ? null : result.Error,
+            ["latencyMs"] = result.LatencyMs,
+            ["models"] = result.ModelInfos.Select(info => new
+            {
+                id = info.Id,
+                reasoning = new
+                {
+                    supportedEfforts = info.Reasoning.SupportedEfforts,
+                    defaultEffort = info.Reasoning.DefaultEffort,
+                    defaultEnabled = info.Reasoning.DefaultEnabled,
+                    mandatory = info.Reasoning.Mandatory,
+                    supportsMaxTokens = info.Reasoning.SupportsMaxTokens,
+                    source = info.Reasoning.Source,
+                },
+            }).ToArray(),
+        };
+    }
+
+    private static (string Url, string ApiKey, string Model, string? Error) ResolveAssistantProbe(
+        AssistantProbeRequest? request, AssistantSettings saved)
+    {
+        var url = request?.Url is not null ? request.Url.Trim() : "";
+        if (url.Length == 0) url = saved.Url;
+        url = AssistantUpstream.NormalizeUrl(url);
+        if (!AssistantUpstream.IsValidApiUrl(url))
+            return (url, "", "", "URL d'API invalide (http:// ou https:// attendu)");
+        var apiKey = !string.IsNullOrWhiteSpace(request?.ApiKey) ? request!.ApiKey!.Trim() : saved.ApiKey;
+        var model = request?.Model is not null ? request.Model.Trim() : saved.Model;
+        return (url, apiKey, model, null);
     }
 
     private static int ParseInt(string raw, int fallback, int min, int max)
@@ -917,12 +1056,76 @@ public static class Program
             if (total > AssistantMaxTotalChars) return "conversation trop longue";
         }
         if (request.Messages[^1].Role != "user") return "dernier message invalide";
+        if (request.ProjectFiles is { Count: > AssistantMaxProjectFiles }) return "trop de fichiers de projet";
         return null;
     }
 
     private static string BuildAssistantContext(AssistantRequest request)
     {
         var parts = new List<string>();
+        var projectFiles = request.ProjectFiles ?? new List<AssistantProjectFile>();
+        var title = (request.ProjectTitle ?? "").Trim();
+        var projectId = (request.ProjectId ?? "").Trim();
+        if (projectFiles.Count > 0 || title.Length > 0 || projectId.Length > 0)
+        {
+            var header = new StringBuilder();
+            var projectLabel = title.Length > 0 ? title : projectId;
+            if (projectLabel.Length == 0) projectLabel = "(sans titre)";
+            header.AppendLine("Projet courant : " + projectLabel +
+                (projectId.Length > 0 && projectId != projectLabel ? " [" + projectId + "]" : ""));
+            if (projectId.Length > 0)
+                header.AppendLine("Descripteur de projet : " + projectId + ".paul");
+            var projectDescription = (request.ProjectDescription ?? "").Trim();
+            if (projectDescription.Length > 0)
+                header.AppendLine("Description : " + (projectDescription.Length > 2_000
+                    ? projectDescription[..2_000] + "…" : projectDescription));
+            header.AppendLine("Fichiers du projet courant (" + projectFiles.Count + " déclaré(s)) :");
+            var contents = new List<string>();
+            var budget = AssistantMaxProjectTotalChars;
+            var seen = new HashSet<string>(StringComparer.Ordinal);
+            foreach (var file in projectFiles)
+            {
+                if (file is null) continue;
+                var name = (file.Name ?? "").Trim();
+                if (name.Length == 0 || !seen.Add(name)) continue;
+                var kind = (file.Kind ?? "").Trim();
+                var content = file.Content ?? "";
+                var hasContent = content.Length > 0;
+                var truncated = file.Truncated == true;
+                var sizeText = file.Size is { } size ? ", " + size + " caractères" : "";
+                var kindText = kind.Length > 0 ? " [" + kind + "]" : "";
+                var note = hasContent ? "" : " (contenu non joint)";
+                if (hasContent && budget <= 0) note = " (contenu non joint : budget de contexte épuisé)";
+                else if (hasContent && content.Length > AssistantMaxProjectFileChars)
+                    note = " (contenu tronqué à " + AssistantMaxProjectFileChars + " caractères)";
+                else if (hasContent && truncated) note = " (contenu tronqué par le client)";
+                header.AppendLine("- " + name + kindText + sizeText + note);
+                if (!hasContent) continue;
+                if (budget <= 0) continue;
+                var slice = content;
+                if (slice.Length > AssistantMaxProjectFileChars)
+                {
+                    slice = slice[..AssistantMaxProjectFileChars];
+                    truncated = true;
+                }
+                if (slice.Length > budget)
+                {
+                    slice = slice[..budget];
+                    truncated = true;
+                }
+                budget -= slice.Length;
+                var marker = truncated ? " (tronqué)" : "";
+                contents.Add("===== " + name + kindText + marker + " =====\n" + slice);
+            }
+            header.AppendLine();
+            header.AppendLine("Contenu des fichiers texte du projet :");
+            if (contents.Count == 0) header.AppendLine("(aucun contenu texte joint)");
+            else
+            {
+                foreach (var block in contents) header.AppendLine(block);
+            }
+            parts.Add(header.ToString().TrimEnd());
+        }
         var script = (request.Script ?? "").Trim();
         if (script.Length > AssistantMaxScriptChars)
             script = script[..AssistantMaxScriptChars] + "\n// [script tronqué]";

@@ -155,10 +155,15 @@ du répertoire parent. L'origine autorisée pour la session liée se règle par
   dans `~/.config/paul/settings.json` (permissions 600 sur Unix ; surcharge de chemin pour les
   tests : `PAUL_SETTINGS_FILE`), jamais dans le dépôt.
 - **Assistant IA (construction standalone seulement)** : champs point d'API compatible OpenAI
-  (le chemin `/chat/completions` est ajouté), modèle et clé d'API (saisie masquée, jamais
-  réaffichée : l'API n'expose que `apiKeySet`), bouton « Effacer la clé ». Les réglages
-  enregistrés priment sur `appsettings.json` et les variables `NISMA_ASSISTANT_*` ; l'assistant
-  devient actif (onglet Assistant) dès que l'URL et le modèle sont valides, sans redémarrage.
+  (le chemin `/chat/completions` est ajouté), modèle (liste déroulante alimentée par la
+  détection), niveau de réflexion, et clé d'API (saisie masquée, jamais réaffichée : l'API
+  n'expose que `apiKeySet`). Boutons « Détecter les modèles » (`POST /api/assistant/models`),
+  « Tester la connexion » (`POST /api/assistant/test`) et « Effacer la clé ». La liste des
+  niveaux de réflexion vient des métadonnées du fournisseur (OpenRouter, Ollama), ou d'une
+  estimation clairement signalée, ou reste vide si rien n'est annoncé ; détails et choix dans
+  `docs/assistant-ia.md`. Les réglages enregistrés priment sur `appsettings.json` et les
+  variables `NISMA_ASSISTANT_*` ; l'assistant devient actif (onglet Assistant) dès que l'URL
+  et le modèle sont valides, sans redémarrage.
 - **Apparence** (client, stockée dans `localStorage` sous `paul.style`, visible aussi en export
   statique) : profil de couleur **Clair / Sombre**, profil de **coloration syntaxique**
   (Classique, Vif, Monokai, Solarized, Contraste), **police** de l'éditeur (monospace système,
@@ -167,8 +172,10 @@ du répertoire parent. L'origine autorisée pour la session liée se règle par
 - En export statique, les réglages serveur (home, assistant IA) sont remplacés par un message.
 
 Endpoints : `GET /api/settings` (`home`, `defaultHome`, `standalone`, et `assistant` en
-standalone), `POST /api/settings` (`home`, `assistantUrl`, `assistantModel`, `assistantApiKey`,
-`clearAssistantApiKey`, `assistantEnabled`), `GET /api/home/browse?path=`,
+standalone avec `url`, `model`, `apiKeySet`, `enabled`, `reasoningEffort`), `POST /api/settings`
+(`home`, `assistantUrl`, `assistantModel`, `assistantApiKey`, `clearAssistantApiKey`,
+`assistantEnabled`, `assistantReasoningEffort`), `POST /api/assistant/models`,
+`POST /api/assistant/test`, `GET /api/home/browse?path=`,
 `GET /api/home/folder?path=`, `GET /api/home/file?path=&name=` ; tout chemin hors du home ou
 remontant (`..`, absolu) est refusé. Tests : `verify_settings.py` et
 `verify_standalone_settings.py`.
@@ -199,26 +206,40 @@ priment quand ils sont renseignés :
 | `NISMA_ASSISTANT_MODEL` | nom du modèle |
 | `NISMA_ASSISTANT_API_KEY` | clé envoyée en `Authorization: Bearer` (optionnelle pour un modèle local) |
 | `NISMA_ASSISTANT_ENABLED` | `false` pour désactiver explicitement |
+| `NISMA_ASSISTANT_REASONING_EFFORT` | `none`, `minimal`, `low`, `medium`, `high`, `xhigh`, `max` (vide = défaut du modèle) |
 | `NISMA_ASSISTANT_TIMEOUT_SECONDS` | délai maximal, défaut 60 s |
 | `NISMA_ASSISTANT_MAX_TOKENS` | plafond de réponse, défaut 1200 |
 
 Endpoints (uniquement si compilés et configurés) :
 
-- `GET /api/assistant/config` → `{available, model}` (aucune clé, aucune URL amont ; état
-  recalculé à chaque appel après un changement dans Réglages) ;
-- `POST /api/assistant` avec `{messages:[{role:"user"|"assistant",content}], script?, selection?, compileError?}`
-  → `{ok:true, reply, model}` ou `{ok:false, error}`. Le service ajoute un prompt système
-  NISMA, joint le script/sélection/dernière erreur, appelle `<URL>/chat/completions` avec
-  la clé côté serveur et ne la transmet jamais au navigateur.
+- `GET /api/assistant/config` → `{available, model, reasoningEffort}` (aucune clé, aucune URL
+  amont ; état recalculé à chaque appel après un changement dans Réglages) ;
+- `GET/POST /api/assistant/models` → liste `{id, reasoning:{supportedEfforts, defaultEffort,
+  defaultEnabled, mandatory, supportsMaxTokens, source}}` ; le POST accepte `{url?, apiKey?,
+  model?}` pour tester une configuration non encore enregistrée ;
+- `POST /api/assistant/test` (même corps optionnel) → `{ok, error?, latencyMs, message,
+  modelPresent?, models?}` ; `GET /models` d'abord, repli `POST /chat/completions` minuscule
+  si `/models` répond 404/405 ;
+- `POST /api/assistant` avec `{messages:[{role:"user"|"assistant",content}], script?, selection?,
+  compileError?, projectId?, projectTitle?, projectDescription?, projectFiles?:[{name,kind,
+  content?,truncated?,size?}]}` → `{ok:true, reply, model, reasoningEffort?}` ou
+  `{ok:false, error}`. Le service ajoute un prompt système NISMA, le contexte complet du projet
+  (manifeste de tous les fichiers déclarés + contenus texte, plafonds 200 fichiers / 60 000
+  par fichier / 180 000 au total), le script/sélection/dernière erreur, appelle
+  `<URL>/chat/completions` avec la clé côté serveur et ne la transmet jamais au navigateur.
+  Un niveau de réflexion est transmis via `reasoning_effort` (OpenAI et compatibles) ou
+  `reasoning.effort` (OpenRouter), sans `temperature` ; OpenAI reçoit `max_completion_tokens`.
 
 Sécurité : POST limité aux origines de même origine ou à `Nisma:AllowedReturnOrigins`
-(origines NF autorisées), 20 requêtes par 5 minutes et par IP, corps limité à 400 000
+(origines NF autorisées), 20 requêtes par 5 minutes et par IP, corps limité à 600 000
 caractères, 40 messages max, script tronqué à 80 000 caractères ; les réponses d'erreur ne
 révèlent ni la clé ni le corps amont. L'interface (`onglet Assistant`) n'apparaît que si
 `session-config.assistant` vaut `true` et que `/api/assistant/config` répond `available:true`.
-Elle permet de dialoguer avec le modèle, joint le script courant (option cochée), la
-sélection et la dernière erreur de compilation, et n'écrit jamais seule dans l'éditeur.
-`Ctrl+Entrée` envoie le message.
+Elle permet de dialoguer avec le modèle, joint par défaut **l'ensemble du projet courant**
+(case « Joindre le projet courant (tous les fichiers) » : tous les fichiers déclarés, les
+binaires listés sans contenu), la sélection et la dernière erreur de compilation, et n'écrit
+jamais seule dans l'éditeur. `Ctrl+Entrée` envoie le message. Détails et références :
+`docs/assistant-ia.md` ; test : `tests/verify_assistant.py`.
 
 Lien avec un NetBioDyn personnel : ajouter l'origine exacte du NF personnel (même machine ou
 non, ex. `http://localhost:8081` ou `https://mon-nf.example`) dans

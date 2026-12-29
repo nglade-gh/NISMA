@@ -79,7 +79,7 @@
         </div>
         <form class="assistant-form" id="assistant-form">
           <label class="assistant-context">
-            <input type="checkbox" id="assistant-include-script" checked> Joindre le script courant
+            <input type="checkbox" id="assistant-include-script" checked> Joindre le projet courant (tous les fichiers)
           </label>
           <textarea id="assistant-input" rows="3"
                     placeholder="Demandez une explication ou une correction…"
@@ -116,10 +116,21 @@
           <div class="settings-form">
             <div id="settings-assistant" hidden>
               <h3>Assistant IA <span class="settings-tag">version locale</span></h3>
-              <p class="settings-hint">Point d'API compatible OpenAI (le chemin <code>/chat/completions</code> est ajouté) et modèle ; la clé n'est jamais réaffichée.</p>
+              <p class="settings-hint">Point d'API compatible OpenAI (le chemin <code>/chat/completions</code> est ajouté) et modèle ; la clé n'est jamais réaffichée. La détection des modèles interroge <code>/models</code> ; les niveaux de réflexion viennent des métadonnées du fournisseur quand elles existent (OpenRouter, Ollama), sinon d'une estimation.</p>
               <p><label>Point d'API <input id="settings-assistant-url" type="text" spellcheck="false" placeholder="https://api.openai.com/v1"></label></p>
-              <p><label>Modèle <input id="settings-assistant-model" type="text" spellcheck="false" placeholder="gpt-4o-mini"></label></p>
+              <p><label>Modèle <input id="settings-assistant-model" type="text" spellcheck="false" list="settings-assistant-models" placeholder="gpt-4o-mini"></label>
+                 <datalist id="settings-assistant-models"></datalist></p>
               <p><label>Clé d'API <input id="settings-assistant-key" type="password" autocomplete="off" placeholder="laisser vide pour conserver"></label></p>
+              <p class="settings-buttons">
+                <button id="settings-assistant-detect" type="button">Détecter les modèles</button>
+                <button id="settings-assistant-test" type="button">Tester la connexion</button>
+              </p>
+              <p class="settings-hint" id="settings-assistant-test-result"></p>
+              <p><label>Niveau de réflexion
+                <select id="settings-assistant-reasoning" disabled>
+                  <option value="">Défaut du modèle</option>
+                </select></label></p>
+              <p class="settings-hint" id="settings-assistant-reasoning-note"></p>
               <p class="settings-hint" id="settings-assistant-state"></p>
               <p><button id="settings-assistant-save" class="primary" type="button">Enregistrer l'assistant</button>
                  <button id="settings-assistant-clear-key" type="button">Effacer la clé</button></p>

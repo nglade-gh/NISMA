@@ -50,7 +50,8 @@ public sealed record SettingsRequest(
     string? AssistantModel,
     string? AssistantApiKey,
     bool ClearAssistantApiKey,
-    bool? AssistantEnabled);
+    bool? AssistantEnabled,
+    string? AssistantReasoningEffort);
 
 /// <summary>
 /// Réglages de PAUL, par utilisateur : home des projets NetBioDyn et, en construction standalone
@@ -285,11 +286,14 @@ public sealed class SettingsStore
 
     public bool? SavedAssistantEnabled => _saved.AssistantEnabled;
 
+    public string? SavedAssistantReasoningEffort => _saved.AssistantReasoningEffort;
+
     /// <summary>
     /// Enregistre le point d'API IA, le modèle et la clé. Une clé vide (ou null) conserve la clé
     /// existante ; <paramref name="clearApiKey"/> la vide explicitement. Retourne une erreur ou null.
     /// </summary>
-    public string? SetAssistant(string? url, string? model, string? apiKey, bool clearApiKey, bool? enabled)
+    public string? SetAssistant(string? url, string? model, string? apiKey, bool clearApiKey, bool? enabled,
+        string? reasoningEffort = null)
     {
         if (url is not null)
         {
@@ -303,6 +307,15 @@ public sealed class SettingsStore
         if (clearApiKey) _saved.AssistantApiKey = "";
         else if (!string.IsNullOrWhiteSpace(apiKey)) _saved.AssistantApiKey = apiKey.Trim();
         if (enabled.HasValue) _saved.AssistantEnabled = enabled;
+        if (reasoningEffort is not null)
+        {
+            var level = reasoningEffort.Trim().ToLowerInvariant();
+            if (level == "auto") level = "";
+            if (level.Length > 0 && !AssistantUpstream.StandardEfforts.Contains(level))
+                return "niveau de réflexion invalide : " + reasoningEffort;
+            // chaîne vide = « défaut du modèle » explicite, qui prime sur une variable d'environnement
+            _saved.AssistantReasoningEffort = level;
+        }
         return Save() ? null : "écriture des réglages impossible : " + _file;
     }
 #endif
@@ -314,5 +327,6 @@ public sealed class SettingsStore
         [JsonPropertyName("assistantModel")] public string? AssistantModel { get; set; }
         [JsonPropertyName("assistantApiKey")] public string? AssistantApiKey { get; set; }
         [JsonPropertyName("assistantEnabled")] public bool? AssistantEnabled { get; set; }
+        [JsonPropertyName("assistantReasoningEffort")] public string? AssistantReasoningEffort { get; set; }
     }
 }
