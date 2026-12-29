@@ -62,5 +62,10 @@ NISMA_ALLOWED_RETURN_ORIGINS="$origins" \
   "$DOTNET" run --project "$here/NISMA_Ide" -c Debug -- \
   --export-static "$target" --wasm "$wasm_dir"
 
+# dotnet publish recopie certains fichiers .wasm avec un mode 600 (créés par le conteneur
+# ou un autre uid) : rsync vers le poste de travail (sync_from_chouette.sh) ne peut pas les
+# lire. Rendre tout l'export lisible (fichiers a+r, dossiers a+x).
+chmod -R a+rX "$target"
+
 echo "OK export statique : $target"
 echo "   servir ce dossier par n'importe quel serveur statique (ex. python3 -m http.server 8080 -d $target)"
