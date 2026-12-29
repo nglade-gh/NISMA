@@ -5,34 +5,37 @@ namespace NISMA_Ide;
 /// <summary>Lecture du home PAUL : dossiers, descripteur .paul et fichiers d'un dossier.</summary>
 public static class HomeBrowser
 {
-    /// <summary>Résout un chemin relatif sous le home ; refuse parent, absolu et sortie du home.</summary>
+    /// <summary>Résout un chemin du home (relatif) ou n'importe quel dossier du système (absolu).</summary>
     private static string? Resolve(string home, string? relative)
     {
         if (string.IsNullOrWhiteSpace(home)) return null;
         string root;
         try { root = Path.GetFullPath(home); } catch { return null; }
         if (!Directory.Exists(root)) return null;
-        var rel = (relative ?? "").Replace('\\', '/').Trim('/');
+        var raw = (relative ?? "").Trim();
         string target;
         try
         {
-            target = rel.Length == 0 ? root : Path.GetFullPath(Path.Combine(root, rel));
+            target = raw.Length == 0
+                ? root
+                : Path.IsPathRooted(raw) ? Path.GetFullPath(raw) : Path.GetFullPath(Path.Combine(root, raw));
         }
         catch
         {
             return null;
         }
-        var prefix = root.EndsWith(Path.DirectorySeparatorChar) ? root : root + Path.DirectorySeparatorChar;
-        if (!string.Equals(target, root, StringComparison.Ordinal) && !target.StartsWith(prefix, StringComparison.Ordinal))
-            return null;
         return Directory.Exists(target) ? target : null;
     }
 
     private static string Relative(string home, string target)
     {
         var root = Path.GetFullPath(home);
-        var rel = Path.GetRelativePath(root, target);
-        return rel == "." ? "" : rel.Replace('\\', '/');
+        var rel = Path.GetRelativePath(root, target).Replace('\\', '/');
+        if (rel == ".") return "";
+        // Hors du home : le chemin absolu est conservé pour que le serveur puisse y opérer.
+        if (rel == ".." || rel.StartsWith("../", StringComparison.Ordinal))
+            return target.Replace('\\', '/');
+        return rel;
     }
 
     /// <summary>Descripteur d'un dossier : &lt;Nom&gt;.paul, sinon &lt;Nom&gt;.xml, sinon un .paul/.xml du dossier.</summary>
@@ -71,7 +74,7 @@ public static class HomeBrowser
         var target = Resolve(home, relative);
         if (target is null)
         {
-            error = "dossier introuvable ou hors du home";
+            error = "dossier introuvable ou accès refusé";
             return null;
         }
         var entries = new List<object>();
@@ -98,12 +101,7 @@ public static class HomeBrowser
             return null;
         }
         var rel = Relative(home, target);
-        string? parent = null;
-        if (rel.Length > 0)
-        {
-            var index = rel.LastIndexOf('/');
-            parent = index < 0 ? "" : rel[..index];
-        }
+        var parent = Directory.GetParent(target)?.FullName;
         var files = new List<object>();
         try
         {
@@ -122,7 +120,7 @@ public static class HomeBrowser
         }
         catch (Exception) { /* liste de fichiers facultative */ }
         var hasProject = Descriptor(target, Path.GetFileName(target)) is not null;
-        return new { path = rel, parent, home = root, hasProject, truncated = total > entries.Count, entries, files };
+        return new { path = rel, location = target.Replace('\\', '/'), parent = parent?.Replace('\\', '/'), home = root, hasProject, truncated = total > entries.Count, entries, files };
     }
 
     /// <summary>Lit le descripteur et liste les fichiers présents d'un dossier du home.</summary>
@@ -168,13 +166,14 @@ public static class HomeBrowser
                     present.Add(normalized);
                 }
             }
+            var removedNames = Projects.RemovedNames(document);
             var descriptorFileName = Path.GetFileName(descriptorPath);
             foreach (var file in Directory.EnumerateFiles(target, "*", SearchOption.AllDirectories)
                          .OrderBy(path => path, StringComparer.Ordinal))
             {
                 var rel = Path.GetRelativePath(target, file).Replace('\\', '/');
                 if (rel.Split('/').Any(part => part.StartsWith(".", StringComparison.Ordinal))) continue;
-                if (present.Contains(rel)) continue;
+                if (present.Contains(rel) || removedNames.Contains(rel)) continue;
                 var baseName = Path.GetFileName(rel);
                 if (baseName == descriptorFileName ||
                     baseName.EndsWith(Projects.DescriptorExtension, StringComparison.OrdinalIgnoreCase) ||
@@ -541,16 +540,81 @@ public static class HomeBrowser
         var path = Projects.SafePath(target!, name);
         if (path is null) return (null, "nom de fichier invalide", 400);
         if (!File.Exists(path)) return (null, "fichier inconnu : " + name, 404);
-        try { File.Delete(path); }
-        catch (Exception exception) { return (null, "suppression impossible : " + exception.Message, 500); }
+        // Enlever du projet = retirer la déclaration du descripteur ; le fichier reste sur le disque.
         try
         {
             var document = XDocument.Load(descriptorPath!);
             Projects.RemoveFromDescriptor(document, n => n == name);
+            Projects.MarkRemoved(document, name);
             document.Save(descriptorPath!);
         }
         catch (Exception exception) { return (null, "descripteur non mis à jour : " + exception.Message, 500); }
         var (info, folderError) = Folder(home, relative);
+        return info is null ? (null, folderError, 500) : (info, null, 200);
+    }
+
+    /// <summary>Renomme un fichier d'un dossier du home (ni .ni, ni .nbd2).</summary>
+    public static (HomeFolderInfo? Info, string? Error, int Status) RenameFile(
+        string home, string? relative, string? rawName, string? rawNewName)
+    {
+        var (target, descriptorPath, folderName, error, status) = OpenProject(home, relative);
+        if (error is not null) return (null, error, status);
+        var name = Projects.NormalizeRelativePath(rawName);
+        if (name is null) return (null, "nom de fichier invalide", 400);
+        if (name.EndsWith(".ni", StringComparison.OrdinalIgnoreCase) ||
+            name.EndsWith(".nbd2", StringComparison.OrdinalIgnoreCase))
+            return (null, "les fichiers .ni et .nbd2 ne peuvent pas être renommés seuls", 400);
+        if (name.Equals(folderName + Projects.DescriptorExtension, StringComparison.OrdinalIgnoreCase) ||
+            name.Equals(folderName + ".xml", StringComparison.OrdinalIgnoreCase))
+            return (null, "le descripteur ne peut pas être renommé ici", 400);
+        var source = Projects.SafePath(target!, name);
+        if (source is null) return (null, "nom de fichier invalide", 400);
+        if (!File.Exists(source)) return (null, "fichier inconnu : " + name, 404);
+        var newName = Projects.NormalizeRelativePath(rawNewName);
+        if (newName is null) return (null, "nouveau nom invalide", 400);
+        if (!newName.Contains('/'))
+        {
+            var slash = name.LastIndexOf('/');
+            if (slash >= 0) newName = name[..(slash + 1)] + newName;
+        }
+        if (newName.EndsWith(".ni", StringComparison.OrdinalIgnoreCase) ||
+            newName.EndsWith(".nbd2", StringComparison.OrdinalIgnoreCase))
+            return (null, "les fichiers .ni et .nbd2 ne peuvent pas être créés par renommage", 400);
+        if (newName.Equals(folderName + Projects.DescriptorExtension, StringComparison.OrdinalIgnoreCase) ||
+            newName.Equals(folderName + ".xml", StringComparison.OrdinalIgnoreCase))
+            return (null, "nom de fichier réservé", 400);
+        if (newName == name) { var (i0, e0) = Folder(home, relative); return i0 is null ? (null, e0, 500) : (i0, null, 200); }
+        var destination = Projects.SafePath(target!, newName);
+        if (destination is null) return (null, "nouveau nom invalide", 400);
+        if (File.Exists(destination) || Directory.Exists(destination))
+            return (null, "la destination existe déjà : " + newName, 409);
+        try
+        {
+            Directory.CreateDirectory(Path.GetDirectoryName(destination)!);
+            File.Move(source, destination);
+        }
+        catch (Exception exception) { return (null, "renommage impossible : " + exception.Message, 500); }
+        try
+        {
+            var document = XDocument.Load(descriptorPath!);
+            Projects.RenameInDescriptor(document, name, newName);
+            document.Save(descriptorPath!);
+        }
+        catch (Exception exception) { return (null, "descripteur non mis à jour : " + exception.Message, 500); }
+        var (info, folderError) = Folder(home, relative);
+        return info is null ? (null, folderError, 500) : (info, null, 200);
+    }
+
+    /// <summary>Renomme le projet d'un dossier du home : dossier, descripteur, .ni, .nbd2 associés.</summary>
+    public static (HomeFolderInfo? Info, string? Error, int Status) RenameProject(
+        string home, string? relative, string? rawNewName)
+    {
+        var (target, descriptorPath, _folderName, error, status) = OpenProject(home, relative);
+        if (error is not null) return (null, error, status);
+        var (newDirectory, renameError, renameStatus) =
+            Projects.RenameProjectDirectory(target!, descriptorPath!, rawNewName);
+        if (renameError is not null) return (null, renameError, renameStatus);
+        var (info, folderError) = Folder(home, newDirectory!);
         return info is null ? (null, folderError, 500) : (info, null, 200);
     }
 
@@ -583,8 +647,22 @@ public static class HomeBrowser
         var directory = Projects.SafePath(target!, path);
         if (directory is null) return (null, "nom de dossier invalide", 400);
         if (!Directory.Exists(directory)) return (null, "dossier inconnu : " + path, 404);
-        try { Directory.Delete(directory, recursive: true); }
-        catch (Exception exception) { return (null, "suppression impossible : " + exception.Message, 500); }
+        if (path == ".removed" || path.StartsWith(".removed/", StringComparison.Ordinal))
+            return (null, "dossier technique non modifiable", 400);
+        // Enlever du projet = sortir le dossier du projet sans détruire son contenu :
+        // il est déplacé dans le sous-dossier caché .removed du projet.
+        try
+        {
+            var removedRoot = Path.Combine(target!, ".removed");
+            Directory.CreateDirectory(removedRoot);
+            var baseName = Path.GetFileName(directory);
+            var archiveName = DateTime.UtcNow.ToString("yyyyMMdd-HHmmss") + "-" + baseName;
+            var archivePath = Path.Combine(removedRoot, archiveName);
+            for (var index = 1; Directory.Exists(archivePath) && index < 1000; index++)
+                archivePath = Path.Combine(removedRoot, archiveName + "-" + index);
+            Directory.Move(directory, archivePath);
+        }
+        catch (Exception exception) { return (null, "retrait du dossier impossible : " + exception.Message, 500); }
         try
         {
             var document = XDocument.Load(descriptorPath!);

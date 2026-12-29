@@ -22,7 +22,17 @@ import urllib.request
 
 ROOT = pathlib.Path(__file__).resolve().parents[2]
 DEFAULT_DLL = ROOT / "NISMA_Ide" / "bin" / "Debug" / "net8.0" / "nisma-ide.dll"
-MODELS = ROOT.parent / "NetBioDyn_Models" / "Projects"
+def _models_projects():
+    for candidate in (
+        ROOT.parent / "Centyllion" / "NetBioDyn_Forever" / "NetBioDyn_Models" / "Projects",
+        ROOT.parent / "NetBioDyn_Models" / "Projects",
+    ):
+        if candidate.is_dir():
+            return candidate
+    return ROOT.parent / "Centyllion" / "NetBioDyn_Forever" / "NetBioDyn_Models" / "Projects"
+
+
+MODELS = _models_projects()
 
 
 def free_port():
@@ -182,13 +192,21 @@ def main():
         api.call("PUT", "/api/home/file?path=TestProj&name=TestProj.paul", {"content": "<x/>"}, expect=400)
         api.call("PUT", "/api/home/file?path=TestProj&name=missing.txt", {"content": "x"}, expect=404)
 
+        renamed = api.call("POST", "/api/home/rename", {"path": "TestProj", "name": "notes.md", "newName": "notes-renomme.md"})
+        api.check("renommage fichier", (project / "notes-renomme.md").is_file() and not (project / "notes.md").exists() and
+                  "notes-renomme.md" in [f["name"] for f in renamed["project"]["files"]])
+        api.call("POST", "/api/home/rename", {"path": "TestProj", "name": "main.ni", "newName": "x.ni"}, expect=400)
+        api.call("POST", "/api/home/rename", {"path": "TestProj", "name": "notes-renomme.md", "newName": "TestProj.paul"}, expect=400)
+
         deleted = api.call("DELETE", "/api/home/file?path=TestProj&name=docs/report.xml")
-        api.check("suppression fichier", not (project / "docs" / "report.xml").exists() and
+        api.check("retrait fichier (conservé sur disque, hors projet)",
+                  (project / "docs" / "report.xml").is_file() and
                   "docs/report.xml" not in [f["name"] for f in deleted["project"]["files"]])
         (project / "docs" / "sub" / "deep.txt").write_text("x", encoding="utf-8")
         deleted_folder = api.call("DELETE", "/api/home/folder?path=TestProj&name=docs")
-        api.check("suppression dossier (disque)", not (project / "docs").exists())
-        api.check("suppression dossier (descripteur)", "docs" not in deleted_folder["project"]["directories"] and
+        api.check("retrait dossier (hors projet, contenu conservé)", not (project / "docs").exists() and
+                  any((project / ".removed").rglob("report.xml")))
+        api.check("retrait dossier (descripteur)", "docs" not in deleted_folder["project"]["directories"] and
                   not any(f["name"].startswith("docs/") for f in deleted_folder["project"]["files"]))
         api.call("DELETE", "/api/home/folder?path=TestProj&name=TestProj.paul", expect=404)
         api.check("script toujours présent", (project / "main.ni").is_file())
@@ -210,6 +228,15 @@ def main():
         api.check("browse signale dossier projet + descripteur",
                   any(e["name"] == "TestProj" and e.get("project") and e.get("descriptor") == "TestProj.paul"
                       for e in entries_root.get("entries", [])))
+        absolute = api.call("GET", "/api/home/browse?path=" + str(work))
+        api.check("browse accepte un chemin absolu hors home", absolute.get("location") == str(work))
+        outside_dir = work / "OutsideProj"
+        outside_dir.mkdir()
+        (outside_dir / "OutsideProj.paul").write_text(
+            '<project id="OutsideProj" title="Hors home"><description></description><files></files></project>\n',
+            encoding="utf-8")
+        outside_project = api.call("GET", "/api/home/folder?path=" + str(outside_dir))
+        api.check("dossier projet hors home ouvrable", outside_project["project"]["homePath"] == str(outside_dir))
 
         external = work / "source_lien.md"
         external.write_text("# Cible externe\n", encoding="utf-8")
@@ -239,6 +266,8 @@ def main():
             "id": project_id, "title": "Test opérations", "description": "temporaire",
             "script": "", "source": None})
         api.check("projet temporaire créé", created_project.get("ok") is True)
+        api.check("sous-dossiers captures/ et exports/ créés",
+                  (project_api_dir / "captures").is_dir() and (project_api_dir / "exports").is_dir())
         p_folder = api.call("POST", f"/api/project/{project_id}/folder", {"name": "figures"})
         api.check("dossier projet créé", "figures" in p_folder["project"]["directories"])
         p_file = api.call("POST", f"/api/project/{project_id}/create", {"name": "figures/plan.puml",
@@ -252,8 +281,12 @@ def main():
         api.call("PUT", f"/api/project/{project_id}/file/plan.puml", {"content": "@startuml\nA -> B\n@enduml\n"})
         api.check("enregistrement fichier projet", "A -> B" in (project_api_dir / "plan.puml").read_text(encoding="utf-8"))
         api.call("DELETE", f"/api/project/{project_id}/file/plan.puml")
+        api.check("retrait fichier projet conservé sur disque", (project_api_dir / "plan.puml").is_file())
+        (project_api_dir / "figures" / "note.txt").write_text("note", encoding="utf-8")
         p_del = api.call("DELETE", f"/api/project/{project_id}/folder/figures")
-        api.check("suppression dossier projet", not (project_api_dir / "figures").exists() and
+        api.check("retrait dossier projet conservé dans .removed",
+                  not (project_api_dir / "figures").exists() and
+                  any((project_api_dir / ".removed").rglob("note.txt")) and
                   "figures" not in p_del["project"]["directories"])
 
         p_link = api.call("POST", f"/api/project/{project_id}/link", {"name": "Doc", "url": "https://example.org"})

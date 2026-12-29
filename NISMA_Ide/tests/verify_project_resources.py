@@ -24,7 +24,17 @@ import uuid
 
 ROOT = pathlib.Path(__file__).resolve().parents[2]
 DEFAULT_DLL = ROOT / "NISMA_Ide" / "bin" / "Debug" / "net8.0" / "nisma-ide.dll"
-MODELS = ROOT.parent / "NetBioDyn_Models" / "Projects"
+def _models_projects():
+    for candidate in (
+        ROOT.parent / "Centyllion" / "NetBioDyn_Forever" / "NetBioDyn_Models" / "Projects",
+        ROOT.parent / "NetBioDyn_Models" / "Projects",
+    ):
+        if candidate.is_dir():
+            return candidate
+    return ROOT.parent / "Centyllion" / "NetBioDyn_Forever" / "NetBioDyn_Models" / "Projects"
+
+
+MODELS = _models_projects()
 
 
 def free_port():

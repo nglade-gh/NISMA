@@ -239,8 +239,8 @@
     <form method="dialog">
       <button class="about-close" aria-label="Fermer">×</button>
       <h2 id="create-title">Créer un fichier</h2>
-      <p class="settings-hint">Choisissez un type (template) puis un nom.</p>
-      <div id="create-types" class="create-types"></div>
+      <p class="settings-hint">Choisissez un type (template) dans la liste, puis un nom.</p>
+      <p><label>Type de fichier <select id="create-type-select"></select></label></p>
       <p><label>Dossier de destination <select id="create-folder-select"></select></label></p>
       <p><label>Nom du fichier <input id="create-name" type="text" spellcheck="false" placeholder="ex. notes.md"></label></p>
       <p class="project-dialog-buttons">
@@ -258,6 +258,20 @@
       <p><label>Nom du dossier <input id="folder-name-input" type="text" spellcheck="false"></label></p>
       <p class="project-dialog-buttons">
         <button id="folder-confirm" type="button" class="primary">Créer le dossier</button>
+        <button value="cancel" type="submit">Annuler</button>
+      </p>
+    </form>
+  </dialog>
+
+  <dialog id="rename-dialog" class="about" aria-labelledby="rename-title">
+    <form method="dialog">
+      <button class="about-close" aria-label="Fermer">×</button>
+      <h2 id="rename-title">Renommer</h2>
+      <p id="rename-hint" class="settings-hint"></p>
+      <p><label>Nouveau nom <input id="rename-input" type="text" spellcheck="false"></label></p>
+      <p id="rename-message" class="empty"></p>
+      <p class="project-dialog-buttons">
+        <button id="rename-confirm" type="button" class="primary">Renommer</button>
         <button value="cancel" type="submit">Annuler</button>
       </p>
     </form>
@@ -291,19 +305,21 @@
   </dialog>
 
   <dialog id="add-file-dialog" class="about browse-dialog" aria-labelledby="addfile-title">
-    <form method="dialog"><button class="about-close" aria-label="Fermer">×</button></form>
-    <p id="addfile-title" class="about-title">Ajouter un fichier</p>
-    <p class="browse-home">Home : <code id="addfile-home-path"></code></p>
-    <p class="browse-nav"><button id="addfile-up" type="button">↑ Remonter</button> <code id="addfile-current"></code></p>
-    <ul id="addfile-list" class="browse-list"></ul>
-    <p id="addfile-selected" class="settings-hint">Aucun fichier sélectionné.</p>
-    <p><label class="addfile-option"><input id="addfile-symlink" type="checkbox"> En tant que lien symbolique</label></p>
-    <p class="settings-hint">Lien symbolique = aucun contenu copié, le projet pointe vers le fichier choisi (lecture seule, icône 🔗). Décoché = copie du fichier dans le projet.</p>
-    <p id="addfile-message" class="empty"></p>
-    <p class="project-dialog-buttons">
-      <button id="addfile-confirm" class="primary" type="button">Ajouter le fichier sélectionné</button>
-      <button value="cancel" type="submit">Annuler</button>
-    </p>
+    <form method="dialog">
+      <button class="about-close" aria-label="Fermer">×</button>
+      <p id="addfile-title" class="about-title">Ajouter un fichier</p>
+      <p class="browse-home">Départ : <code id="addfile-home-path"></code></p>
+      <p class="browse-nav"><button id="addfile-up" type="button">↑ Remonter</button> <code id="addfile-current"></code></p>
+      <ul id="addfile-list" class="browse-list"></ul>
+      <p id="addfile-selected" class="settings-hint">Aucun fichier sélectionné.</p>
+      <p><label class="addfile-option"><input id="addfile-symlink" type="checkbox"> En tant que lien symbolique</label></p>
+      <p class="settings-hint">Lien symbolique = aucun contenu copié, le projet pointe vers le fichier choisi (lecture seule, icône 🔗). Décoché = copie du fichier dans le projet.</p>
+      <p id="addfile-message" class="empty"></p>
+      <p class="project-dialog-buttons">
+        <button id="addfile-confirm" class="primary" type="button">Ajouter le fichier sélectionné</button>
+        <button value="cancel" type="submit">Annuler</button>
+      </p>
+    </form>
   </dialog>
 
   <dialog id="info-dialog" class="about" aria-labelledby="info-title">
@@ -318,15 +334,17 @@
   </dialog>
 
   <dialog id="browse-dialog" class="about browse-dialog" aria-labelledby="browse-title">
-    <form method="dialog"><button class="about-close" aria-label="Fermer">×</button></form>
-    <p id="browse-title" class="about-title">Ouvrir un projet PAUL</p>
-    <p class="browse-home">Home : <code id="browse-home-path"></code></p>
-    <p class="browse-nav"><button id="browse-up" type="button">↑ Remonter</button> <code id="browse-current"></code></p>
-    <ul id="browse-list" class="browse-list"></ul>
-    <p id="browse-message" class="empty"></p>
-    <p class="project-dialog-buttons">
-      <button value="cancel" type="submit" class="primary">Fermer</button>
-    </p>
+    <form method="dialog">
+      <button class="about-close" aria-label="Fermer">×</button>
+      <p id="browse-title" class="about-title">Ouvrir un projet PAUL</p>
+      <p class="browse-home">Départ : <code id="browse-home-path"></code></p>
+      <p class="browse-nav"><button id="browse-up" type="button">↑ Remonter</button> <code id="browse-current"></code></p>
+      <ul id="browse-list" class="browse-list"></ul>
+      <p id="browse-message" class="empty"></p>
+      <p class="project-dialog-buttons">
+        <button value="cancel" type="submit" class="primary">Fermer</button>
+      </p>
+    </form>
   </dialog>
 
   <dialog id="tutorial-dialog" class="tutorial" aria-labelledby="tutorial-title">
