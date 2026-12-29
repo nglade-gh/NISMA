@@ -1284,6 +1284,7 @@ public sealed class Compiler
         MeasureCond measure => MeasureFormula(measure, line, cellContext),
         PropertyCond property => PropertyFormula(property, line, cellContext),
         FieldCompareCond compare => FieldCompareFormula(compare, line, cellContext),
+        MeasureRefCond measureRef => MeasureRefFormula(measureRef, line),
         GlobalCond global => GlobalFormula(global, line),
         LabelStateCond labelState => LabelStateFormula(labelState, line, cellContext),
         _ => throw new ScriptException(line, "condition non compilable"),
@@ -1383,6 +1384,18 @@ public sealed class Compiler
         if (property.Dx is int dx && property.Dy is int dy)
             return $"get(\"{property.Name}\", {dx}, {dy}){property.Op}{property.Value}";
         return $"get(\"{property.Name}\"){property.Op}{property.Value}";
+    }
+
+    /// <summary>Lecture d'une propriété de mesure : measure("Nom", "propriete") op valeur.</summary>
+    private string MeasureRefFormula(MeasureRefCond cond, int line)
+    {
+        if (!_measureIds.ContainsKey(cond.Measure))
+            throw new ScriptException(line, $"mesure « {cond.Measure} » inconnue");
+        var declaration = _measureDecls.FirstOrDefault(m => m.Name == cond.Measure);
+        if (declaration is null || declaration.Properties.All(p => p.Name != cond.Property))
+            throw new ScriptException(line,
+                $"la mesure « {cond.Measure} » n'a pas la propriété « {cond.Property} »");
+        return $"measure(\"{cond.Measure}\", \"{cond.Property}\"){cond.Op}{cond.Right}";
     }
 
     /// <summary>Comparaison de deux champs : field(id[, dx, dy]) op field(otherId).</summary>

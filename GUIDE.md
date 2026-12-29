@@ -285,6 +285,7 @@ les décalages.
 | `age > 10` | âge de l'agent |
 | `get(P, seuil) > 1` | variable globale déclarée dans `# variables` |
 | `get(P, actif)` | variable booléenne globale |
+| `measure("Agregation", "densite") > get(P, seuil)` | propriété d'une mesure déclarée dans `# measures` |
 | `masse >= 30` | propriété numérique de l'agent (case courante) |
 | `valeur at (0, 1) is true` | propriété lue à l'offset `(dx, dy)` (−1..1) |
 | `etat is "a"` / `etat is not "a"` | propriété texte : égalité / différence |
