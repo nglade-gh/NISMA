@@ -5208,6 +5208,7 @@
           if (!data || !data.ok) throw new Error((data && data.error) || 'erreur');
           var reply = data.reply || '';
           var toolCalls = data.toolCalls || [];
+          if (data.warning) appendAssistantBubble('tool', '⚠ ' + data.warning);
           if (reply) appendAssistantBubble('assistant', reply);
           if (assistantStatus) {
             var status = data.model ? 'modèle : ' + data.model : '';

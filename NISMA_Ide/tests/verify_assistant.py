@@ -106,13 +106,26 @@ class MockHandler(BaseHTTPRequestHandler):
                 if message.get("role") == "user":
                     last_user = message.get("content") or ""
                     break
+            if "raisonnement vide" in last_user and (payload or {}).get("max_tokens", 0) < 8192:
+                self._send(200, {"choices": [{"message": {
+                    "role": "assistant", "content": None, "reasoning_content": "réflexion longue"},
+                    "finish_reason": "length"}]})
+                return
+            if "outils refuses" in last_user and (payload or {}).get("tools"):
+                self._send(400, {"error": {"message": "tools are not supported"}})
+                return
             if not has_tool_result and "utilise l'outil" in last_user:
                 self._send(200, {"choices": [{"message": {
                     "role": "assistant", "content": None,
                     "tool_calls": [{"id": "call_test", "type": "function",
                                     "function": {"name": "compile_script", "arguments": "{}"}}]}}]})
                 return
-            reply = "outil terminé" if has_tool_result else "réponse de test"
+            if "outils refuses" in last_user:
+                reply = "sans outils"
+            elif has_tool_result:
+                reply = "outil terminé"
+            else:
+                reply = "réponse de test"
             self._send(200, {"choices": [{"message": {"role": "assistant", "content": reply}}]})
             return
         self._send(404, {"error": "not found"})
@@ -264,7 +277,7 @@ def main():
         upstream = captured[0]["json"]
         check(upstream.get("reasoning_effort") == "high", "reasoning_effort transmis")
         check("temperature" not in upstream, "temperature omise avec la réflexion")
-        check(upstream.get("model") == "reasoner-x" and upstream.get("max_tokens") == 1200,
+        check(upstream.get("model") == "reasoner-x" and upstream.get("max_tokens") == 4096,
               "modèle et max_tokens transmis")
         tool_names = {tool["function"]["name"] for tool in upstream.get("tools", [])}
         check({"compile_script", "list_files", "read_file", "open_file", "create_file",
@@ -314,6 +327,37 @@ def main():
         check(len(tool_messages) == 1 and tool_messages[0]["tool_call_id"] == "call_test" and
               tool_messages[0]["content"] == "{\"ok\":true}",
               "résultat d'outil transmis au fournisseur")
+
+        # Réponse vide à cause du raisonnement (finish_reason=length) : nouvel essai avec un
+        # plafond de tokens plus élevé, en conservant les outils.
+        REQUESTS.clear()
+        status, body = post_json("/api/assistant", {
+            "messages": [{"role": "user", "content": "raisonnement vide"}],
+            "projectId": "ProjetTest", "projectTitle": "Projet Test", "projectFiles": [],
+        })
+        data = json.loads(body)
+        check(status == 200 and data.get("ok") is True and data.get("reply") == "réponse de test",
+              f"réessai après réponse vide de raisonnement ({data})")
+        captured = [r for r in REQUESTS if r["path"].endswith("/chat/completions")]
+        check(len(captured) == 2 and captured[0]["json"].get("max_tokens") == 4096 and
+              captured[1]["json"].get("max_tokens") == 8192 and "tools" in captured[1]["json"],
+              "deuxième essai à 8192 tokens avec outils")
+        check(data.get("toolsAvailable") is True, "outils toujours disponibles")
+
+        # Le fournisseur refuse les outils (HTTP 400) : repli texte sans outils.
+        REQUESTS.clear()
+        status, body = post_json("/api/assistant", {
+            "messages": [{"role": "user", "content": "outils refuses"}],
+            "projectId": "ProjetTest", "projectTitle": "Projet Test", "projectFiles": [],
+        })
+        data = json.loads(body)
+        check(status == 200 and data.get("ok") is True and data.get("reply") == "sans outils",
+              f"repli sans outils ({data})")
+        check(data.get("toolsAvailable") is False and data.get("warning"),
+              "repli signalé")
+        captured = [r for r in REQUESTS if r["path"].endswith("/chat/completions")]
+        check(len(captured) == 2 and "tools" in captured[0]["json"] and "tools" not in captured[1]["json"],
+              "deuxième essai sans outils")
 
         print(f"OK assistant IA : {checks} contrôles")
     finally:
