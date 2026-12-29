@@ -723,12 +723,13 @@
       });
   }
 
-  function compile() {
-    if (busy) return;
+  function compile(options) {
+    var keepTab = !!(options && options.keepTab);
+    if (busy) return Promise.resolve({ ok: false, error: { line: 0, message: 'compilation déjà en cours' } });
     setBusy(true);
     setStatus('compilation…');
 
-    compileRequest(source.value)
+    return compileRequest(source.value)
       .then(function (data) {
         if (data.ok) {
           lastNbd2 = data.nbd2;
@@ -748,7 +749,7 @@
             ' comportements · ' + (data.summary.variables || 0) + ' variables · ' +
             data.summary.cells + ' cellules';
           setStatus(summaryStatus, 'ok');
-          activateTab('log');
+          if (!keepTab) activateTab('log');
           if (editorBinding && editorBinding.name) {
             var boundProject = projectInfo[editorBinding.projectKey];
             if (boundProject && writableMode(boundProject) && source.value !== editorSavedValue) {
@@ -760,6 +761,7 @@
           }).catch(function (error) {
             setStatus(summaryStatus + ' · modèle non écrit : ' + error.message, 'bad');
           });
+          return data;
         } else {
           lastNbd2 = null;
           compiledSource = null;
@@ -772,14 +774,16 @@
           render();
           showProblems([{ line: data.error.line || 0, message: data.error.message }]);
           setStatus('erreur ligne ' + (data.error.line || '?'), 'bad');
-          activateTab('log');
+          if (!keepTab) activateTab('log');
+          return data;
         }
       })
       .catch(function (error) {
         setStatus(staticMode ? 'compilateur statique indisponible' : 'serveur injoignable', 'bad');
         lastErrorMessage = String(error);
         showProblems([{ line: 0, message: String(error) }]);
-        activateTab('log');
+        if (!keepTab) activateTab('log');
+        return { ok: false, error: { line: 0, message: String(error) } };
       })
       .finally(function () { setBusy(false); });
   }
@@ -4836,80 +4840,449 @@
     });
   }
 
+  var assistantSteerQueue = [];
+  var assistantToolRoundLimit = 8;
+  var assistantMaxToolResultChars = 20000;
+
+  function assistantJson(data) { return JSON.stringify(data); }
+
+  function assistantToolFailure(message) {
+    return assistantJson({ ok: false, error: String(message || 'échec') });
+  }
+
+  function assistantProjectOrThrow() {
+    if (!currentProject || !projectInfo[currentProject])
+      throw new Error('aucun projet PAUL ouvert');
+    return projectInfo[currentProject];
+  }
+
+  function assistantRequireWritable(project) {
+    var mode = writableMode(project);
+    if (!mode) throw new Error('modification indisponible (export statique ou dossier local)');
+    return mode;
+  }
+
+  function assistantNormalizeName(raw) {
+    var name = String(raw || '').trim();
+    if (!name || name.charAt(0) === '/' || name.indexOf('\\') >= 0)
+      throw new Error('nom de fichier invalide');
+    var parts = name.split('/');
+    for (var i = 0; i < parts.length; i++) {
+      if (!parts[i] || parts[i] === '.' || parts[i] === '..')
+        throw new Error('nom de fichier invalide');
+    }
+    return name;
+  }
+
+  function assistantHasFile(project, name) {
+    return (project.files || []).some(function (file) { return file && file.name === name; });
+  }
+
+  function assistantProjectUrl(project, name) {
+    return projectUrl(currentProject || project.id, name);
+  }
+
+  function assistantReadText(project, name) {
+    var url = assistantProjectUrl(project, name);
+    if (!url) return Promise.reject(new Error('fichier introuvable : ' + name));
+    return fetch(url, { cache: 'no-store' }).then(function (response) {
+      if (!response.ok) throw new Error('fichier illisible (HTTP ' + response.status + ')');
+      return response.text();
+    });
+  }
+
+  function assistantApplyTextEdit(current, args) {
+    if (typeof args.content === 'string') return args.content;
+    if (typeof args.old === 'string') {
+      if (args.old.length === 0) throw new Error('old ne peut pas être vide');
+      var replacement = typeof args.new === 'string' ? args.new : '';
+      var occurrences = current.split(args.old).length - 1;
+      if (occurrences === 0) throw new Error('texte introuvable dans le fichier');
+      if (occurrences > 1 && !args.replace_all)
+        throw new Error('texte présent ' + occurrences + ' fois : donner un texte unique ou replace_all=true');
+      if (args.replace_all) return current.split(args.old).join(replacement);
+      return current.replace(args.old, function () { return replacement; });
+    }
+    throw new Error('fournir content, ou old et new');
+  }
+
+  function confirmAssistantAction(title, message, label) {
+    return new Promise(function (resolve) {
+      var dialog = document.getElementById('confirm-dialog');
+      if (!dialog) { resolve(window.confirm(message)); return; }
+      document.getElementById('confirm-title').textContent = title;
+      document.getElementById('confirm-message').textContent = message;
+      var ok = document.getElementById('confirm-ok');
+      ok.textContent = label || 'Confirmer';
+      dialog.returnValue = 'cancel';
+      var settled = false;
+      function finish(value) {
+        if (settled) return;
+        settled = true;
+        dialog.removeEventListener('close', onClose);
+        resolve(value);
+      }
+      function onClose() { finish(dialog.returnValue === 'ok'); }
+      ok.onclick = function () {
+        dialog.returnValue = 'ok';
+        if (dialog.open) dialog.close();
+        else finish(true);
+      };
+      dialog.addEventListener('close', onClose);
+      openDialog(dialog);
+    });
+  }
+
+  function assistantOpenFile(project, name) {
+    var file = name;
+    if (!assistantHasFile(project, file)) throw new Error('fichier inconnu dans le projet : ' + file);
+    if (/\.ni$/i.test(file) && !isLinkedFile(project, file)) {
+      return assistantReadText(project, file).then(function (text) {
+        projectOpened = file;
+        markProjectFileActive();
+        openNismaInEditor(file, text);
+        activateTab('project');
+        return assistantJson({ ok: true, opened: file, editor: true });
+      });
+    }
+    projectOpened = file;
+    markProjectFileActive();
+    openProjectFile(file);
+    activateTab('project');
+    return Promise.resolve(assistantJson({ ok: true, opened: file, editor: false }));
+  }
+
+  function assistantCreateFile(project, args) {
+    assistantRequireWritable(project);
+    var name = assistantNormalizeName(args.name);
+    if (assistantHasFile(project, name)) throw new Error('fichier déjà présent : ' + name);
+    var content = typeof args.content === 'string' ? args.content : '';
+    return mutateProject(project, 'create', { name: name, content: content }).then(function () {
+      var open = args.open === true;
+      if (open) {
+        return assistantOpenFile(project, name).then(function (opened) {
+          var parsed = JSON.parse(opened);
+          parsed.created = name;
+          parsed.characters = content.length;
+          return assistantJson(parsed);
+        });
+      }
+      return assistantJson({ ok: true, created: name, characters: content.length });
+    });
+  }
+
+  function assistantEditFile(project, args) {
+    assistantRequireWritable(project);
+    var name = assistantNormalizeName(args.name);
+    if (!assistantHasFile(project, name)) throw new Error('fichier inconnu dans le projet : ' + name);
+    if (isLinkedFile(project, name)) throw new Error('fichier lié symboliquement : non modifiable');
+    if (!isEditableFile(name)) throw new Error('fichier non éditable dans PAUL (les .nbd2 ne sont jamais modifiés à la main)');
+    var key = (currentProject || '') + '::' + name;
+    var bound = !!(editorBinding && editorBinding.projectKey === (currentProject || '') && editorBinding.name === name);
+    if (bound && source.value !== editorSavedValue)
+      throw new Error('le fichier est ouvert avec des modifications non enregistrées : utilisez edit_editor ou enregistrez-le d\'abord');
+    return (bound ? Promise.resolve(source.value) : assistantReadText(project, name)).then(function (current) {
+      var next = assistantApplyTextEdit(current, args);
+      if (next === current) return assistantJson({ ok: true, name: name, changed: false });
+      return saveTextFile(project, name, next).then(function () {
+        if (bound) {
+          loadSourceText(next, 'modifié par l\'assistant : ' + name);
+          activateFileTab('editor');
+        } else {
+          var tabKey = fileTabKey(name);
+          var wasOpen = !!openFileTabs[tabKey];
+          if (wasOpen) { closeFileTab(tabKey); openFileTab(name); }
+        }
+        return assistantJson({ ok: true, name: name, changed: true, characters: next.length });
+      });
+    });
+  }
+
+  function assistantEditEditor(args) {
+    var current = source.value;
+    var next = assistantApplyTextEdit(current, args);
+    if (next === current) return assistantJson({ ok: true, changed: false });
+    var previousSaved = editorSavedValue;
+    var wasBound = !!(editorBinding && editorBinding.name);
+    loadSourceText(next, 'modifié par l\'assistant');
+    if (wasBound) {
+      editorSavedValue = previousSaved;
+      updateSaveScriptButton();
+    }
+    activateFileTab('editor');
+    return assistantJson({ ok: true, changed: true, characters: next.length, dirty: wasBound });
+  }
+
+  function assistantDeleteFile(project, args) {
+    assistantRequireWritable(project);
+    var name = assistantNormalizeName(args.name);
+    if (!assistantHasFile(project, name)) throw new Error('fichier inconnu dans le projet : ' + name);
+    var reason = typeof args.reason === 'string' ? args.reason.trim() : '';
+    var message = 'L\'assistant demande d\'enlever « ' + name + ' » du projet' +
+      (reason ? ' (' + reason.slice(0, 300) + ')' : '') +
+      '. Le fichier est conservé sur le disque et n\'est plus déclaré dans le projet.';
+    return confirmAssistantAction('Enlever du projet', message, 'Enlever du projet').then(function (accepted) {
+      if (!accepted) return assistantJson({ ok: false, error: 'retrait refusé par l\'utilisateur' });
+      return mutateProject(project, 'delete-file', { name: name }).then(function () {
+        closeTabsForPrefix(name);
+        if (editorBinding && editorBinding.projectKey === (currentProject || '') && editorBinding.name === name) {
+          bindEditorFile(null, null);
+          loadSourceText('', 'fichier enlevé du projet : ' + name);
+        }
+        return assistantJson({ ok: true, removed: name, note: 'fichier conservé sur le disque' });
+      });
+    });
+  }
+
+  function executeAssistantTool(call) {
+    var rawArgs = call && call.arguments ? call.arguments : '{}';
+    var args;
+    try {
+      args = typeof rawArgs === 'string' ? JSON.parse(rawArgs || '{}') : rawArgs;
+      if (!args || typeof args !== 'object' || Array.isArray(args))
+        throw new Error('objet JSON attendu');
+    } catch (error) {
+      return Promise.resolve(assistantToolFailure('arguments JSON invalides : ' + error.message));
+    }
+    var tool = call && call.name;
+    if (tool === 'compile_script') {
+      return compile({ keepTab: true }).then(function (data) {
+        if (!data) return assistantToolFailure('compilation sans réponse');
+        if (data.ok) {
+          return assistantJson({ ok: true, summary: data.summary, notes: data.notes || [] });
+        }
+        return assistantJson({ ok: false, error: data.error || { message: 'compilation échouée' } });
+      });
+    }
+    if (tool === 'edit_editor') {
+      try { return Promise.resolve(assistantEditEditor(args)); }
+      catch (error) { return Promise.resolve(assistantToolFailure(error.message)); }
+    }
+    var project;
+    try { project = assistantProjectOrThrow(); }
+    catch (error) { return Promise.resolve(assistantToolFailure(error.message)); }
+    try {
+      if (tool === 'list_files') {
+        return Promise.resolve(assistantJson({
+          ok: true,
+          project: {
+            id: project.projectId || project.id || currentProject || '',
+            title: project.title || '',
+            script: project.script || ''
+          },
+          files: (project.files || []).map(function (file) {
+            return { name: file.name, kind: file.kind || '', editable: isEditableFile(file.name), linked: !!file.linked };
+          }),
+          directories: project.directories || [],
+          links: project.links || []
+        }));
+      }
+      if (tool === 'read_file') {
+        var readName = assistantNormalizeName(args.name);
+        if (!assistantHasFile(project, readName)) throw new Error('fichier inconnu dans le projet : ' + readName);
+        return assistantReadText(project, readName).then(function (text) {
+          var truncated = text.length > ASSISTANT_MAX_FILE_CHARS;
+          return assistantJson({
+            ok: true, name: readName,
+            content: truncated ? text.slice(0, ASSISTANT_MAX_FILE_CHARS) : text,
+            truncated: truncated, size: text.length
+          });
+        });
+      }
+      if (tool === 'open_file') {
+        return assistantOpenFile(project, assistantNormalizeName(args.name));
+      }
+      if (tool === 'create_file') {
+        return assistantCreateFile(project, args);
+      }
+      if (tool === 'create_folder') {
+        assistantRequireWritable(project);
+        var folderName = assistantNormalizeName(args.name);
+        return mutateProject(project, 'folder', { name: folderName }).then(function () {
+          return assistantJson({ ok: true, created: folderName, folder: true });
+        });
+      }
+      if (tool === 'edit_file') {
+        return assistantEditFile(project, args);
+      }
+      if (tool === 'delete_file') {
+        return assistantDeleteFile(project, args);
+      }
+      return Promise.resolve(assistantToolFailure('outil inconnu : ' + tool));
+    } catch (error) {
+      return Promise.resolve(assistantToolFailure(error.message));
+    }
+  }
+
+  function assistantToolDisplay(call, resultText) {
+    var detail = '';
+    try {
+      var args = JSON.parse((call && call.arguments) || '{}');
+      if (args && args.name) detail = ' — ' + args.name;
+      else if (args && typeof args.old === 'string') detail = ' — remplacement ciblé';
+    } catch (error) { /* arguments illisibles : déjà signalé par le résultat */ }
+    var summary = 'ok';
+    try {
+      var parsed = JSON.parse(resultText);
+      if (parsed.ok === false) summary = 'échec : ' + (parsed.error || 'inconnu');
+      else if (parsed.changed === false) summary = 'inchangé';
+      else if (call.name === 'compile_script' && parsed.summary)
+        summary = 'ok (' + parsed.summary.agents + ' agents, ' + parsed.summary.behaviours + ' comportements)';
+      else if (call.name === 'list_files') summary = 'ok (' + (parsed.files || []).length + ' fichiers)';
+    } catch (error) {
+      summary = String(resultText || '').slice(0, 120);
+    }
+    return '🔧 ' + (call ? call.name : 'outil') + detail + ' → ' + summary;
+  }
+
+  function executeAssistantTools(calls) {
+    var results = [];
+    var chain = Promise.resolve();
+    calls.forEach(function (call) {
+      chain = chain.then(function () {
+        if (assistantStatus) assistantStatus.textContent = 'outil : ' + call.name + '…';
+        return executeAssistantTool(call).then(function (content) {
+          if (content.length > assistantMaxToolResultChars)
+            content = content.slice(0, assistantMaxToolResultChars) + '\n[tronqué]';
+          results.push({ id: call.id, name: call.name, content: content });
+          appendAssistantBubble('tool', assistantToolDisplay(call, content));
+        });
+      });
+    });
+    return chain.then(function () { return results; });
+  }
+
+  function assistantMessagesForRequest() {
+    var messages = assistantHistory.slice(-30);
+    while (messages.length && messages[0].role === 'tool') messages.shift();
+    return messages;
+  }
+
+  function drainAssistantSteer() {
+    while (assistantSteerQueue.length) {
+      var steer = assistantSteerQueue.shift();
+      assistantHistory.push({ role: 'user', content: steer });
+      appendAssistantBubble('steer', '↪ steer : ' + steer);
+    }
+  }
+
+  function runAssistantTurn() {
+    var rounds = 0;
+    function step() {
+      if (rounds++ >= assistantToolRoundLimit) {
+        appendAssistantBubble('error', 'Assistant : trop d\'appels d\'outils successifs, arrêt.');
+        return Promise.resolve();
+      }
+      drainAssistantSteer();
+      var selection = '';
+      if (source.selectionStart !== source.selectionEnd)
+        selection = source.value.slice(source.selectionStart, source.selectionEnd);
+      var includeProject = !!(assistantIncludeScript && assistantIncludeScript.checked);
+      var contextCount = 0;
+      return Promise.resolve()
+        .then(function () { return includeProject ? collectAssistantProject() : { projectFiles: [] }; })
+        .then(function (projectContext) {
+          contextCount = (projectContext.projectFiles || []).length;
+          var payload = {
+            messages: assistantMessagesForRequest(),
+            script: includeProject ? source.value : '',
+            selection: selection,
+            compileError: lastErrorMessage || '',
+            projectId: projectContext.projectId || '',
+            projectTitle: projectContext.projectTitle || '',
+            projectDescription: projectContext.projectDescription || '',
+            projectFiles: projectContext.projectFiles || []
+          };
+          return fetch('api/assistant', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify(payload)
+          });
+        })
+        .then(function (response) {
+          return response.json().catch(function () {
+            return { ok: false, error: 'HTTP ' + response.status };
+          });
+        })
+        .then(function (data) {
+          if (!data || !data.ok) throw new Error((data && data.error) || 'erreur');
+          var reply = data.reply || '';
+          var toolCalls = data.toolCalls || [];
+          if (reply) appendAssistantBubble('assistant', reply);
+          if (assistantStatus) {
+            var status = data.model ? 'modèle : ' + data.model : '';
+            if (data.reasoningEffort) status += (status ? ' · ' : '') + 'réflexion : ' + data.reasoningEffort;
+            if (contextCount) status += (status ? ' · ' : '') + 'projet : ' + contextCount + ' fichier(s)';
+            if (toolCalls.length) status += (status ? ' · ' : '') + 'outils en cours…';
+            assistantStatus.textContent = status;
+          }
+          if (toolCalls.length) {
+            assistantHistory.push({ role: 'assistant', content: reply, toolCalls: toolCalls });
+            return executeAssistantTools(toolCalls).then(function (results) {
+              results.forEach(function (result) {
+                assistantHistory.push({
+                  role: 'tool', toolCallId: result.id, name: result.name, content: result.content
+                });
+              });
+              return step();
+            });
+          }
+          assistantHistory.push({ role: 'assistant', content: reply });
+          if (assistantSteerQueue.length) return step();
+          return Promise.resolve();
+        })
+        .catch(function (error) {
+          appendAssistantBubble('error', 'Échec : ' + error.message);
+          if (assistantStatus) assistantStatus.textContent = 'échec';
+        });
+    }
+    return step().finally(function () { assistantBusy = false; });
+  }
+
   function sendAssistant() {
-    if (!assistantAvailable || assistantBusy || !assistantInput) return;
-    var text = assistantInput.value.trim();
+    if (!assistantAvailable || !assistantInput) return;
+    var raw = assistantInput.value.trim();
+    if (!raw) return;
+    if (assistantBusy) {
+      var steerMatch = raw.match(/^\/steer(?:\s+([\s\S]*))?$/i);
+      if (steerMatch) {
+        var steerText = (steerMatch[1] || '').trim();
+        if (!steerText) {
+          if (assistantStatus) assistantStatus.textContent = 'usage : /steer message';
+          return;
+        }
+        assistantSteerQueue.push(steerText);
+        assistantInput.value = '';
+        appendAssistantBubble('steer', '↪ steer : ' + steerText);
+        if (assistantStatus) assistantStatus.textContent = 'steer ajouté : il sera transmis au prochain pas de l\'assistant';
+        return;
+      }
+      if (assistantStatus) assistantStatus.textContent = 'assistant occupé : utilisez « /steer message » pour ajouter une demande';
+      return;
+    }
+    var text = raw;
+    var idleSteer = text.match(/^\/steer\s+([\s\S]+)$/i);
+    if (idleSteer) text = idleSteer[1].trim();
     if (!text) return;
+    assistantInput.value = '';
     assistantBusy = true;
-    if (assistantSendBtn) assistantSendBtn.disabled = true;
     if (assistantStatus) assistantStatus.textContent = 'réflexion…';
     appendAssistantBubble('user', text);
     assistantHistory.push({ role: 'user', content: text });
-    assistantInput.value = '';
-    var selection = '';
-    if (source.selectionStart !== source.selectionEnd)
-      selection = source.value.slice(source.selectionStart, source.selectionEnd);
-    var includeProject = !!(assistantIncludeScript && assistantIncludeScript.checked);
-    var contextCount = 0;
-    Promise.resolve()
-      .then(function () { return includeProject ? collectAssistantProject() : { projectFiles: [] }; })
-      .then(function (projectContext) {
-        contextCount = (projectContext.projectFiles || []).length;
-        var payload = {
-          messages: assistantHistory.slice(-12),
-          script: includeProject ? source.value : '',
-          selection: selection,
-          compileError: lastErrorMessage || '',
-          projectId: projectContext.projectId || '',
-          projectTitle: projectContext.projectTitle || '',
-          projectDescription: projectContext.projectDescription || '',
-          projectFiles: projectContext.projectFiles || []
-        };
-        return fetch('api/assistant', {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify(payload)
-        });
-      })
-      .then(function (response) {
-        return response.json().catch(function () {
-          return { ok: false, error: 'HTTP ' + response.status };
-        });
-      })
-      .then(function (data) {
-        if (!data || !data.ok) throw new Error((data && data.error) || 'erreur');
-        var reply = data.reply || '';
-        appendAssistantBubble('assistant', reply);
-        assistantHistory.push({ role: 'assistant', content: reply });
-        if (assistantStatus) {
-          var status = data.model ? 'modèle : ' + data.model : '';
-          if (data.reasoningEffort) status += (status ? ' · ' : '') + 'réflexion : ' + data.reasoningEffort;
-          if (contextCount) status += (status ? ' · ' : '') + 'projet : ' + contextCount + ' fichier(s)';
-          assistantStatus.textContent = status;
-        }
-      })
-      .catch(function (error) {
-        appendAssistantBubble('error', 'Échec : ' + error.message);
-        if (assistantStatus) assistantStatus.textContent = 'échec';
-      })
-      .finally(function () {
-        assistantBusy = false;
-        if (assistantSendBtn) assistantSendBtn.disabled = false;
-      });
+    runAssistantTurn();
   }
-
   if (assistantForm) assistantForm.addEventListener('submit', function (event) {
     event.preventDefault();
     sendAssistant();
   });
   if (assistantInput) assistantInput.addEventListener('keydown', function (event) {
-    if ((event.ctrlKey || event.metaKey) && event.key === 'Enter') {
-      event.preventDefault();
-      sendAssistant();
-    }
+    if (event.key !== 'Enter' || event.isComposing || event.shiftKey) return;
+    event.preventDefault();
+    sendAssistant();
   });
   if (assistantClearBtn) assistantClearBtn.addEventListener('click', function () {
     assistantHistory = [];
+    assistantSteerQueue = [];
     if (assistantLog) assistantLog.innerHTML = assistantPlaceholder;
     if (assistantStatus) assistantStatus.textContent = '';
     if (assistantInput) assistantInput.focus();

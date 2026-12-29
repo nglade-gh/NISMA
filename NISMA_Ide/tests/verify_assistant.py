@@ -95,9 +95,24 @@ class MockHandler(BaseHTTPRequestHandler):
             if not self._authorized():
                 self._send(401, {"error": "unauthorized"})
                 return
-            message = (payload or {}).get("messages") or []
+            messages = (payload or {}).get("messages") or []
             # En mode test (/nomodels), un simple ping suffit ; sinon réponse de chat normale.
-            reply = "pong" if payload and payload.get("max_tokens") == 1 else "réponse de test"
+            if payload and payload.get("max_tokens") == 1:
+                self._send(200, {"choices": [{"message": {"role": "assistant", "content": "pong"}}]})
+                return
+            has_tool_result = any(m.get("role") == "tool" for m in messages)
+            last_user = ""
+            for message in reversed(messages):
+                if message.get("role") == "user":
+                    last_user = message.get("content") or ""
+                    break
+            if not has_tool_result and "utilise l'outil" in last_user:
+                self._send(200, {"choices": [{"message": {
+                    "role": "assistant", "content": None,
+                    "tool_calls": [{"id": "call_test", "type": "function",
+                                    "function": {"name": "compile_script", "arguments": "{}"}}]}}]})
+                return
+            reply = "outil terminé" if has_tool_result else "réponse de test"
             self._send(200, {"choices": [{"message": {"role": "assistant", "content": reply}}]})
             return
         self._send(404, {"error": "not found"})
@@ -251,6 +266,10 @@ def main():
         check("temperature" not in upstream, "temperature omise avec la réflexion")
         check(upstream.get("model") == "reasoner-x" and upstream.get("max_tokens") == 1200,
               "modèle et max_tokens transmis")
+        tool_names = {tool["function"]["name"] for tool in upstream.get("tools", [])}
+        check({"compile_script", "list_files", "read_file", "open_file", "create_file",
+               "edit_file", "edit_editor", "create_folder", "delete_file"} <= tool_names,
+              f"outils déclarés ({sorted(tool_names)})")
         system_texts = [m["content"] for m in upstream["messages"] if m["role"] == "system"]
         context = "\n".join(system_texts)
         check("Projet courant : Projet Test [ProjetTest]" in context, "en-tête du projet joint")
@@ -260,6 +279,41 @@ def main():
                          "<project id=\"ProjetTest\"", "# model", "Documentation du projet",
                          "contenu non joint", "// éditeur courant"):
             check(expected in context, f"contexte projet contient {expected!r}")
+
+        # Boucle d'appels d'outils : le modèle demande compile_script, le client renvoie le résultat.
+        status, body = post_json("/api/assistant", {
+            "messages": [{"role": "user", "content": "utilise l'outil pour compiler"}],
+            "projectId": "ProjetTest", "projectTitle": "Projet Test", "projectFiles": [],
+        })
+        data = json.loads(body)
+        check(status == 200 and data.get("ok") is True and len(data.get("toolCalls", [])) == 1,
+              f"appel d'outil renvoyé ({data})")
+        call = data["toolCalls"][0]
+        check(call["id"] == "call_test" and call["name"] == "compile_script" and call["arguments"] == "{}",
+              "appel d'outil normalisé")
+        REQUESTS.clear()
+        status, body = post_json("/api/assistant", {
+            "messages": [
+                {"role": "user", "content": "utilise l'outil pour compiler"},
+                {"role": "assistant", "content": "", "toolCalls": [call]},
+                {"role": "tool", "toolCallId": "call_test", "name": "compile_script", "content": "{\"ok\":true}"},
+            ],
+            "projectId": "ProjetTest", "projectTitle": "Projet Test", "projectFiles": [],
+        })
+        data = json.loads(body)
+        check(status == 200 and data.get("ok") is True and data.get("reply") == "outil terminé",
+              f"réponse après outil ({status}, {data})")
+        captured = [r for r in REQUESTS if r["path"].endswith("/chat/completions")]
+        upstream = captured[-1]["json"]
+        assistant_calls = [m for m in upstream["messages"] if m.get("role") == "assistant" and m.get("tool_calls")]
+        check(len(assistant_calls) == 1 and
+              assistant_calls[0]["tool_calls"][0]["function"]["name"] == "compile_script" and
+              assistant_calls[0]["tool_calls"][0]["function"]["arguments"] == "{}",
+              "tool_calls transmis au fournisseur")
+        tool_messages = [m for m in upstream["messages"] if m.get("role") == "tool"]
+        check(len(tool_messages) == 1 and tool_messages[0]["tool_call_id"] == "call_test" and
+              tool_messages[0]["content"] == "{\"ok\":true}",
+              "résultat d'outil transmis au fournisseur")
 
         print(f"OK assistant IA : {checks} contrôles")
     finally:

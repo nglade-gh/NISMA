@@ -79,6 +79,36 @@ débit/quota) sans jamais répéter la clé.
 PAUL n'invente pas de niveau pour un modèle inconnu : les niveaux non annoncés restent
 absents de la liste, et l'utilisateur peut toujours laisser le défaut du modèle.
 
+### Interface de saisie et commandes
+
+La zone de saisie suit le comportement des assistants standards : **Entrée** envoie le message
+(le bouton « Envoyer » reste disponible), **Maj+Entrée** insère un retour à la ligne. Pendant
+qu'une réponse est en cours, `/steer <message>` met de côté une demande supplémentaire :
+elle est affichée dans le fil (« ↪ steer : … ») et transmise au modèle au prochain pas de la
+boucle (après les appels d'outils en cours), sans attendre la fin de la réponse. Hors requête
+en cours, `/steer` est traité comme un message ordinaire.
+
+### Outils de l'éditeur
+
+Le serveur déclare au fournisseur (champ `tools` du Chat Completions) des outils que le client
+PAUL exécute dans l'interface, puis renvoie les résultats au modèle (rôle `tool`, boucle
+limitée à 8 tours d'outils) :
+
+- `compile_script` : compile le script courant (écrit le `.nbd2` et enregistre le `.ni` lié) ;
+- `list_files`, `read_file` : liste ou lit les fichiers déclarés du projet ;
+- `open_file` : ouvre un `.ni` dans l'éditeur ou un autre fichier dans un onglet ;
+- `create_file`, `create_folder` : crée un fichier ou un sous-dossier dans le projet ;
+- `edit_file` : modifie un fichier existant (contenu complet ou `old`/`new` ciblé, avec
+  `replace_all` optionnel) ; les `.nbd2` et fichiers liés restent non modifiables et un fichier
+  `.ni` ouvert avec des modifications non enregistrées doit passer par `edit_editor` ;
+- `edit_editor` : modifie le tampon courant de l'éditeur (sans l'écrire sur le disque) ;
+- `delete_file` : retire un fichier du projet ; **une confirmation est toujours demandée** et
+  le fichier reste sur le disque (même sémantique que « Enlever du projet »).
+
+Les outils ne s'exécutent que dans un projet modifiable (ni export statique ni dossier local
+du navigateur) ; `compile_script` et `edit_editor` fonctionnent aussi sans projet. Chaque
+appel et son résultat sont visibles dans le fil de l'assistant.
+
 ### Envoi d'un message
 
 `POST /api/assistant` accepte `messages`, `script`, `selection`, `compileError`, ainsi que le

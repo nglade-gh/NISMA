@@ -446,6 +446,24 @@ main {
   color: #b91c1c;
 }
 
+.assistant-msg.tool {
+  align-self: flex-start;
+  max-width: 95%;
+  background: #f2f8f3;
+  border-color: #cfe7d4;
+  color: #245b33;
+  font-size: 12px;
+}
+
+.assistant-msg.steer {
+  align-self: flex-end;
+  max-width: 90%;
+  background: #fff7e6;
+  border-color: #f0d9a8;
+  color: #7a4b00;
+  font-size: 12px;
+}
+
 .assistant-form {
   display: flex;
   flex-direction: column;
@@ -1102,6 +1120,8 @@ html[data-theme="dark"] .browse-list {
 }
 html[data-theme="dark"] .doc details.chapter { background: #18212f; border-color: var(--line); }
 html[data-theme="dark"] .assistant-msg.user { background: #1e2a44; border-color: #334b7a; }
+html[data-theme="dark"] .assistant-msg.tool { background: #16301f; border-color: #2c5f3a; color: #a7e3b5; }
+html[data-theme="dark"] .assistant-msg.steer { background: #3a2c10; border-color: #6b5420; color: #f3d59a; }
 html[data-theme="dark"] .notes li { color: #93c5fd; border-left-color: #3b5b95; }
 html[data-theme="dark"] .assistant-msg.error,
 html[data-theme="dark"] #problems li { background: #3b1c1c; border-color: #7f1d1d; color: #fca5a5; }
