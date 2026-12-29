@@ -494,6 +494,14 @@ public static class Program
                 : Results.Json(HomeProjectPayload(info), statusCode: status);
         });
 
+        app.MapPost("/api/home/attach", (AttachRequest request) =>
+        {
+            var (info, error, status) = HomeBrowser.AttachFile(settingsStore.Home, request.Path, request.Source, request.Name, request.Symlink);
+            return info is null
+                ? Results.Json(new { ok = false, error }, statusCode: status)
+                : Results.Json(HomeProjectPayload(info), statusCode: status);
+        });
+
         // Enregistrement du texte d'un fichier texte existant d'un projet actif de Projects/.
         app.MapPut("/api/project/{id}/file/{**name}", (string id, string name, TextSaveRequest request) =>
         {
@@ -576,6 +584,14 @@ public static class Program
         app.MapPost("/api/project/{id}/symlink", (string id, SymlinkRequest request) =>
         {
             var (project, error, status2) = Projects.AddSymlink(app.Environment.ContentRootPath, id, request.Target, request.Name);
+            return project is null
+                ? Results.Json(new { ok = false, error }, statusCode: status2)
+                : Results.Json(new { ok = true, project }, statusCode: status2);
+        });
+
+        app.MapPost("/api/project/{id}/attach", (string id, AttachRequest request) =>
+        {
+            var (project, error, status2) = Projects.AttachFile(app.Environment.ContentRootPath, id, request.Source, request.Name, request.Symlink);
             return project is null
                 ? Results.Json(new { ok = false, error }, statusCode: status2)
                 : Results.Json(new { ok = true, project }, statusCode: status2);

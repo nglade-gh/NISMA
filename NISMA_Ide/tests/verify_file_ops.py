@@ -203,8 +203,25 @@ def main():
         api.check("lien URL supprimé", deleted_link["project"].get("links", []) == [])
         api.call("DELETE", "/api/home/link?path=TestProj&name=Article", expect=404)
 
+        browse = api.call("GET", "/api/home/browse?path=TestProj")
+        api.check("browse liste les fichiers", any(f["name"] == "main.ni" for f in browse.get("files", [])))
+        api.check("browse signale le descripteur", any(f.get("descriptor") for f in browse.get("files", [])))
+        entries_root = api.call("GET", "/api/home/browse")
+        api.check("browse signale dossier projet + descripteur",
+                  any(e["name"] == "TestProj" and e.get("project") and e.get("descriptor") == "TestProj.paul"
+                      for e in entries_root.get("entries", [])))
+
         external = work / "source_lien.md"
         external.write_text("# Cible externe\n", encoding="utf-8")
+        copied = api.call("POST", "/api/home/attach", {"path": "TestProj", "source": str(external),
+                                                         "name": "copie.md", "symlink": False})
+        api.check("attach copie fichier", (project / "copie.md").is_file() and not (project / "copie.md").is_symlink() and
+                  (project / "copie.md").read_text(encoding="utf-8") == "# Cible externe\n" and
+                  any(f["name"] == "copie.md" and not f.get("linked") for f in copied["project"]["files"]))
+        attached = api.call("POST", "/api/home/attach", {"path": "TestProj", "source": str(external),
+                                                           "name": "lien-attach.md", "symlink": True})
+        api.check("attach lien symbolique", (project / "lien-attach.md").is_symlink() and
+                  any(f["name"] == "lien-attach.md" and f.get("linked") for f in attached["project"]["files"]))
         sym = api.call("POST", "/api/home/symlink", {"path": "TestProj", "name": "lien.md", "target": str(external)})
         linked_files = [f for f in sym["project"]["files"] if f["name"] == "lien.md"]
         api.check("lien symbolique déclaré", len(linked_files) == 1 and linked_files[0].get("linked") is True and
@@ -242,6 +259,10 @@ def main():
         p_link = api.call("POST", f"/api/project/{project_id}/link", {"name": "Doc", "url": "https://example.org"})
         api.check("lien URL projet", [l["name"] for l in p_link["project"].get("links", [])] == ["Doc"])
         api.call("DELETE", f"/api/project/{project_id}/link?name=Doc")
+        p_attach = api.call("POST", f"/api/project/{project_id}/attach", {"source": str(external),
+                                                                          "name": "attache.md", "symlink": True})
+        api.check("attach projet", any(f["name"] == "attache.md" and f.get("linked") for f in p_attach["project"]["files"]))
+        api.call("DELETE", f"/api/project/{project_id}/file/attache.md")
         p_sym = api.call("POST", f"/api/project/{project_id}/symlink", {"name": "externe.txt", "target": str(external)})
         api.check("lien symbolique projet", any(f["name"] == "externe.txt" and f.get("linked") for f in p_sym["project"]["files"]))
         api.call("DELETE", f"/api/project/{project_id}/file/externe.txt")

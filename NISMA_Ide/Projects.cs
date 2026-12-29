@@ -256,6 +256,59 @@ public static class Projects
         if (!links.Elements("link").Any()) links.Remove();
     }
 
+    /// <summary>Ajoute un fichier du disque (copie ou lien symbolique) à un projet actif.</summary>
+    public static (ProjectInfo? Project, string? Error, int Status) AttachFile(
+        string contentRoot, string id, string? rawSource, string? rawName, bool symlink)
+    {
+        var (project, error, status, directory, descriptor) = OpenForWrite(contentRoot, id);
+        if (error is not null) return (null, error, status);
+        var sourceRaw = (rawSource ?? "").Trim();
+        if (sourceRaw.Length == 0) return (null, "fichier source manquant", 400);
+        if (sourceRaw == "~" || sourceRaw.StartsWith("~/", StringComparison.Ordinal))
+        {
+            var home = Environment.GetFolderPath(Environment.SpecialFolder.UserProfile);
+            sourceRaw = sourceRaw == "~" ? home : Path.Combine(home, sourceRaw[2..]);
+        }
+        string fullSource;
+        try { fullSource = Path.GetFullPath(sourceRaw); }
+        catch (Exception exception) { return (null, "chemin source invalide : " + exception.Message, 400); }
+        if (!File.Exists(fullSource)) return (null, "fichier source introuvable : " + fullSource, 404);
+        var name = string.IsNullOrWhiteSpace(rawName) ? Path.GetFileName(fullSource) : rawName.Trim();
+        var normalized = NormalizeRelativePath(name);
+        if (normalized is null) return (null, "nom de fichier invalide", 400);
+        if (normalized.Equals(id + DescriptorExtension, StringComparison.OrdinalIgnoreCase) ||
+            normalized.Equals(id + ".xml", StringComparison.OrdinalIgnoreCase))
+            return (null, "nom de fichier réservé", 400);
+        var destination = SafePath(directory!, normalized);
+        if (destination is null) return (null, "nom de fichier invalide", 400);
+        if (File.Exists(destination) || Directory.Exists(destination))
+            return (null, "un fichier porte déjà ce nom : " + normalized, 409);
+        try
+        {
+            Directory.CreateDirectory(Path.GetDirectoryName(destination)!);
+            if (symlink) File.CreateSymbolicLink(destination, fullSource);
+            else File.Copy(fullSource, destination);
+        }
+        catch (Exception exception)
+        {
+            try { if (File.Exists(destination)) File.Delete(destination); } catch { /* ignore */ }
+            return (null, (symlink ? "création du lien symbolique impossible : " : "copie impossible : ") + exception.Message, 500);
+        }
+        try
+        {
+            var document = XDocument.Load(descriptor!);
+            if (symlink) DeclareSymlinkInDescriptor(document, normalized, KindFor(normalized), fullSource);
+            else DeclareInDescriptor(document, normalized, KindFor(normalized));
+            document.Save(descriptor!);
+        }
+        catch (Exception exception)
+        {
+            try { if (File.Exists(destination)) File.Delete(destination); } catch { /* ignore */ }
+            return (null, "descripteur non mis à jour : " + exception.Message, 500);
+        }
+        return (Parse(directory!, id, false), null, 201);
+    }
+
     /// <summary>Ajoute un lien URL à un projet actif (201, 400, 404, 409).</summary>
     public static (ProjectInfo? Project, string? Error, int Status) AddLink(
         string contentRoot, string id, string? rawName, string? rawUrl)

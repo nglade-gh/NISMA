@@ -123,11 +123,16 @@ du répertoire parent. L'origine autorisée pour la session liée se règle par
 - **Réglages en sous-onglets** : Home, Assistant IA, Styles, Types de fichiers (JSON des types
   éditables/ouvrables + templates, enregistrement et retour aux défauts, `.nbd2` non éditable
   imposé).
-- **Liens URL et liens symboliques** : bouton **Ajouter un lien…** (titre + URL http(s)) → lien
-  dans l'arbre (🌐), clic = onglet **sous-navigateur** (iframe + bouton nouvel onglet), croix
-  rouge pour supprimer. Bouton **Lien symbolique…** (version locale) → fichier lié (icône 🔗
-  cliquable affichant le chemin cible, édition en lecture seule, duplication du lien, suppression
-  sans toucher la cible).
+- **Ouvrir un projet / Ajouter** : un seul bouton **Ouvrir un projet…** (fenêtre d'exploration :
+  clic sur un dossier « projet PAUL » ou sur son fichier `.paul` = ouverture). Le bouton
+  **Ajouter** propose **Un fichier** (explorateur du home avec case **« En tant que lien
+  symbolique »**, décochée par défaut) ou **Une URL** (titre + URL http(s) → lien 🌐, clic =
+  onglet sous-navigateur iframe, suppression par croix rouge). Plus de boutons séparés « Ajouter
+  un lien » / « Lien symbolique ».
+- **Explorateur sans visionneuse permanente** : après 1 seconde de survol d'un fichier, une
+  infobulle affiche sa miniature ; un clic ouvre directement un onglet (édition si éditable et
+  non lié, visualisation sinon). Boutons « Ouvrir dans un onglet » / « Ouvrir dans l'éditeur »
+  supprimés.
 - **Persistance** du script courant dans `localStorage` ; un rechargement ne perd rien. Une
   session liée à NetBioDyn a son propre brouillon (`nisma.ide.session.<nonce>`) et s'ouvre sur un
   éditeur vide si aucune source ne lui a été transmise.

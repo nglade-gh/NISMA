@@ -543,9 +543,16 @@ en mémoire pour les tests).
 
 ### 2.27 Explorateur PAUL : fichiers, dossiers, types, onglets (2026-12-29)
 
+- **Ouvrir un projet** : un seul bouton **« Ouvrir un projet… »** ; la fenêtre d'exploration
+  liste les dossiers et les descripteurs `.paul` : un clic sur un dossier contenant un projet ou
+  sur son fichier `.paul` ouvre directement le projet (un dossier ordinaire s'ouvre pour
+  continuer à naviguer). En export statique, le bouton garde le sélecteur de dossier.
 - **Arbre du projet** : sous-dossiers et fichiers imbriqués (indentation), responsives ; le
-  bouton **« Ajouter »** (ex-« Ajouter une ressource… ») est accompagné de **« Créer »**
-  (fenêtre de types/templates) et **« Nouveau dossier… »**.
+  bouton **« Ajouter »** propose **Un fichier** ou **Une URL** : « Un fichier » ouvre
+  l'explorateur du home avec la case **« En tant que lien symbolique »** (décochée par défaut :
+  copie du fichier ; cochée : lien symbolique, lecture seule), « Une URL » ouvre le formulaire
+  titre + URL. Les boutons sont complétés par **« Créer »** (fenêtre de types/templates) et
+  **« Nouveau dossier… »**.
 - **Actions par ligne** : `⇄` déplacer, `⧉` dupliquer (fichiers, à gauche de la croix),
   `✕` rouge supprimer (fichier ou dossier) avec **fenêtre de confirmation**. Le déplacement se
   fait aussi par **glisser-déposer** sur un dossier, sur l'en-tête du projet ou sur la zone
@@ -570,24 +577,32 @@ en mémoire pour les tests).
 - **Onglets de droite** dans l'ordre : **Projet**, **Assistant**, **Log** (résumé de compilation
   + problèmes), **Réglages**, **Aide**. La compilation ouvre l'onglet Log ; ouvrir/charger un
   fichier ne quitte plus l'onglet Projet.
-- **Miniatures** du projet : images, PDF, texte et Markdown ont une hauteur minimale de
-  **400 px** (image 469 px mesurée dans le test navigateur).
-- **Liens URL de projet** (2026-12-29) : bouton **« Ajouter un lien… »** (titre + URL
-  http/https uniquement), déclaration `<links><link name="…" url="…"/></links>` dans le
-  descripteur `.paul`, liste dans l'arbre avec icône 🌐, suppression avec confirmation (croix
+- **Miniatures au survol** : plus de visionneuse permanente sous l'arbre ; après **1 seconde**
+  de survol du nom d'un fichier, une infobulle affiche la miniature (image, PDF, Markdown rendu,
+  texte coloré ; hauteur ~400 px). Un clic sur un fichier l'ouvre directement dans un onglet
+  (édition si le type est éditable et non lié, visualisation sans édition sinon) ; les boutons
+  « Ouvrir dans un onglet » et « Ouvrir dans l'éditeur » ont été supprimés.
+- **Liens URL de projet** (2026-12-29, refonte 30-12 : ajout via **Ajouter > Une URL**) :
+  titre + URL http/https uniquement, déclaration `<links><link name="…" url="…"/></links>` dans
+  le descripteur `.paul`, liste dans l'arbre avec icône 🌐, suppression avec confirmation (croix
   rouge). Un clic sur le lien ouvre un onglet **sous-navigateur** : barre d'URL en lecture seule,
   iframe en bac à sable, bouton « Recharger » et lien « Ouvrir dans un onglet du navigateur »
   (repli si le site refuse l'intégration X-Frame-Options/CSP). API :
   `POST/DELETE /api/project/{id}/link` et `/api/home/link` (`{name,url}` ; refus des URL non
   http(s), des doublons et des noms invalides).
-- **Liens symboliques** (version locale, 2026-12-29) : bouton **« Lien symbolique… »**
-  (chemin cible absolu ou `~/…`, nom optionnel), création d'un lien symbolique dans le dossier
-  du projet déclaré dans le `.paul` (`linked="true"`, `linkTarget=…`). L'entrée porte l'icône
+- **Liens symboliques** (version locale, 2026-12-29, refonte 30-12 : case à cocher dans
+  **Ajouter > Un fichier**) : le fichier choisi dans l'explorateur du home est soit copié, soit
+  lié symboliquement dans le dossier du projet et déclaré dans le `.paul` (`linked="true"`,
+  `linkTarget=…`). API unifiée `POST /api/project/{id}/attach` et `/api/home/attach`
+  (`{source,name,symlink}`). L'entrée porte l'icône
   🔗 : un clic affiche la **cible** dans une fenêtre d'information ; l'édition/enregistrement
   d'un fichier lié est refusé côté serveur (`400`) et masqué côté interface ; la duplication
   recrée un lien symbolique ; la suppression du lien ne touche pas la cible ; l'export statique
   copie le contenu comme fichier ordinaire sans exposer le chemin cible. API :
-  `POST /api/project/{id}/symlink` et `/api/home/symlink` (`{name,target}`).
+  `POST /api/project/{id}/symlink` et `/api/home/symlink` (`{name,target}`), et
+  `POST /api/project/{id}/attach` / `/api/home/attach` (`{source,name,symlink}`) pour ajouter
+  un fichier copié ou lié depuis l'explorateur du home ; `GET /api/home/browse` renvoie aussi
+  `files` (et `descriptor` par dossier projet) pour la fenêtre unique d'ouverture/ajout.
 - **Tests** : `NISMA_Ide/tests/verify_file_ops.py` (40 contrôles API home + projet + types +
   liens URL + liens symboliques), CDP : arbre/actions, duplication, création Markdown, bascule
   WYSIWYG aller-retour (`<h1>Titre</h1>` → `# Titre`), déplacement, suppression avec
