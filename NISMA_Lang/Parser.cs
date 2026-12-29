@@ -1991,6 +1991,9 @@ public sealed class Parser
 
             if (token.Kind != TokKind.Word) throw new ScriptException(_line, $"condition inattendue « {token.Text} »");
 
+            if (token.Is("measure") && _pos + 1 < _tokens.Count && _tokens[_pos + 1].Is("("))
+                return ReadMeasureRef();
+
             _pos++;
             var name = token.Text;
             var near = false;
@@ -2067,6 +2070,57 @@ public sealed class Parser
             if (dx is not null)
                 return new PropertyCond(name, comparison, NumberText(constant), dx, dy);
             return new MeasureCond(name, comparison, constant, near);
+        }
+
+        /// <summary>
+        /// <c>measure("Nom", "propriete") op VALEUR</c> : lit une propriété de mesure et la compare
+        /// à un nombre ou à une variable globale <c>get(P, nom)</c>.
+        /// </summary>
+        private Cond ReadMeasureRef()
+        {
+            _pos += 2; // measure (
+            if (AtEnd || Peek.Kind != TokKind.String)
+                throw new ScriptException(_line, "attendu le nom de la mesure entre guillemets");
+            var measure = Peek.Text;
+            _pos++;
+            if (AtEnd || !Peek.Is(","))
+                throw new ScriptException(_line, "attendu « , » dans measure(\"Nom\", \"propriete\")");
+            _pos++;
+            if (AtEnd || Peek.Kind != TokKind.String)
+                throw new ScriptException(_line, "attendu le nom de la propriété de mesure entre guillemets");
+            var property = Peek.Text;
+            _pos++;
+            if (AtEnd || !Peek.Is(")"))
+                throw new ScriptException(_line, "attendu « ) » après la propriété de la mesure");
+            _pos++;
+            var op = ReadOp();
+            if (AtEnd) throw new ScriptException(_line, "valeur attendue après la comparaison de mesure");
+            string right;
+            if (Peek.Is("get") && _pos + 1 < _tokens.Count && _tokens[_pos + 1].Is("("))
+            {
+                _pos += 2; // get (
+                if (AtEnd || !Peek.Is("P"))
+                    throw new ScriptException(_line, "get attend l'espace de noms P : get(P, nom)");
+                _pos++;
+                if (AtEnd || !Peek.Is(","))
+                    throw new ScriptException(_line, "attendu « , » après P");
+                _pos++;
+                var globalName = ExpectName(_tokens, _pos, _line);
+                _pos++;
+                if (AtEnd || !Peek.Is(")"))
+                    throw new ScriptException(_line, "attendu « ) » après le nom de la variable");
+                _pos++;
+                right = $"get(P, \"{globalName}\")";
+            }
+            else
+            {
+                if (Peek.Kind != TokKind.Number)
+                    throw new ScriptException(_line, "attendu un nombre ou get(P, nom) comme valeur de comparaison");
+                right = NumberText(Peek.Number);
+                _pos++;
+            }
+
+            return new MeasureRefCond(measure, property, op, right);
         }
 
         /// <summary>Un décalage -1, 0 ou 1 dans « at (dx, dy) ».</summary>

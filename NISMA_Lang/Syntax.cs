@@ -131,6 +131,12 @@ public enum LabelState
 /// <summary>État d'un label @nom : <c>@simu is active|inactive|partially active</c>.</summary>
 public sealed record LabelStateCond(string Label, LabelState State) : Cond;
 
+/// <summary>
+/// Lecture d'une propriété de mesure : <c>measure("Agregation", "densite") &gt; get(P, seuil)</c>.
+/// <paramref name="Right"/> porte le membre de droite déjà rendu (nombre ou variable globale).
+/// </summary>
+public sealed record MeasureRefCond(string Measure, string Property, string Op, string Right) : Cond;
+
 // ---------------------------------------------------------------------------
 // Règles et modificateurs
 // ---------------------------------------------------------------------------

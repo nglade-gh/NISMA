@@ -456,6 +456,18 @@ case « Joindre le script courant ». `session-config.assistant` signale la disp
 `INSTALL.md`). Fichiers : `NISMA_Ide/Program.cs`, `NISMA_Ide.csproj`,
 `wwwroot/index.html`, `app.css`, `app.js`, `NISMA_Ide/README.md`.
 
+### 2.23 Conditions : lecture d'une propriété de mesure (2026-12-29)
+
+- Une condition (de comportement ou de modificateur `when ... everywhere`) peut lire une
+  propriété d'une mesure : `measure("Agregation", "densite") > get(P, seuil)` ou
+  `measure("Agregation", "densite") > 0.293`. La formule produite garde l'appel
+  `measure("Nom", "propriete")` tel quel ; la mesure et sa propriété sont vérifiées à la
+  compilation (`mesure « X » inconnue`, `la mesure « X » n'a pas la propriété « y »`).
+- Implémentation : `MeasureRefCond` (`NISMA_Lang/Syntax.cs`), `ConditionReader.ReadMeasureRef`
+  (`Parser.cs`), `Compiler.MeasureRefFormula` (`Compiler.cs`). C'est ce qui permet les
+  déclencheurs par seuil de densité du modèle slug (`Dictyostelium_hybrid_v2_slug`).
+- Documentation `LANGAGE.md` §8, `GUIDE.md` §5 ; test `verify_slug.py`.
+
 ## 3. Modèle objet
 
 ### 3.1 `Agent` — entité active

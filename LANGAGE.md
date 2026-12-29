@@ -598,6 +598,8 @@ neighbour Virus -> Debris when finds Virus; set IL2 0
 | `at step 10` | numéro de pas |
 | `get(P, seuil) > 1` | variable globale déclarée dans `# variables` |
 | `get(P, actif)` | variable booléenne globale (condition vraie si elle vaut `true`) |
+| `measure("Agregation", "densite") > 0.293` | propriété d'une mesure déclarée dans `# measures` (moyenne globale) |
+| `measure("Agregation", "densite") > get(P, seuil)` | propriété de mesure comparée à une variable globale |
 | `masse >= 30` | propriété numérique de l'agent sur la case courante |
 | `valeur at (0, 1) is true` | propriété d'un agent voisin, lue à l'offset `(dx, dy)` |
 | `etat is "a"` / `etat is not "a"` | propriété texte (`is` vaut `==`, `is not` vaut `!=`) |
@@ -608,6 +610,12 @@ neighbour Virus -> Debris when finds Virus; set IL2 0
 
 Les comptages portent sur les huit voisins, la case centrale n'est jamais comptée.
 `finds only` s'appuie sur `hasOnly` de NetBioDyn.
+
+`measure("Nom", "propriete")` lit une propriété d'une mesure déclarée dans `# measures`
+(moyenne globale, sans case) et s'utilise dans une condition comme une grandeur comparée :
+la formule produite garde l'appel tel quel, `measure("Agregation", "densite")>get(P, \"seuil\")`.
+La mesure et sa propriété sont vérifiées à la compilation ; c'est la forme des déclencheurs
+par seuil de densité (voir `NetBioDyn_Models/Projects/Dictyostelium_hybrid_v2_slug/dictyostelium_hybrid_v2_slug.ni`).
 
 Une propriété d'agent ou un champ se lit dans une condition de comportement, sur la case
 de l'agent (`masse >= 30`, `IL2 > 0.2`) ou sur une case voisine avec `at (dx, dy)` :
