@@ -224,16 +224,7 @@ public static class Projects
         try
         {
             var document = XDocument.Load(descriptorPath);
-            var root = document.Root ?? throw new InvalidOperationException("descripteur vide");
-            var files = root.Element("files");
-            if (files is null)
-            {
-                files = new XElement("files");
-                root.Add(files);
-            }
-            if (!files.Elements("file").Any(f =>
-                    string.Equals((string?)f.Attribute("name"), name, StringComparison.Ordinal)))
-                files.Add(new XElement("file", new XAttribute("name", name), new XAttribute("kind", KindFor(name))));
+            DeclareInDescriptor(document, name, KindFor(name));
             document.Save(descriptorPath);
         }
         catch (Exception error)
@@ -242,6 +233,59 @@ public static class Projects
             return (null, "descripteur non mis à jour : " + error.Message, 500);
         }
 
+        return (Parse(directory, id, false), null, 201);
+    }
+
+    /// <summary>Déclare (ou met à jour la nature d') un fichier dans un document descripteur .paul.</summary>
+    public static void DeclareInDescriptor(XDocument document, string name, string kind)
+    {
+        var root = document.Root ?? throw new InvalidOperationException("descripteur vide");
+        var files = root.Element("files");
+        if (files is null)
+        {
+            files = new XElement("files");
+            root.Add(files);
+        }
+        var existing = files.Elements("file").FirstOrDefault(f =>
+            string.Equals((string?)f.Attribute("name"), name, StringComparison.Ordinal));
+        if (existing is not null) existing.SetAttributeValue("kind", kind);
+        else files.Add(new XElement("file", new XAttribute("name", name), new XAttribute("kind", kind)));
+    }
+
+    /// <summary>
+    /// Écrit le modèle compilé (.nbd2) dans le dossier d'un projet actif et le déclare dans son
+    /// descripteur .paul ; un modèle existant de même nom est remplacé.
+    /// </summary>
+    public static (ProjectInfo? Project, string? Error, int Status) SaveModel(
+        string contentRoot, string id, string? rawName, string content)
+    {
+        var project = Find(contentRoot, id);
+        if (project is null) return (null, "projet inconnu : " + id, 404);
+        if (project.Archived) return (null, "projet archivé : écriture refusée", 400);
+        var name = (rawName ?? "").Trim();
+        if (string.IsNullOrEmpty(name) || name.Length > 200 ||
+            name != Path.GetFileName(name) || name.IndexOfAny(Path.GetInvalidFileNameChars()) >= 0 ||
+            name.IndexOfAny(new[] { '/', '\\' }) >= 0 || name.StartsWith(".", StringComparison.Ordinal) ||
+            !name.EndsWith(".nbd2", StringComparison.OrdinalIgnoreCase))
+            return (null, "nom de modèle invalide (attendu : <Nom>.nbd2 sans chemin)", 400);
+        var directory = ProjectDirectory(contentRoot, project);
+        if (directory is null) return (null, "dossier du projet introuvable", 404);
+        var target = Path.GetFullPath(Path.Combine(directory, name));
+        if (!string.Equals(Path.GetDirectoryName(target), Path.GetFullPath(directory), StringComparison.Ordinal))
+            return (null, "nom de modèle invalide", 400);
+        var descriptorPath = DescriptorPath(directory, id)
+                             ?? Path.Combine(directory, id + DescriptorExtension);
+        try
+        {
+            File.WriteAllText(target, content);
+            var document = XDocument.Load(descriptorPath);
+            DeclareInDescriptor(document, name, "model");
+            document.Save(descriptorPath);
+        }
+        catch (Exception error)
+        {
+            return (null, "écriture du modèle impossible : " + error.Message, 500);
+        }
         return (Parse(directory, id, false), null, 201);
     }
 

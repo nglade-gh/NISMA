@@ -914,6 +914,15 @@ main {
   background: #fafafa; border: 1px solid #ddd; border-radius: 3px;
   font-size: 0.78rem; white-space: pre-wrap;
 }
+.project-warning {
+  flex: 0 0 auto;
+  padding: 6px 12px;
+  background: #fff7e6;
+  color: #8a5300;
+  border-bottom: 1px solid #f0d9a8;
+  font-size: 0.8rem;
+}
+
 /* mini-vue de l'explorateur : versions réduites des mêmes aperçus */
 .project-viewer .project-image { max-height: 9rem; object-fit: contain; }
 .project-viewer .project-pdf { height: 12rem; }

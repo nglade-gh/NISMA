@@ -134,6 +134,28 @@ def main():
             status, _ = upload(archived, "x.txt", b"x")
             check(status == 400, f"projet archivé refusé 400 (reçu {status})")
 
+        model_name = project_id + ".nbd2"
+        status, body = request(f"/api/project/{project_id}/model", method="POST",
+                               data=json.dumps({"name": model_name, "nbd2": '{"model":{},"simulation":{}}'}).encode(),
+                               headers={"Content-Type": "application/json"})
+        check(status == 201, f"écriture du modèle ({status}) : {body[:200]!r}")
+        check((project_dir / model_name).is_file(), "modèle .nbd2 écrit dans le dossier du projet")
+        project = json.loads(body)["project"]
+        files = {f["name"]: f for f in project["files"]}
+        check(model_name in files and files[model_name]["kind"] == "model", "modèle déclaré kind model")
+        check(model_name in descriptor.read_text(encoding="utf-8"), "modèle déclaré dans le .paul")
+        status, body = request(f"/api/project/{project_id}/file/{model_name}")
+        check(status == 200 and "simulation" in body.decode("utf-8"), "modèle servi par l'API")
+        status, _ = request(f"/api/project/{project_id}/model", method="POST",
+                            data=json.dumps({"name": "x.txt", "nbd2": "{}"}).encode(),
+                            headers={"Content-Type": "application/json"})
+        check(status == 400, f"nom de modèle non .nbd2 refusé 400 (reçu {status})")
+        status, _ = request(f"/api/project/{project_id}/model", method="POST",
+                            data=json.dumps({"name": "../evade.nbd2", "nbd2": "{}"}).encode(),
+                            headers={"Content-Type": "application/json"})
+        check(status == 400, f"chemin de modèle refusé 400 (reçu {status})")
+        check(not (MODELS / "evade.nbd2").exists(), "aucun modèle écrit hors du projet")
+
         print(f"OK ressources PAUL : {checks} contrôles (projet de test {project_id})")
     finally:
         proc.terminate()
