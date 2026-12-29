@@ -813,7 +813,40 @@ public static class Program
             if (contextText.Length > 0)
                 upstreamMessages.Add(new { role = "system", content = contextText });
             foreach (var message in request!.Messages!)
-                upstreamMessages.Add(new { role = message.Role, content = message.Content });
+            {
+                if (message.Role == "tool")
+                {
+                    upstreamMessages.Add(new Dictionary<string, object?>
+                    {
+                        ["role"] = "tool",
+                        ["tool_call_id"] = message.ToolCallId,
+                        ["content"] = message.Content ?? "",
+                    });
+                }
+                else if (message.Role == "assistant" && message.ToolCalls is { Count: > 0 })
+                {
+                    var calls = message.ToolCalls.Select(call => new Dictionary<string, object?>
+                    {
+                        ["id"] = call.Id,
+                        ["type"] = "function",
+                        ["function"] = new Dictionary<string, object?>
+                        {
+                            ["name"] = call.Name,
+                            ["arguments"] = string.IsNullOrWhiteSpace(call.Arguments) ? "{}" : call.Arguments,
+                        },
+                    }).ToArray();
+                    upstreamMessages.Add(new Dictionary<string, object?>
+                    {
+                        ["role"] = "assistant",
+                        ["content"] = message.Content ?? "",
+                        ["tool_calls"] = calls,
+                    });
+                }
+                else
+                {
+                    upstreamMessages.Add(new { role = message.Role, content = message.Content });
+                }
+            }
 
             var endpoint = assistantSettings.Url.TrimEnd('/') + "/chat/completions";
             using var messageRequest = new HttpRequestMessage(HttpMethod.Post, endpoint);
@@ -826,6 +859,7 @@ public static class Program
                 ["model"] = assistantSettings.Model,
                 ["messages"] = upstreamMessages,
                 ["stream"] = false,
+                ["tools"] = AssistantTools,
             };
             if (reasoningEffort.Length > 0)
             {
@@ -880,14 +914,45 @@ public static class Program
                 {
                     var raw = await response.Content.ReadAsStringAsync(timeout.Token);
                     using var document = JsonDocument.Parse(raw);
-                    string? reply = null;
+                    var reply = "";
+                    var toolCalls = new List<Dictionary<string, object?>>();
                     if (document.RootElement.TryGetProperty("choices", out var choices) &&
                         choices.ValueKind == JsonValueKind.Array && choices.GetArrayLength() > 0 &&
-                        choices[0].TryGetProperty("message", out var message) &&
-                        message.TryGetProperty("content", out var content) &&
-                        content.ValueKind == JsonValueKind.String)
-                        reply = content.GetString();
-                    if (string.IsNullOrWhiteSpace(reply))
+                        choices[0].TryGetProperty("message", out var message))
+                    {
+                        if (message.TryGetProperty("content", out var content) &&
+                            content.ValueKind == JsonValueKind.String)
+                            reply = content.GetString() ?? "";
+                        if (message.TryGetProperty("tool_calls", out var callsElement) &&
+                            callsElement.ValueKind == JsonValueKind.Array)
+                        {
+                            foreach (var call in callsElement.EnumerateArray())
+                            {
+                                if (toolCalls.Count >= 16) break;
+                                if (call.ValueKind != JsonValueKind.Object) continue;
+                                var id = call.TryGetProperty("id", out var idElement) && idElement.ValueKind == JsonValueKind.String
+                                    ? idElement.GetString() : null;
+                                if (!call.TryGetProperty("function", out var function) ||
+                                    function.ValueKind != JsonValueKind.Object) continue;
+                                var name = function.TryGetProperty("name", out var nameElement) &&
+                                           nameElement.ValueKind == JsonValueKind.String
+                                    ? nameElement.GetString() : null;
+                                if (string.IsNullOrWhiteSpace(name)) continue;
+                                var arguments = function.TryGetProperty("arguments", out var argumentsElement) &&
+                                                argumentsElement.ValueKind == JsonValueKind.String
+                                    ? argumentsElement.GetString() : null;
+                                if (string.IsNullOrEmpty(id))
+                                    id = "call_" + Guid.NewGuid().ToString("N")[..12];
+                                toolCalls.Add(new Dictionary<string, object?>
+                                {
+                                    ["id"] = id,
+                                    ["name"] = name!.Trim(),
+                                    ["arguments"] = string.IsNullOrWhiteSpace(arguments) ? "{}" : arguments,
+                                });
+                            }
+                        }
+                    }
+                    if (string.IsNullOrWhiteSpace(reply) && toolCalls.Count == 0)
                         return Results.Json(new { ok = false, error = "réponse IA vide ou invalide" }, statusCode: 502);
                     if (reply.Length > AssistantMaxReplyChars) reply = reply[..AssistantMaxReplyChars];
                     return Results.Ok(new
@@ -896,6 +961,7 @@ public static class Program
                         reply,
                         model = assistantSettings.Model,
                         reasoningEffort = reasoningEffort.Length > 0 ? reasoningEffort : null,
+                        toolCalls,
                     });
                 }
                 catch (JsonException)
@@ -945,11 +1011,24 @@ public static class Program
         "Le contexte fourni par l'utilisateur peut contenir l'ensemble des fichiers du projet courant",
         "(descripteur .paul, scripts .ni, documentation, ressources texte, modèle .nbd2 éventuellement",
         "tronqué) : appuie-toi sur eux et cite les noms de fichiers quand c'est utile.",
+        "Tu disposes d'outils pour agir sur l'éditeur PAUL : compiler le script, lister/lire des fichiers,",
+        "ouvrir un fichier, créer un fichier ou un dossier, modifier un fichier ou le script courant,",
+        "et retirer un fichier du projet. Utilise-les quand l'utilisateur demande une action ; ne",
+        "prétends jamais avoir agi sans avoir appelé l'outil correspondant et reçu son résultat.",
+        "Pour retirer un fichier, l'utilisateur doit l'avoir explicitement demandé ; une confirmation",
+        "lui sera de toute façon présentée. Le retrait d'un fichier PAUL le conserve sur le disque.",
     });
 
     private sealed record AssistantSettings(bool Enabled, string Url, string Model, string ApiKey, int TimeoutSeconds, int MaxTokens, string ReasoningEffort);
 
-    private sealed record AssistantMessage(string? Role, string? Content);
+    private sealed record AssistantToolCall(string? Id, string? Name, string? Arguments);
+
+    private sealed record AssistantMessage(
+        string? Role,
+        string? Content,
+        string? ToolCallId = null,
+        string? Name = null,
+        List<AssistantToolCall>? ToolCalls = null);
 
     private sealed record AssistantProjectFile(
         string? Name,
@@ -997,6 +1076,102 @@ public static class Program
         if (store.SavedAssistantEnabled is true) enabled = uriValid && model.Length > 0;
         return new AssistantSettings(enabled, url, model, apiKey, timeout, maxTokens, reasoningEffort);
     }
+
+    private static Dictionary<string, object?> ToolProperty(string type, string description) => new()
+    {
+        ["type"] = type,
+        ["description"] = description,
+    };
+
+    private static Dictionary<string, object?> AssistantFunctionTool(
+        string name, string description, Dictionary<string, object?> properties, string[] required)
+    {
+        return new Dictionary<string, object?>
+        {
+            ["type"] = "function",
+            ["function"] = new Dictionary<string, object?>
+            {
+                ["name"] = name,
+                ["description"] = description,
+                ["parameters"] = new Dictionary<string, object?>
+                {
+                    ["type"] = "object",
+                    ["properties"] = properties,
+                    ["required"] = required,
+                    ["additionalProperties"] = false,
+                },
+            },
+        };
+    }
+
+    private static readonly Dictionary<string, object?>[] AssistantTools = new[]
+    {
+        AssistantFunctionTool(
+            "compile_script",
+            "Compile le script NISMA courant de l'éditeur ; en cas de succès, écrit le .nbd2 du projet et enregistre le .ni lié s'il y en a un.",
+            new Dictionary<string, object?>(), Array.Empty<string>()),
+        AssistantFunctionTool(
+            "list_files",
+            "Liste les fichiers, dossiers et liens du projet courant.",
+            new Dictionary<string, object?>(), Array.Empty<string>()),
+        AssistantFunctionTool(
+            "read_file",
+            "Lit le contenu texte d'un fichier déclaré du projet courant.",
+            new Dictionary<string, object?> { ["name"] = ToolProperty("string", "Nom relatif du fichier dans le projet") },
+            new[] { "name" }),
+        AssistantFunctionTool(
+            "open_file",
+            "Ouvre un fichier du projet dans l'éditeur (script .ni) ou dans un onglet de l'atelier.",
+            new Dictionary<string, object?> { ["name"] = ToolProperty("string", "Nom relatif du fichier") },
+            new[] { "name" }),
+        AssistantFunctionTool(
+            "create_file",
+            "Crée un nouveau fichier texte dans le projet courant (refusé s'il existe déjà).",
+            new Dictionary<string, object?>
+            {
+                ["name"] = ToolProperty("string", "Nom relatif du nouveau fichier"),
+                ["content"] = ToolProperty("string", "Contenu initial du fichier"),
+                ["open"] = ToolProperty("boolean", "Ouvrir le fichier après création (défaut : faux)"),
+            },
+            new[] { "name" }),
+        AssistantFunctionTool(
+            "edit_file",
+            "Modifie un fichier texte existant du projet et l'enregistre. Fournir soit content (remplacement complet), soit old et new (remplacement d'une occurrence unique, ou de toutes si replace_all).",
+            new Dictionary<string, object?>
+            {
+                ["name"] = ToolProperty("string", "Nom relatif du fichier"),
+                ["content"] = ToolProperty("string", "Nouveau contenu complet (alternative à old/new)"),
+                ["old"] = ToolProperty("string", "Texte à remplacer"),
+                ["new"] = ToolProperty("string", "Texte de remplacement"),
+                ["replace_all"] = ToolProperty("boolean", "Remplacer toutes les occurrences de old"),
+            },
+            new[] { "name" }),
+        AssistantFunctionTool(
+            "edit_editor",
+            "Modifie le script NISMA actuellement dans l'éditeur sans l'enregistrer (il devient modifié ; compile_script l'enregistre si besoin). Fournir content ou old/new.",
+            new Dictionary<string, object?>
+            {
+                ["content"] = ToolProperty("string", "Nouveau contenu complet de l'éditeur"),
+                ["old"] = ToolProperty("string", "Texte à remplacer dans l'éditeur"),
+                ["new"] = ToolProperty("string", "Texte de remplacement"),
+                ["replace_all"] = ToolProperty("boolean", "Remplacer toutes les occurrences de old"),
+            },
+            Array.Empty<string>()),
+        AssistantFunctionTool(
+            "create_folder",
+            "Crée un sous-dossier dans le projet courant.",
+            new Dictionary<string, object?> { ["name"] = ToolProperty("string", "Nom relatif du dossier") },
+            new[] { "name" }),
+        AssistantFunctionTool(
+            "delete_file",
+            "Retire un fichier du projet (le fichier reste sur le disque). Une confirmation est toujours demandée à l'utilisateur ; l'utilisateur doit avoir explicitement demandé ce retrait.",
+            new Dictionary<string, object?>
+            {
+                ["name"] = ToolProperty("string", "Nom relatif du fichier à retirer"),
+                ["reason"] = ToolProperty("string", "Raison ou demande de l'utilisateur"),
+            },
+            new[] { "name" }),
+    };
 
     private static Dictionary<string, object?> ProbePayload(AssistantProbeResult result)
     {
@@ -1047,15 +1222,39 @@ public static class Program
         var total = 0;
         foreach (var message in request.Messages)
         {
-            if (message is null || (message.Role != "user" && message.Role != "assistant"))
+            if (message is null || (message.Role != "user" && message.Role != "assistant" && message.Role != "tool"))
                 return "rôle de message invalide";
             var content = (message.Content ?? "").Trim();
-            if (content.Length == 0) return "message vide";
-            if (content.Length > AssistantMaxMessageChars) return "message trop long";
-            total += content.Length;
+            if (message.Role == "tool")
+            {
+                if (string.IsNullOrWhiteSpace(message.ToolCallId)) return "appel d'outil sans identifiant";
+                if (content.Length > AssistantMaxMessageChars) return "résultat d'outil trop long";
+                total += content.Length;
+            }
+            else if (message.Role == "assistant" && message.ToolCalls is { Count: > 0 })
+            {
+                if (message.ToolCalls.Count > 16) return "trop d'appels d'outils";
+                if (content.Length > AssistantMaxMessageChars) return "message trop long";
+                total += content.Length;
+                foreach (var call in message.ToolCalls)
+                {
+                    if (call is null || string.IsNullOrWhiteSpace(call.Id) || string.IsNullOrWhiteSpace(call.Name))
+                        return "appel d'outil invalide";
+                    var arguments = call.Arguments ?? "{}";
+                    if (arguments.Length > 40_000) return "arguments d'outil trop longs";
+                    total += arguments.Length;
+                }
+            }
+            else
+            {
+                if (content.Length == 0) return "message vide";
+                if (content.Length > AssistantMaxMessageChars) return "message trop long";
+                total += content.Length;
+            }
             if (total > AssistantMaxTotalChars) return "conversation trop longue";
         }
-        if (request.Messages[^1].Role != "user") return "dernier message invalide";
+        if (request.Messages[^1].Role != "user" && request.Messages[^1].Role != "tool")
+            return "dernier message invalide";
         if (request.ProjectFiles is { Count: > AssistantMaxProjectFiles }) return "trop de fichiers de projet";
         return null;
     }

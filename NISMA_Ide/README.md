@@ -235,6 +235,12 @@ Sécurité : POST limité aux origines de même origine ou à `Nisma:AllowedRetu
 caractères, 40 messages max, script tronqué à 80 000 caractères ; les réponses d'erreur ne
 révèlent ni la clé ni le corps amont. L'interface (`onglet Assistant`) n'apparaît que si
 `session-config.assistant` vaut `true` et que `/api/assistant/config` répond `available:true`.
+La zone de saisie envoie avec **Entrée**, insère une nouvelle ligne avec **Maj+Entrée** ; pendant
+une réponse, `/steer message` ajoute une demande au fil (transmise au prochain pas de la boucle).
+Le modèle dispose d'outils exécutés par l'interface — `compile_script`, `list_files`,
+`read_file`, `open_file`, `create_file`, `create_folder`, `edit_file`, `edit_editor`,
+`delete_file` (confirmation obligatoire, retrait non destructif) — selon une boucle
+`tools`/`tool_calls`/`tool` plafonnée à 8 tours ; détails : `docs/assistant-ia.md`.
 Elle permet de dialoguer avec le modèle, joint par défaut **l'ensemble du projet courant**
 (case « Joindre le projet courant (tous les fichiers) » : tous les fichiers déclarés, les
 binaires listés sans contenu), la sélection et la dernière erreur de compilation, et n'écrit

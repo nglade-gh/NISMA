@@ -470,8 +470,11 @@ contexte projet complet (manifeste + contenus texte, plafonné), script/sélecti
 limites de taille, origine et débit ; détection des modèles et test de connexion via
 `/api/assistant/models` et `/api/assistant/test`, niveaux de réflexion par modèle
 (`assistantReasoningEffort` / `NISMA_ASSISTANT_REASONING_EFFORT`). L'interface ajoute un
-onglet **Assistant** (visible seulement si disponible) avec historique de dialogue et case
-« Joindre le projet courant (tous les fichiers) ». Documentation : `docs/assistant-ia.md`.
+onglet **Assistant** (visible seulement si disponible) avec historique de dialogue, case
+« Joindre le projet courant (tous les fichiers) », envoi par Entrée / nouvelle ligne par
+Maj+Entrée, commande `/steer` pendant une réponse, et outils d'éditeur (`compile_script`,
+`list_files`, `read_file`, `open_file`, `create_file`, `create_folder`, `edit_file`,
+`edit_editor`, `delete_file` avec confirmation). Documentation : `docs/assistant-ia.md`.
 `session-config.assistant` signale la disponibilité sans 404 en construction publique. Un NISMA local peut se relier à un NF personnel via
 `NISMA_ALLOWED_RETURN_ORIGINS`/`Nisma:AllowedReturnOrigins` et `nisma.json` (§6.2 de
 `INSTALL.md`). Fichiers : `NISMA_Ide/Program.cs`, `NISMA_Ide.csproj`,
