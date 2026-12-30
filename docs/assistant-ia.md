@@ -1,7 +1,9 @@
 # Assistant IA de PAUL — connexion, modèles et niveaux de réflexion
 
 Ce document décrit le choix d'implémentation de l'assistant IA de PAUL (version locale
-seulement ; l'export statique n'embarque pas de backend). Il s'appuie sur les spécifications
+seulement ; l'export statique n'embarque pas de backend). Pour configurer l'assistant et les
+MCP hors interface (agent externe, déploiement automatisé), voir `docs/config-fichier.md`
+(fichier JSON déclaratif appliqué par `--apply-config`, sans démarrer PAUL). Il s'appuie sur les spécifications
 publiques des API compatibles OpenAI consultées le 29 décembre 2026 :
 
 - OpenAI, *List models* (`GET /v1/models`) :

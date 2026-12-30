@@ -38,6 +38,25 @@ public static class Program
             return 0;
         }
 
+#if NISMA_ASSISTANT
+        // Configuration déclarative (assistant IA et serveurs MCP) sans démarrer PAUL :
+        //   --apply-config <fichier.json>     valide puis écrit les réglages utilisateur
+        //   --validate-config <fichier.json>  valide seulement, n'écrit rien
+        if (args.Length >= 1 && (args[0] == "--apply-config" || args[0] == "--validate-config"))
+        {
+            if (args.Length < 2)
+            {
+                Console.Error.WriteLine($"usage : {args[0]} <fichier.json>");
+                return 2;
+            }
+            var configRoot = FindContentRoot() ?? Directory.GetCurrentDirectory();
+            var (configCode, configMessage) = PaulConfigImport.Run(args[0], args[1], configRoot);
+            if (configCode == 0) Console.WriteLine(configMessage);
+            else Console.Error.WriteLine(configMessage);
+            return configCode;
+        }
+#endif
+
         var builder = WebApplication.CreateBuilder(args);
         builder.Services.ConfigureHttpJsonOptions(options =>
         {

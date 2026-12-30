@@ -83,10 +83,10 @@ public sealed class SettingsStore
     private readonly string _file;
     private Saved _saved;
 
-    public SettingsStore(string contentRoot)
+    public SettingsStore(string contentRoot, string? fileOverride = null)
     {
         _contentRoot = contentRoot;
-        _file = ResolveFile();
+        _file = string.IsNullOrWhiteSpace(fileOverride) ? ResolveFile() : Path.GetFullPath(fileOverride!);
         _saved = Load(_file);
     }
 
