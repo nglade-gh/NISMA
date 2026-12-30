@@ -109,12 +109,44 @@ limitée à 8 tours d'outils) :
 - `terminal_run` : exécute une commande shell dans un terminal PTY local au dossier du projet
   (`python3 pty_bridge.py --command`), renvoie `{ok, exitCode, output}` (délai 30 s, sortie
   tronquée à 20 000 caractères) ; **une confirmation est toujours demandée** ; disponible
-  uniquement dans la version locale avec backend et refusé hors loopback.
+  uniquement dans la version locale avec backend et refusé hors loopback ;
+- `list_docs`, `search_docs`, `read_doc` : consultent la documentation officielle (voir
+  ci-dessous) ; ils fonctionnent **sans projet ouvert**.
 
-Les outils ne s'exécutent que dans un projet modifiable (ni export statique ni dossier local
-du navigateur) ; `compile_script` et `edit_editor` fonctionnent aussi sans projet. Chaque
-appel et son résultat sont visibles dans le fil de l'assistant. Le terminal interactif est
-décrit dans `docs/terminal.md`.
+Les outils d'édition ne s'exécutent que dans un projet modifiable (ni export statique ni dossier
+local du navigateur) ; `compile_script`, `edit_editor` et les outils de documentation
+fonctionnent aussi sans projet. Chaque appel et son résultat sont visibles dans le fil de
+l'assistant. Le terminal interactif est décrit dans `docs/terminal.md`.
+
+### Documentation NISMA et NetBioDyn pour l'assistant
+
+L'assistant dispose d'un catalogue en lecture seule (`NISMA_Ide/Docs.cs`, liste blanche de
+fichiers du dépôt — aucun autre chemin n'est lisible) :
+
+- **NISMA** : `GUIDE.md`, `LANGAGE.md`, `GLOSSAIRE.md`, `README.md`,
+  `PROJECT_DOCUMENTATION.md`, tous les `docs/*.md` et `tutorials/*.md` (ids `nisma/...`) ;
+- **NetBioDyn Forever** : `README.md`, `PROJECT_DOCUMENTATION.md`, `GEOMETRY.md`, `MESURES.md`,
+  `TRACE_DONNEES.md`, `AFFICHAGE_GRILLE.md`, `INTEGRATION_NISMA.md`, `OPTIMISATIONS.md`,
+  `PORTAGE.md`, `README_Centyllion_Structure.md`, `INSTALL.md`, `diagrams/README.md` et
+  `web/webroot/help.html` converti en texte (ids `nf/...`).
+
+Le dépôt NF est cherché dans `../Centyllion/NetBioDyn_Forever` (ou `../NetBioDyn_Forever`) à
+côté du dépôt NISMA ; la variable `PAUL_NF_ROOT` permet de désigner un autre chemin. S'il est
+absent, seuls les documents NISMA apparaissent dans le catalogue.
+
+Outils et routes (version locale avec assistant) :
+
+- `list_docs` / `GET /api/docs` → `{ok, docs:[{id, title, source, chars}]}` ;
+- `search_docs` / `POST /api/docs/search` `{query, source?, limit?}` → extraits avec `id`,
+  `title`, `source`, `line`, `snippet` (2 caractères minimum, 1 à 30 résultats, filtre
+  `nisma`, `netbiodyn`/`nf` ou `all`) ;
+- `read_doc` / `POST /api/docs/read` `{id, offset?, limit?}` → `{ok, id, title, source,
+  content, offset, totalChars, nextOffset}` ; lecture paginée (défaut 12 000 caractères, bornes
+  500–20 000), `nextOffset` indique la suite à demander.
+
+Le prompt système annonce ces outils et demande de consulter la documentation avant de répondre
+sur la syntaxe NISMA ou le fonctionnement de NetBioDyn. Les routes sont refusées hors origine
+autorisée et soumises à la limitation de débit de l'assistant. Test : `tests/verify_docs.py`.
 
 ### Envoi d'un message
 

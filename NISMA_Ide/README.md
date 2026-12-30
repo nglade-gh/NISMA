@@ -261,15 +261,22 @@ La zone de saisie envoie avec **Entrée**, insère une nouvelle ligne avec **Maj
 une réponse, `/steer message` ajoute une demande au fil (transmise au prochain pas de la boucle).
 Le modèle dispose d'outils exécutés par l'interface — `compile_script`, `list_files`,
 `read_file`, `open_file`, `create_file`, `create_folder`, `edit_file`, `edit_editor`,
-`delete_file` (confirmation obligatoire, retrait non destructif) — selon une boucle
-`tools`/`tool_calls`/`tool` plafonnée à 8 tours ; auxquels s'ajoutent les outils des serveurs
-MCP activés (`mcp__<serveur>__<outil>`) exécutés côté serveur PAUL. Détails :
+`delete_file` (confirmation obligatoire, retrait non destructif), `terminal_run` — selon une
+boucle `tools`/`tool_calls`/`tool` plafonnée à 8 tours ; auxquels s'ajoutent les outils des
+serveurs MCP activés (`mcp__<serveur>__<outil>`) exécutés côté serveur PAUL. Le modèle dispose
+aussi de la documentation officielle en lecture seule : `list_docs`, `search_docs`, `read_doc`
+(`GET /api/docs`, `POST /api/docs/search`, `POST /api/docs/read`) couvrent les textes NISMA
+(`GUIDE.md`, `LANGAGE.md`, `GLOSSAIRE.md`, `README.md`, `docs/*.md`, `tutoriels/*.md`) et
+NetBioDyn Forever (`README.md`, `PROJECT_DOCUMENTATION.md`, `GEOMETRY.md`, `MESURES.md`,
+`help.html` converti en texte, etc.) ; lecture paginée (12 000 caractères par défaut, 20 000
+maximum, `nextOffset`). Le dépôt NF est résolu à côté de NISMA ou par `PAUL_NF_ROOT`. Détails :
 `docs/assistant-ia.md`.
 Elle permet de dialoguer avec le modèle, joint par défaut **l'ensemble du projet courant**
 (case « Joindre le projet courant (tous les fichiers) » : tous les fichiers déclarés, les
 binaires listés sans contenu), la sélection et la dernière erreur de compilation, et n'écrit
 jamais seule dans l'éditeur. `Ctrl+Entrée` envoie le message. Détails et références :
-`docs/assistant-ia.md` ; tests : `tests/verify_assistant.py`, `tests/verify_mcp.py`.
+`docs/assistant-ia.md` ; tests : `tests/verify_assistant.py`, `tests/verify_mcp.py`,
+`tests/verify_docs.py`.
 
 **Terminal local (version locale uniquement)** : bouton **Terminal** dans la barre supérieure,
 panneau en bas de la fenêtre d'édition avec séparateur redimensionnable et hauteur mémorisée ;

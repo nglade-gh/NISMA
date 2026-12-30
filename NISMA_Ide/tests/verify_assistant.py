@@ -292,10 +292,13 @@ def main():
               "modèle et max_tokens transmis")
         tool_names = {tool["function"]["name"] for tool in upstream.get("tools", [])}
         check({"compile_script", "list_files", "read_file", "open_file", "create_file",
-               "edit_file", "edit_editor", "create_folder", "delete_file", "terminal_run"} <= tool_names,
+               "edit_file", "edit_editor", "create_folder", "delete_file", "terminal_run",
+               "list_docs", "search_docs", "read_doc"} <= tool_names,
               f"outils déclarés ({sorted(tool_names)})")
         system_texts = [m["content"] for m in upstream["messages"] if m["role"] == "system"]
         context = "\n".join(system_texts)
+        check("list_docs" in context and "NetBioDyn" in context,
+              "prompt système annonce la documentation NISMA et NetBioDyn")
         check("Projet courant : Projet Test [ProjetTest]" in context, "en-tête du projet joint")
         check("Descripteur de projet : ProjetTest.paul" in context, "descripteur annoncé")
         check("Description : Description du projet test" in context, "description du projet jointe")
