@@ -1401,3 +1401,20 @@ html[data-theme="dark"] .settings-form button.settings-help-open { background: #
 .settings-mcp-add-row { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; }
 .settings-mcp-add-row label { display: flex; align-items: center; gap: 8px; }
 .settings-mcp-add-row select { min-width: 16em; }
+
+/* Terminal local (version avec backend) */
+.terminal-splitter { flex: 0 0 6px; cursor: ns-resize; background: var(--line); border-top: 1px solid var(--panel); border-bottom: 1px solid var(--panel); }
+.terminal-splitter:hover, .terminal-splitter.dragging { background: var(--accent); }
+.terminal-panel { flex: 0 0 auto; display: flex; flex-direction: column; min-height: 90px; height: 260px;
+  border-top: 1px solid var(--line); background: #111827; color: #e5e7eb; min-width: 0; }
+.terminal-head { display: flex; align-items: center; gap: 8px; padding: 4px 8px; flex: 0 0 auto;
+  background: #1f2937; color: #e5e7eb; font-size: 0.78rem; border-bottom: 1px solid #374151; }
+.terminal-title { font-weight: 600; margin-right: auto; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.terminal-project { opacity: .75; font-weight: 400; }
+.terminal-status { opacity: .85; font-size: .75rem; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 35%; }
+.terminal-head button { padding: 0.15rem 0.45rem; font-size: 0.75rem; border: 1px solid #4b5563; border-radius: 3px;
+  background: #374151; color: #e5e7eb; cursor: pointer; }
+.terminal-head button:hover:not(:disabled) { background: #4b5563; border-color: #6b7280; }
+.terminal-host { flex: 1 1 auto; min-height: 0; padding: 4px 6px; overflow: hidden; background: #111827; }
+.terminal-host .xterm { height: 100%; }
+.terminal-host .xterm-viewport { overflow-y: auto; }

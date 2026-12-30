@@ -16,6 +16,7 @@
     <button id="tutorials" title="Apprendre le langage pas à pas">Tutoriel</button>
     <div class="grow"></div>
     <span id="status" class="status">prêt</span>
+    <button id="toggle-terminal" hidden title="Terminal local dans le dossier du projet (Alt+R envoie la sélection, Alt+Shift+R tout le fichier)">Terminal</button>
     <button id="compile" class="primary" title="Compiler le script (Ctrl+Entrée)">Compiler <kbd>Ctrl+↵</kbd></button>
     <button id="send" hidden title="Envoyer le modèle compilé à NetBioDyn Forever et revenir à son onglet">Envoyer et revenir à NetBioDyn Forever</button>
     <button id="save-script" hidden title="Enregistrer le script .ni dans son projet (version locale)">Enregistrer le .ni</button>
@@ -43,6 +44,17 @@
           </div>
         </div>
       </div>
+      <div class="terminal-splitter" id="terminal-splitter" hidden role="separator" aria-orientation="horizontal" title="Glisser pour redimensionner le terminal"></div>
+      <section class="terminal-panel" id="terminal-panel" hidden aria-label="Terminal du projet">
+        <div class="terminal-head">
+          <span class="terminal-title">Terminal <span class="terminal-project" id="terminal-project-label"></span></span>
+          <span class="terminal-status" id="terminal-status"></span>
+          <button id="terminal-clear" type="button" title="Effacer l'affichage (la session continue)">Effacer</button>
+          <button id="terminal-hide" type="button" title="Masquer le terminal sans fermer la session">Masquer</button>
+          <button id="terminal-close" type="button" title="Arrêter la session du terminal">Arrêter</button>
+        </div>
+        <div id="terminal-host" class="terminal-host"></div>
+      </section>
     </section>
 
     <aside class="panel">
@@ -183,6 +195,21 @@
                 </select></label></p>
               <p><label>Taille de la police de l'éditeur (px)
                 <input id="style-size" type="number" min="9" max="28" step="1" value="13"></label></p>
+              <h4>Terminal</h4>
+              <p><label>Couleur de fond du terminal
+                <input id="style-terminal-bg" type="color" value="#111827"></label></p>
+              <p><label>Couleur du texte du terminal
+                <input id="style-terminal-fg" type="color" value="#e5e7eb"></label></p>
+              <p><label>Police du terminal
+                <select id="style-terminal-font">
+                  <option value="system">Monospace système</option>
+                  <option value="fira">Fira Code / JetBrains Mono / Cascadia</option>
+                  <option value="classic">Menlo / Consolas / Courier New</option>
+                  <option value="sans">Sans-serif</option>
+                  <option value="serif">Serif</option>
+                </select></label></p>
+              <p><label>Taille de la police du terminal (px)
+                <input id="style-terminal-size" type="number" min="8" max="28" step="1" value="13"></label></p>
               <p><button id="style-reset" type="button">Réinitialiser l'apparence</button></p>
               <p class="settings-hint">L'apparence est propre à ce navigateur (stockée localement) et s'applique aussi en version statique.</p>
             </div>

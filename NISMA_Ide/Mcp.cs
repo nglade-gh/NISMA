@@ -534,7 +534,7 @@ public static class McpPresets
         };
     }
 
-    private static string? FindExecutable(string name)
+    public static string? FindExecutable(string name)
     {
         var directories = new List<string>();
         var path = Environment.GetEnvironmentVariable("PATH") ?? "";

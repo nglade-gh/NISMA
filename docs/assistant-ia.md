@@ -103,11 +103,16 @@ limitée à 8 tours d'outils) :
   `.ni` ouvert avec des modifications non enregistrées doit passer par `edit_editor` ;
 - `edit_editor` : modifie le tampon courant de l'éditeur (sans l'écrire sur le disque) ;
 - `delete_file` : retire un fichier du projet ; **une confirmation est toujours demandée** et
-  le fichier reste sur le disque (même sémantique que « Enlever du projet »).
+  le fichier reste sur le disque (même sémantique que « Enlever du projet ») ;
+- `terminal_run` : exécute une commande shell dans un terminal PTY local au dossier du projet
+  (`python3 pty_bridge.py --command`), renvoie `{ok, exitCode, output}` (délai 30 s, sortie
+  tronquée à 20 000 caractères) ; **une confirmation est toujours demandée** ; disponible
+  uniquement dans la version locale avec backend et refusé hors loopback.
 
 Les outils ne s'exécutent que dans un projet modifiable (ni export statique ni dossier local
 du navigateur) ; `compile_script` et `edit_editor` fonctionnent aussi sans projet. Chaque
-appel et son résultat sont visibles dans le fil de l'assistant.
+appel et son résultat sont visibles dans le fil de l'assistant. Le terminal interactif est
+décrit dans `docs/terminal.md`.
 
 ### Envoi d'un message
 

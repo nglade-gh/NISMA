@@ -84,7 +84,8 @@
   // Stockée dans localStorage : thème (clair/sombre), profil de coloration, police et taille du code.
 
   var STYLE_KEY = 'paul.style';
-  var STYLE_DEFAULTS = { theme: 'light', syntax: 'default', font: 'system', size: 13 };
+  var STYLE_DEFAULTS = { theme: 'light', syntax: 'default', font: 'system', size: 13,
+    terminalBg: '#111827', terminalFg: '#e5e7eb', terminalFont: 'system', terminalSize: 13 };
   var STYLE_THEMES = ['light', 'dark'];
   var STYLE_SYNTAX = ['default', 'vivid', 'monokai', 'solarized', 'contrast'];
   var STYLE_FONTS = {
@@ -100,13 +101,20 @@
     var raw = null;
     try { raw = JSON.parse(localStorage.getItem(STYLE_KEY) || 'null'); } catch (error) { raw = null; }
     var loaded = { theme: STYLE_DEFAULTS.theme, syntax: STYLE_DEFAULTS.syntax,
-      font: STYLE_DEFAULTS.font, size: STYLE_DEFAULTS.size };
+      font: STYLE_DEFAULTS.font, size: STYLE_DEFAULTS.size,
+      terminalBg: STYLE_DEFAULTS.terminalBg, terminalFg: STYLE_DEFAULTS.terminalFg,
+      terminalFont: STYLE_DEFAULTS.terminalFont, terminalSize: STYLE_DEFAULTS.terminalSize };
     if (raw && typeof raw === 'object') {
       if (STYLE_THEMES.indexOf(raw.theme) >= 0) loaded.theme = raw.theme;
       if (STYLE_SYNTAX.indexOf(raw.syntax) >= 0) loaded.syntax = raw.syntax;
       if (STYLE_FONTS[raw.font]) loaded.font = raw.font;
       var size = parseInt(raw.size, 10);
       if (isFinite(size) && size >= 9 && size <= 28) loaded.size = size;
+      if (typeof raw.terminalBg === 'string' && /^#[0-9a-fA-F]{6}$/.test(raw.terminalBg)) loaded.terminalBg = raw.terminalBg;
+      if (typeof raw.terminalFg === 'string' && /^#[0-9a-fA-F]{6}$/.test(raw.terminalFg)) loaded.terminalFg = raw.terminalFg;
+      if (STYLE_FONTS[raw.terminalFont]) loaded.terminalFont = raw.terminalFont;
+      var terminalSize = parseInt(raw.terminalSize, 10);
+      if (isFinite(terminalSize) && terminalSize >= 8 && terminalSize <= 28) loaded.terminalSize = terminalSize;
     }
     styleSettings = loaded;
   }
@@ -118,6 +126,7 @@
     root.style.setProperty('--mono', STYLE_FONTS[styleSettings.font] || STYLE_FONTS.system);
     root.style.setProperty('--code-size', styleSettings.size + 'px');
     root.style.setProperty('--code-line-height', Math.round(styleSettings.size * 1.6) + 'px');
+    applyTerminalStyle();
   }
 
   function saveStyleSettings() {
@@ -135,6 +144,14 @@
     if (font) font.value = styleSettings.font;
     var size = document.getElementById('style-size');
     if (size) size.value = String(styleSettings.size);
+    var terminalBg = document.getElementById('style-terminal-bg');
+    if (terminalBg) terminalBg.value = styleSettings.terminalBg;
+    var terminalFg = document.getElementById('style-terminal-fg');
+    if (terminalFg) terminalFg.value = styleSettings.terminalFg;
+    var terminalFont = document.getElementById('style-terminal-font');
+    if (terminalFont) terminalFont.value = styleSettings.terminalFont;
+    var terminalSize = document.getElementById('style-terminal-size');
+    if (terminalSize) terminalSize.value = String(styleSettings.terminalSize);
   }
 
   loadStyleSettings();
@@ -2774,6 +2791,10 @@
   }
 
   function renderProject() {
+    if (terminalAvailable && terminalPanel && !terminalPanel.hidden) {
+      var terminalKey = terminalProjectId();
+      if (terminalSocketProject !== (terminalKey || 'home')) refreshTerminalProject();
+    }
     var head = document.getElementById('project-head');
     var list = document.getElementById('project-files');
     if (!head || !list) return;
@@ -4234,8 +4255,7 @@
   });
   var styleReset = document.getElementById('style-reset');
   if (styleReset) styleReset.addEventListener('click', function () {
-    styleSettings = { theme: STYLE_DEFAULTS.theme, syntax: STYLE_DEFAULTS.syntax,
-      font: STYLE_DEFAULTS.font, size: STYLE_DEFAULTS.size };
+    styleSettings = Object.assign({}, STYLE_DEFAULTS);
     saveStyleSettings();
   });
   syncStyleControls();
@@ -5264,6 +5284,35 @@
       return Promise.resolve(assistantToolFailure('arguments JSON invalides : ' + error.message));
     }
     var tool = call && call.name;
+    if (tool === 'terminal_run') {
+      if (!terminalAvailable) return Promise.resolve(assistantToolFailure('terminal indisponible dans cette version'));
+      var command = typeof args.command === 'string' ? args.command : '';
+      if (!command.trim()) return Promise.resolve(assistantToolFailure('commande manquante'));
+      var projectId = '';
+      try {
+        var terminalProject = assistantProjectOrThrow();
+        projectId = (terminalProject && (terminalProject.projectId || terminalProject.id)) || '';
+      } catch (error) {
+        projectId = (currentProject && String(currentProject).indexOf('local:') !== 0) ? currentProject : '';
+      }
+      return confirmAssistantAction('Exécuter dans le terminal',
+        'Commande dans le dossier du projet :\n' + command, 'Exécuter').then(function (accepted) {
+        if (!accepted) return assistantToolFailure('exécution refusée par l\'utilisateur');
+        return fetch('api/terminal/run', {
+          method: 'POST', headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ project: projectId, command: command })
+        }).then(function (response) {
+          return response.text().then(function (text) {
+            var data;
+            try { data = JSON.parse(text); }
+            catch (error) { return assistantToolFailure('réponse terminal illisible (HTTP ' + response.status + ')'); }
+            if (!response.ok || !data || !data.ok)
+              return assistantToolFailure((data && data.error) || ('HTTP ' + response.status));
+            return assistantJson({ ok: true, exitCode: data.exitCode, output: data.output || '' });
+          });
+        }).catch(function (error) { return assistantToolFailure(error.message); });
+      });
+    }
     if (tool && tool.indexOf('mcp__') === 0) {
       return fetch('api/mcp/call', {
         method: 'POST', headers: { 'Content-Type': 'application/json' },
@@ -5524,6 +5573,386 @@
     if (assistantInput) assistantInput.focus();
   });
 
+  // ---------------------------------------------------------------- terminal local (backend)
+  // Terminal PTY dans le dossier du projet. Le panneau peut être masqué sans fermer la
+  // session (la WebSocket reste ouverte et xterm conserve son tampon). Alt+R envoie la
+  // sélection de l'éditeur, Alt+Shift+R tout le fichier, avec une ligne vide finale pour
+  // les interpréteurs (R, Python, Julia, shell).
+
+  var terminalAvailable = false;
+  var terminalInstance = null;
+  var terminalFitAddon = null;
+  var terminalSocket = null;
+  var terminalSocketProject = null;
+  var terminalPending = [];
+  var terminalXtermPromise = null;
+  var terminalHeight = 260;
+  var terminalResizeObserver = null;
+  var terminalPanel = document.getElementById('terminal-panel');
+  var terminalSplitter = document.getElementById('terminal-splitter');
+  var terminalHost = document.getElementById('terminal-host');
+  var terminalStatusEl = document.getElementById('terminal-status');
+  var terminalProjectLabel = document.getElementById('terminal-project-label');
+  var terminalToggleBtn = document.getElementById('toggle-terminal');
+
+  (function initTerminalHeight() {
+    try {
+      var saved = parseInt(localStorage.getItem('paul.terminalHeight'), 10);
+      if (isFinite(saved) && saved >= 90 && saved <= 1200) terminalHeight = saved;
+    } catch (error) { /* stockage indisponible */ }
+  })();
+
+  function terminalProjectId() {
+    if (typeof currentProject === 'string' && currentProject && currentProject.indexOf('local:') !== 0) {
+      return currentProject;
+    }
+    if (typeof projectInfo !== 'undefined' && projectInfo && currentProject && projectInfo[currentProject]) {
+      var info = projectInfo[currentProject];
+      if (info && info.projectId) return info.projectId;
+    }
+    if (typeof currentProject === 'string' && currentProject && currentProject.indexOf('local:') === 0) {
+      return currentProject.slice('local:'.length);
+    }
+    return '';
+  }
+
+  function terminalProjectTitle() {
+    try {
+      if (typeof projectInfo !== 'undefined' && projectInfo && currentProject && projectInfo[currentProject]) {
+        return projectInfo[currentProject].title || currentProject;
+      }
+    } catch (error) { /* ignore */ }
+    return currentProject || 'home PAUL';
+  }
+
+  function setTerminalStatus(text, bad) {
+    if (!terminalStatusEl) return;
+    terminalStatusEl.textContent = text || '';
+    terminalStatusEl.style.color = bad ? '#fca5a5' : '';
+  }
+
+  function applyTerminalStyle() {
+    var panel = document.getElementById('terminal-panel');
+    var host = document.getElementById('terminal-host');
+    var bg = styleSettings.terminalBg || STYLE_DEFAULTS.terminalBg;
+    var fg = styleSettings.terminalFg || STYLE_DEFAULTS.terminalFg;
+    if (panel) panel.style.backgroundColor = bg;
+    if (host) host.style.backgroundColor = bg;
+    if (terminalInstance) {
+      terminalInstance.options.theme = {
+        background: bg,
+        foreground: fg,
+        cursor: fg,
+        cursorAccent: bg,
+        selectionBackground: 'rgba(96, 165, 250, .35)'
+      };
+      terminalInstance.options.fontFamily = STYLE_FONTS[styleSettings.terminalFont] || STYLE_FONTS.system;
+      terminalInstance.options.fontSize = styleSettings.terminalSize || 13;
+      scheduleTerminalFit();
+    }
+  }
+
+  function bindTerminalStyleControls() {
+    var bg = document.getElementById('style-terminal-bg');
+    if (bg) bg.addEventListener('input', function () {
+      if (/^#[0-9a-fA-F]{6}$/.test(bg.value)) { styleSettings.terminalBg = bg.value; saveStyleSettings(); }
+    });
+    var fg = document.getElementById('style-terminal-fg');
+    if (fg) fg.addEventListener('input', function () {
+      if (/^#[0-9a-fA-F]{6}$/.test(fg.value)) { styleSettings.terminalFg = fg.value; saveStyleSettings(); }
+    });
+    var font = document.getElementById('style-terminal-font');
+    if (font) font.addEventListener('change', function () {
+      if (STYLE_FONTS[font.value]) { styleSettings.terminalFont = font.value; saveStyleSettings(); }
+    });
+    var size = document.getElementById('style-terminal-size');
+    if (size) size.addEventListener('change', function () {
+      var value = parseInt(size.value, 10);
+      if (!isFinite(value)) value = STYLE_DEFAULTS.terminalSize;
+      styleSettings.terminalSize = Math.max(8, Math.min(28, value));
+      saveStyleSettings();
+    });
+  }
+  bindTerminalStyleControls();
+
+  function ensureXtermLoaded() {
+    if (window.Terminal && window.FitAddon) return Promise.resolve();
+    if (terminalXtermPromise) return terminalXtermPromise;
+    terminalXtermPromise = new Promise(function (resolve, reject) {
+      var css = document.createElement('link');
+      css.rel = 'stylesheet';
+      css.href = 'vendor/xterm/xterm.min.css';
+      document.head.appendChild(css);
+      var script = document.createElement('script');
+      script.src = 'vendor/xterm/xterm.min.js';
+      script.onload = function () {
+        var fit = document.createElement('script');
+        fit.src = 'vendor/xterm/addon-fit.min.js';
+        fit.onload = function () { resolve(); };
+        fit.onerror = function () { reject(new Error('module xterm addon-fit introuvable')); };
+        document.head.appendChild(fit);
+      };
+      script.onerror = function () { reject(new Error('module xterm introuvable')); };
+      document.head.appendChild(script);
+    });
+    return terminalXtermPromise;
+  }
+
+  function scheduleTerminalFit() {
+    if (terminalFitTimer) clearTimeout(terminalFitTimer);
+    terminalFitTimer = setTimeout(fitTerminal, 50);
+  }
+  var terminalFitTimer = null;
+
+  function fitTerminal() {
+    if (!terminalInstance || !terminalFitAddon || !terminalPanel || terminalPanel.hidden) return;
+    if (!terminalHost) return;
+    var rect = terminalHost.getBoundingClientRect();
+    if (rect.width < 30 || rect.height < 20) return;
+    try { terminalFitAddon.fit(); } catch (error) { /* terminal masqué */ }
+    if (terminalInstance.cols && terminalInstance.rows)
+      terminalSend({ type: 'resize', cols: terminalInstance.cols, rows: terminalInstance.rows });
+  }
+
+  function initTerminal() {
+    if (terminalInstance) return Promise.resolve();
+    return ensureXtermLoaded().then(function () {
+      if (terminalInstance) return;
+      if (!window.Terminal || !window.FitAddon) throw new Error('xterm indisponible');
+      terminalInstance = new window.Terminal({
+        cursorBlink: true,
+        convertEol: false,
+        scrollback: 5000,
+        allowTransparency: false,
+        fontFamily: STYLE_FONTS[styleSettings.terminalFont] || STYLE_FONTS.system,
+        fontSize: styleSettings.terminalSize || 13,
+        theme: {
+          background: styleSettings.terminalBg || STYLE_DEFAULTS.terminalBg,
+          foreground: styleSettings.terminalFg || STYLE_DEFAULTS.terminalFg,
+          cursor: styleSettings.terminalFg || STYLE_DEFAULTS.terminalFg,
+          cursorAccent: styleSettings.terminalBg || STYLE_DEFAULTS.terminalBg,
+          selectionBackground: 'rgba(96, 165, 250, .35)'
+        }
+      });
+      terminalFitAddon = new window.FitAddon.FitAddon();
+      terminalInstance.loadAddon(terminalFitAddon);
+      terminalInstance.open(terminalHost);
+      applyTerminalStyle();
+      terminalInstance.onData(function (data) { terminalSend({ type: 'input', data: data }); });
+      if (window.ResizeObserver && terminalHost) {
+        terminalResizeObserver = new ResizeObserver(function () { scheduleTerminalFit(); });
+        terminalResizeObserver.observe(terminalHost);
+      }
+    });
+  }
+
+  function terminalSend(message) {
+    var payload = JSON.stringify(message);
+    if (terminalSocket && terminalSocket.readyState === 1) {
+      terminalSocket.send(payload);
+    } else if (message.type === 'input') {
+      terminalPending.push(payload);
+    }
+  }
+
+  function terminalName() {
+    return terminalProjectId() || 'home';
+  }
+
+  function connectTerminal() {
+    return initTerminal().then(function () {
+      var key = terminalName();
+      if (terminalSocket && terminalSocketProject === key &&
+          (terminalSocket.readyState === 0 || terminalSocket.readyState === 1)) {
+        return Promise.resolve();
+      }
+      if (terminalSocket) {
+        var old = terminalSocket;
+        terminalSocket = null;
+        try { old.close(); } catch (error) { /* déjà fermé */ }
+      }
+      terminalSocketProject = key;
+      if (terminalProjectLabel) terminalProjectLabel.textContent = '— ' + terminalProjectTitle();
+      var proto = window.location.protocol === 'https:' ? 'wss:' : 'ws:';
+      var cols = terminalInstance ? (terminalInstance.cols || 120) : 120;
+      var rows = terminalInstance ? (terminalInstance.rows || 30) : 30;
+      var url = proto + '//' + window.location.host + '/api/terminal/ws?project=' +
+        encodeURIComponent(key === 'home' ? '' : key) + '&cols=' + cols + '&rows=' + rows;
+      setTerminalStatus('connexion…');
+      return new Promise(function (resolve) {
+        var ws;
+        try { ws = new WebSocket(url); } catch (error) {
+          setTerminalStatus('terminal indisponible', true);
+          resolve();
+          return;
+        }
+        ws.binaryType = 'arraybuffer';
+        terminalSocket = ws;
+        ws.onopen = function () {
+          if (terminalSocket !== ws) return;
+          setTerminalStatus('prêt');
+          var pending = terminalPending.slice();
+          terminalPending = [];
+          pending.forEach(function (item) { try { ws.send(item); } catch (error) { /* ignore */ } });
+          fitTerminal();
+          resolve();
+        };
+        ws.onmessage = function (event) {
+          if (terminalSocket !== ws || !terminalInstance) return;
+          if (typeof event.data === 'string') {
+            try {
+              var message = JSON.parse(event.data);
+              if (message.type === 'exit') {
+                terminalInstance.write('\r\n[terminal terminé — code ' + message.code + ']\r\n');
+                setTerminalStatus('terminé');
+              }
+            } catch (error) { /* texte ignoré */ }
+          } else if (event.data) {
+            try {
+              terminalInstance.write(new Uint8Array(event.data));
+            } catch (error) {
+              setTerminalStatus('erreur d\'affichage : ' + error.message, true);
+            }
+          }
+        };
+        ws.onclose = function () {
+          if (terminalSocket === ws) {
+            terminalSocket = null;
+            setTerminalStatus('déconnecté');
+          }
+          resolve();
+        };
+        ws.onerror = function () {
+          if (terminalSocket === ws) setTerminalStatus('erreur de connexion', true);
+          resolve();
+        };
+      });
+    });
+  }
+
+  function refreshTerminalProject() {
+    if (!terminalAvailable || !terminalPanel || terminalPanel.hidden) return;
+    if (typeof terminalInstance !== 'undefined' && terminalInstance) terminalInstance.clear();
+    terminalPending = [];
+    connectTerminal().then(function () { setTimeout(fitTerminal, 50); });
+  }
+
+  function clampTerminalHeight(px) {
+    var workspace = document.getElementById('workspace');
+    var max = workspace ? Math.max(140, workspace.clientHeight - 160) : 900;
+    return Math.max(90, Math.min(max, Math.round(px)));
+  }
+
+  function applyTerminalHeight() {
+    if (!terminalPanel) return;
+    terminalHeight = clampTerminalHeight(terminalHeight);
+    terminalPanel.style.height = terminalHeight + 'px';
+  }
+
+  function setTerminalVisible(visible) {
+    if (!terminalPanel || !terminalSplitter || !terminalAvailable) return;
+    terminalPanel.hidden = !visible;
+    terminalSplitter.hidden = !visible;
+    if (terminalToggleBtn) terminalToggleBtn.classList.toggle('active', visible);
+    if (visible) {
+      applyTerminalHeight();
+      connectTerminal().then(function () { setTimeout(fitTerminal, 60); });
+    }
+  }
+
+  if (terminalToggleBtn) terminalToggleBtn.addEventListener('click', function () {
+    setTerminalVisible(terminalPanel.hidden);
+  });
+  var terminalHideBtn = document.getElementById('terminal-hide');
+  if (terminalHideBtn) terminalHideBtn.addEventListener('click', function () { setTerminalVisible(false); });
+  var terminalClearBtn = document.getElementById('terminal-clear');
+  if (terminalClearBtn) terminalClearBtn.addEventListener('click', function () {
+    if (terminalInstance) terminalInstance.clear();
+  });
+  var terminalCloseBtn = document.getElementById('terminal-close');
+  if (terminalCloseBtn) terminalCloseBtn.addEventListener('click', function () {
+    var key = terminalName();
+    if (terminalSocket) { try { terminalSocket.close(); } catch (error) { /* ignore */ } terminalSocket = null; }
+    terminalPending = [];
+    if (terminalInstance) terminalInstance.clear();
+    fetch('api/terminal/close', {
+      method: 'POST', headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ project: key === 'home' ? '' : key })
+    }).catch(function () { /* ignore */ });
+    setTerminalStatus('arrêté');
+  });
+
+  if (terminalSplitter) {
+    terminalSplitter.addEventListener('mousedown', function (event) {
+      if (!terminalPanel || terminalPanel.hidden) return;
+      event.preventDefault();
+      var startY = event.clientY;
+      var startHeight = terminalPanel.getBoundingClientRect().height;
+      terminalSplitter.classList.add('dragging');
+      document.body.style.userSelect = 'none';
+      document.body.style.cursor = 'ns-resize';
+      function move(moveEvent) {
+        terminalHeight = clampTerminalHeight(startHeight + (startY - moveEvent.clientY));
+        terminalPanel.style.height = terminalHeight + 'px';
+        scheduleTerminalFit();
+      }
+      function up() {
+        document.removeEventListener('mousemove', move);
+        document.removeEventListener('mouseup', up);
+        terminalSplitter.classList.remove('dragging');
+        document.body.style.userSelect = '';
+        document.body.style.cursor = '';
+        try { localStorage.setItem('paul.terminalHeight', String(terminalHeight)); } catch (error) { /* ignore */ }
+        fitTerminal();
+      }
+      document.addEventListener('mousemove', move);
+      document.addEventListener('mouseup', up);
+    });
+  }
+  window.addEventListener('resize', scheduleTerminalFit);
+
+  function activeEditorTextarea() {
+    var focused = document.activeElement;
+    if (focused && focused.tagName === 'TEXTAREA' && focused.closest && focused.closest('#file-panes')) return focused;
+    var pane = document.querySelector('#file-panes .file-pane.active');
+    if (pane) {
+      var areas = pane.querySelectorAll('textarea');
+      if (areas.length) return areas[0];
+    }
+    return document.getElementById('source');
+  }
+
+  function sendEditorToTerminal(whole) {
+    if (!terminalAvailable) { setStatus('terminal indisponible dans cette version', 'bad'); return; }
+    var area = activeEditorTextarea();
+    if (!area) return;
+    var text;
+    if (whole) text = area.value;
+    else if (area.selectionStart !== area.selectionEnd) text = area.value.slice(area.selectionStart, area.selectionEnd);
+    else { setStatus('aucune sélection à envoyer au terminal', 'bad'); return; }
+    if (!text || !text.trim()) { setStatus('rien à envoyer au terminal', 'bad'); return; }
+    var payload = text.replace(/\s+$/, '') + '\n\n';
+    setTerminalVisible(true);
+    connectTerminal().then(function () {
+      terminalSend({ type: 'input', data: payload });
+      if (terminalInstance) terminalInstance.focus();
+      setStatus('envoyé au terminal', 'ok');
+    }).catch(function (error) {
+      setStatus('terminal : ' + (error.message || 'échec'), 'bad');
+    });
+  }
+
+  document.addEventListener('keydown', function (event) {
+    if (!event.altKey || event.ctrlKey || event.metaKey || event.code !== 'KeyR') return;
+    var target = event.target;
+    if (target && target.closest && target.closest('#terminal-panel')) return;
+    if (target && target.closest && target.closest('.panel')) return;
+    if (target && (target.tagName === 'INPUT' || target.tagName === 'SELECT' || target.isContentEditable)) return;
+    if (target && target.tagName === 'TEXTAREA' && !(target.closest && target.closest('#file-panes'))) return;
+    event.preventDefault();
+    sendEditorToTerminal(!!event.shiftKey);
+  });
+
   function loadSessionConfig() {
     // Export statique : nisma-config.json est posé à côté de index.html. Service : api/session-config.
     return fetch('nisma-config.json', { cache: 'no-store' })
@@ -5548,7 +5977,15 @@
 
   restoreSaveHandle();
   loadSessionConfig()
-    .then(function (config) { sessionConfig = config; })
-    .catch(function () { sessionConfig = { mode: 'service', allowedReturnOrigins: [] }; })
+    .then(function (config) {
+      sessionConfig = config;
+      terminalAvailable = !!(config && config.terminal) && !staticMode;
+      if (terminalToggleBtn) terminalToggleBtn.hidden = !terminalAvailable;
+    })
+    .catch(function () {
+      sessionConfig = { mode: 'service', allowedReturnOrigins: [] };
+      terminalAvailable = false;
+      if (terminalToggleBtn) terminalToggleBtn.hidden = true;
+    })
     .then(function () { startSession(); loadAssistantConfig(); loadFileTypes(); });
 })();
