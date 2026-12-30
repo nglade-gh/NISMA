@@ -3255,6 +3255,7 @@
           (data.assistant.enabled ? ' · assistant actif' : ' · assistant inactif (URL et modèle requis)');
         updateAssistantReasoningOptions(data.assistant.reasoningEffort || '');
         renderMcpServers(data.assistant.mcpServers || []);
+        loadMcpPresets();
       }
     }
   }
@@ -4180,6 +4181,13 @@
   function loadMcpPresets() {
     var select = document.getElementById('settings-mcp-preset');
     if (!select) return Promise.resolve();
+    var previous = select.value || 'custom';
+    select.innerHTML = '';
+    var custom = document.createElement('option');
+    custom.value = 'custom';
+    custom.textContent = 'Personnalisé (configuration manuelle)';
+    select.appendChild(custom);
+    mcpPresets = {};
     return fetch('api/mcp/presets', { cache: 'no-store' })
       .then(function (response) { return response.json(); })
       .then(function (data) {
@@ -4192,8 +4200,25 @@
           option.textContent = preset.label || preset.id;
           select.appendChild(option);
         });
+        if (mcpPresets[previous]) select.value = previous;
+        else select.value = 'custom';
         updateMcpPresetNote();
       }).catch(function () { /* catalogue indisponible : « Personnalisé » reste utilisable */ });
+  }
+
+  function uniqueMcpRowName(base) {
+    var list = document.getElementById('settings-mcp-list');
+    var taken = {};
+    if (list) {
+      var inputs = list.querySelectorAll('.mcp-name');
+      for (var i = 0; i < inputs.length; i++)
+        taken[inputs[i].value.trim().toLowerCase()] = true;
+    }
+    var name = (base || 'mcp').trim() || 'mcp';
+    if (!taken[name.toLowerCase()]) return name;
+    var n = 2;
+    while (taken[(name + '-' + n).toLowerCase()]) n++;
+    return name + '-' + n;
   }
   var settingsMcpPreset = document.getElementById('settings-mcp-preset');
   if (settingsMcpPreset) settingsMcpPreset.addEventListener('change', updateMcpPresetNote);
@@ -4204,7 +4229,7 @@
     var select = document.getElementById('settings-mcp-preset');
     var preset = select ? mcpPresets[select.value] : null;
     var config = preset ? {
-      name: preset.name, icon: preset.icon, command: preset.command,
+      name: uniqueMcpRowName(preset.name || 'mcp'), icon: preset.icon, command: preset.command,
       arguments: preset.arguments || [], enabled: preset.enabled !== false
     } : null;
     var row = mcpServerRow(config, true);
@@ -4973,6 +4998,39 @@
   var assistantIncludeScript = document.getElementById('assistant-include-script');
   var assistantStatus = document.getElementById('assistant-status');
   var assistantSendBtn = document.getElementById('assistant-send');
+  var assistantPlugMcpBtn = document.getElementById('assistant-plug-mcp');
+  var assistantMcpStatus = document.getElementById('assistant-mcp-status');
+  if (assistantPlugMcpBtn) assistantPlugMcpBtn.addEventListener('click', function () {
+    assistantPlugMcpBtn.disabled = true;
+    if (assistantMcpStatus) {
+      assistantMcpStatus.textContent = 'branchement des serveurs MCP…';
+      assistantMcpStatus.style.color = '';
+    }
+    fetch('api/mcp/connect', {
+      method: 'POST', headers: { 'Content-Type': 'application/json' }, body: '{}'
+    }).then(function (response) {
+      return response.json().catch(function () { return { ok: false, error: 'HTTP ' + response.status }; });
+    }).then(function (data) {
+      if (!data || !data.ok) throw new Error((data && data.error) || 'branchement impossible');
+      var servers = data.servers || [];
+      var errors = data.errors || [];
+      var message;
+      if (!servers.length) message = 'aucun serveur MCP activé';
+      else message = servers.length + ' serveur(s) MCP branché(s), ' + (data.tools || 0) + ' outil(s)' +
+        (data.disabled ? ' — ' + data.disabled + ' désactivé(s)' : '');
+      if (errors.length) message += ' ; erreurs : ' + errors.join(' ; ');
+      if (assistantMcpStatus) {
+        assistantMcpStatus.textContent = message;
+        assistantMcpStatus.style.color = errors.length ? '#b23b3b' : '#2f8f46';
+      }
+      if (typeof appendAssistantBubble === 'function') appendAssistantBubble('tool', '🔌 ' + message);
+    }).catch(function (error) {
+      if (assistantMcpStatus) {
+        assistantMcpStatus.textContent = 'échec : ' + (error.message || 'branchement impossible');
+        assistantMcpStatus.style.color = '#b23b3b';
+      }
+    }).finally(function () { assistantPlugMcpBtn.disabled = false; });
+  });
   var assistantClearBtn = document.getElementById('assistant-clear');
   var assistantAvailable = false;
   var assistantBusy = false;

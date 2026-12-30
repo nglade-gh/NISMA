@@ -1418,3 +1418,7 @@ html[data-theme="dark"] .settings-form button.settings-help-open { background: #
 .terminal-host { flex: 1 1 auto; min-height: 0; padding: 4px 6px; overflow: hidden; background: #111827; }
 .terminal-host .xterm { height: 100%; }
 .terminal-host .xterm-viewport { overflow-y: auto; }
+
+/* Bouton « Brancher tous les MCP » de l'assistant */
+.assistant-mcp-bar { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; padding: 2px 0 8px; border-bottom: 1px solid var(--line); margin-bottom: 8px; }
+.assistant-mcp-status { font-size: 0.78rem; color: var(--dim); }

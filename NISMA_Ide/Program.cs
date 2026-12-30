@@ -812,7 +812,7 @@ public static class Program
         app.MapGet("/api/mcp/presets", () => Results.Ok(new
         {
             ok = true,
-            presets = McpPresets.All().Select(preset => new
+            presets = McpPresets.All(settingsStore.SavedMcpServers).Select(preset => new
             {
                 id = preset.Id,
                 label = preset.Label,
@@ -824,6 +824,36 @@ public static class Program
                 enabled = preset.Enabled,
             }),
         }));
+
+        // Branche tous les serveurs MCP activés (démarrage + tools/list) pour l'assistant.
+        app.MapPost("/api/mcp/connect", async (HttpContext context) =>
+        {
+            if (!AssistantOriginAllowed(context, allowedOrigins))
+                return Results.Json(new { ok = false, error = "origine non autorisée" }, statusCode: 403);
+            if (!AssistantRateAllowed(context))
+                return Results.Json(new { ok = false, error = "trop de demandes, réessayez plus tard" }, statusCode: 429);
+            var configs = settingsStore.SavedMcpServers;
+            var (tools, errors) = await mcpManager.ListToolsAsync(configs, context.RequestAborted);
+            var enabled = configs.Where(server => server.Enabled ?? true).ToList();
+            var servers = enabled.Select(server =>
+            {
+                var name = server.Name ?? "mcp";
+                return new
+                {
+                    name,
+                    icon = string.IsNullOrWhiteSpace(server.Icon) ? "🔌" : server.Icon,
+                    tools = tools.Count(tool => string.Equals(tool.ServerName, name, StringComparison.OrdinalIgnoreCase)),
+                };
+            }).ToArray();
+            return Results.Ok(new
+            {
+                ok = true,
+                tools = tools.Count,
+                servers,
+                disabled = configs.Count - enabled.Count,
+                errors,
+            });
+        });
 
         // Test d'un serveur MCP stdio (commande locale fournie par l'utilisateur) : démarre le
         // processus, fait initialize + tools/list puis l'arrête proprement.
