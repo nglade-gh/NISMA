@@ -159,7 +159,13 @@ public static class Lexer
                     throw new ScriptException(lineNo,
                         "un bloc ## n'a de sens que dans # model, # process, # measures, # geometries ou # exports");
                 group = name;
-                if (section == Section.Process)
+                // Seul un titre avec nom entre guillemets réserve un bloc mécanique.
+                // « ## behaviour of A » reste un groupe de règles naturelles.
+                const string keyword = "behaviour";
+                if (section == Section.Model && name.StartsWith(keyword, StringComparison.Ordinal) &&
+                    name.Contains('"') && char.IsWhiteSpace(name[keyword.Length]))
+                    items.Add(new LogicalItem(lineNo, "##", section, name, null, activeLabels));
+                else if (section == Section.Process)
                     items.Add(new LogicalItem(lineNo, "state", section, name, process, activeLabels));
                 else if (section is Section.Measures or Section.Geometries or Section.Exports)
                     items.Add(new LogicalItem(lineNo, "block", section, name, null, activeLabels));

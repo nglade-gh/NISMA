@@ -269,6 +269,53 @@ modificateur ne lit pas de propriété d'agent. Sur une grille non torique (attr
 `walls`), borner `x`/`y` dans la condition avant de lire un offset : NetBioDyn enroule
 les décalages.
 
+## 4bis. Transformer plusieurs cases en une seule réaction
+
+Pour consommer un voisin et en produire un autre au même instant, regroupez
+les changements dans un bloc `## behaviour`. NetBioDyn vérifie que toutes les
+cases requises sont disponibles et applique l'ensemble en un seul comportement.
+
+```
+# declare
+grid 5 5
+agent Pivot [Blue]
+agent A [Green]
+agent "B mobile" [Red] mob 0.1 directions left right down
+
+# model
+## behaviour 0 "Échange"
+main Pivot -> Pivot
+neighbour A -> -1
+neighbour -1 -> "B mobile" source 1 directions right down
+probability 0.25
+
+# start
+Pivot in (2,2)
+A in (1,2)
+```
+
+Le pivot reste en place. Avec une probabilité commune de 0,25, un voisin A
+disparaît et un B mobile apparaît dans une case vide à droite ou en bas du
+pivot. Le nouveau B hérite de l'âge de A grâce à `source 1`.
+
+- Écrivez une seule ligne `main` pour le centre et jusqu'à huit lignes
+  `neighbour`, une par case voisine distincte. La flèche sépare l'état initial
+  de l'état final. `-1` désigne une case vide de chaque côté de la flèche.
+- Utilisez un nom d'agent concret (entre guillemets s'il contient des espaces)
+  ou son numéro à partir de zéro, dans l'ordre des agents concrets déclarés.
+- `source 0` désigne le centre, `source 1` le premier voisin et ainsi de suite.
+  `source -1` désactive l'héritage d'âge. Par défaut, le centre conserve son
+  âge s'il était occupé et les produits voisins démarrent sans âge hérité.
+- Placez `directions` en dernier. Sur un voisin, cela limite les positions
+  possibles par rapport au centre. Sur un agent, cela limite sa mobilité.
+  Les huit directions sont `left`, `up`, `right`, `down`, `leftUp`, `rightUp`,
+  `rightDown` et `leftDown`.
+- `probability` vaut 1 par défaut. Le numéro avant le nom du comportement est
+  facultatif. S'il est présent, le compilateur vérifie sa position à partir de
+  zéro, après expansion des règles précédentes.
+- Un nouveau titre `##` ou une nouvelle section termine le bloc. Pour revenir
+  aux règles ordinaires, ouvrez par exemple `## croissance`.
+
 ## 5. Décrire les conditions
 
 `finds` compte les voisins ; le reste compare une grandeur.
@@ -574,7 +621,7 @@ Le prototype couvre le cœur du langage, pas son pourtour. Ne sont pas implémen
 - les attributs de champ `wall` et `torus` ;
 - la variante mécanique des systèmes d'équations (`system 0 kind …`) : seule la forme
   naturelle de `# systems` est acceptée ;
-- le niveau mécanique lui-même : il est spécifié, pas encore compilé ;
+- le reste du niveau mécanique, au-delà des réactions simultanées du §4bis.
 - la conversion `.nbd2` → script.
 
 Ces limites sont dans le code, pas dans la conception : chaque forme manquante a déjà sa
