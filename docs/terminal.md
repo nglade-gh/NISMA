@@ -16,8 +16,12 @@ refusent toute requête dont l'adresse distante n'est pas une adresse de boucle 
 - Boutons : **Effacer** (vide l'affichage, la session continue), **Masquer** (ferme le panneau
   mais **pas la session** : la WebSocket reste ouverte, xterm conserve son tampon et le shell
   continue), **Arrêter** (ferme la session et tue le processus).
-- Le terminal s'ouvre dans le dossier du projet PAUL courant ; sans projet identifié, dans le
-  home PAUL (`settings.home`).
+- Le terminal s'ouvre dans la **racine du projet PAUL courant** : l'ouverture d'un projet
+  (depuis le home, un exemple ou un descripteur `.paul`) reconnecte le terminal à la session du
+  projet et son shell démarre dans le dossier du projet. Le frontend envoie l'identifiant du
+  projet (`project`) et son chemin relatif au home (`path`) ; le backend valide le dossier
+  (descripteur `.paul` présent, dans le home ou chemin absolu). Sans projet identifié, le
+  terminal s'ouvre dans le home PAUL (`settings.home`).
 
 ## Style
 
