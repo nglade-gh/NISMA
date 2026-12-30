@@ -163,6 +163,21 @@ def main():
             "command": "python3 -c \"print('bonjour-terminal')\""})
         check(status == 200 and result.get("ok") is True and "bonjour-terminal" in result.get("output", ""),
               f"sortie Python via PTY ({result})")
+        projects_dir = pathlib.Path(home) / "Projects"
+        project_path = None
+        if projects_dir.is_dir():
+            for child in sorted(projects_dir.iterdir()):
+                if child.is_dir() and any(child.glob("*.paul")):
+                    project_path = "Projects/" + child.name
+                    break
+        if project_path:
+            status, result = terminal_json("/api/terminal/run", {
+                "path": project_path, "command": "pwd"})
+            expected = pathlib.Path(home) / project_path
+            check(status == 200 and result.get("ok") is True and
+                  os.path.realpath(result.get("output", "").strip()) == os.path.realpath(str(expected)),
+                  f"chemin d'un projet PAUL du home respecté ({project_path}, {result})")
+
         status, result = terminal_json("/api/terminal/run", {"command": "exit 3"})
         check(status == 200 and result.get("ok") is True and result.get("exitCode") == 3,
               f"code de sortie conservé ({result})")

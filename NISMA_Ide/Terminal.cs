@@ -9,10 +9,10 @@ namespace NISMA_Ide;
 
 #if NISMA_ASSISTANT
 /// <summary>Demande d'exécution d'une commande dans le terminal local du projet.</summary>
-public sealed record TerminalRunRequest(string? Project, string? Command);
+public sealed record TerminalRunRequest(string? Project, string? Path, string? Command);
 
 /// <summary>Fermeture d'une session de terminal.</summary>
-public sealed record TerminalCloseRequest(string? Project);
+public sealed record TerminalCloseRequest(string? Project, string? Path);
 
 /// <summary>
 /// Session de terminal PTY attachée à une WebSocket. Le pont Python (pty_bridge.py) fournit le
@@ -545,8 +545,11 @@ public static class TerminalEndpoints
                 return;
             }
             var projectId = context.Request.Query["project"].ToString();
-            var key = string.IsNullOrWhiteSpace(projectId) ? "home" : projectId.Trim();
-            var cwd = ResolveCwd(projectId, settings, contentRoot);
+            var projectPath = context.Request.Query["path"].ToString();
+            var key = string.IsNullOrWhiteSpace(projectId)
+                ? (string.IsNullOrWhiteSpace(projectPath) ? "home" : "path:" + projectPath.Trim())
+                : projectId.Trim();
+            var cwd = ResolveCwd(projectId, projectPath, settings, contentRoot);
             var cols = ParseInt(context.Request.Query["cols"], 120, 20, 500);
             var rows = ParseInt(context.Request.Query["rows"], 30, 5, 200);
             using var socket = await context.WebSockets.AcceptWebSocketAsync();
@@ -586,7 +589,7 @@ public static class TerminalEndpoints
                 return Results.Json(new { ok = false, error = "commande manquante" }, statusCode: 400);
             if (request.Command.Length > 20_000)
                 return Results.Json(new { ok = false, error = "commande trop longue" }, statusCode: 400);
-            var cwd = ResolveCwd(request.Project, settings, contentRoot);
+            var cwd = ResolveCwd(request.Project, request.Path, settings, contentRoot);
             try
             {
                 var (exitCode, output, timedOut) = await manager.RunCommandAsync(cwd, request.Command,
@@ -608,17 +611,22 @@ public static class TerminalEndpoints
             var body = await new StreamReader(context.Request.Body, Encoding.UTF8)
                 .ReadToEndAsync(context.RequestAborted);
             string? projectId = null;
+            string? projectPath = null;
             try
             {
                 var request = JsonSerializer.Deserialize<TerminalCloseRequest>(body,
                     new JsonSerializerOptions { PropertyNameCaseInsensitive = true });
                 projectId = request?.Project;
+                projectPath = request?.Path;
             }
             catch (JsonException)
             {
                 return Results.Json(new { ok = false, error = "JSON invalide" }, statusCode: 400);
             }
-            await manager.CloseAsync(string.IsNullOrWhiteSpace(projectId) ? "home" : projectId!.Trim());
+            var closeKey = string.IsNullOrWhiteSpace(projectId)
+                ? (string.IsNullOrWhiteSpace(projectPath) ? "home" : "path:" + projectPath!.Trim())
+                : projectId!.Trim();
+            await manager.CloseAsync(closeKey);
             return Results.Ok(new { ok = true });
         });
     }
@@ -645,8 +653,29 @@ public static class TerminalEndpoints
         return int.TryParse(raw, out var value) ? Math.Clamp(value, minimum, maximum) : fallback;
     }
 
-    private static string ResolveCwd(string? projectId, SettingsStore settings, string contentRoot)
+    private static string ResolveCwd(string? projectId, string? projectPath, SettingsStore settings,
+        string contentRoot)
     {
+        // 1. Projet ouvert dans le home PAUL : le chemin relatif (ou absolu) a été validé par
+        //    HomeBrowser.Folder (descripteur <Projet>.paul présent) ; c'est la racine du projet.
+        var relative = projectPath?.Trim() ?? "";
+        if (relative.Length > 0)
+        {
+            try
+            {
+                var homeRoot = Path.GetFullPath(settings.Home);
+                var candidate = Path.IsPathRooted(relative)
+                    ? Path.GetFullPath(relative)
+                    : Path.GetFullPath(Path.Combine(homeRoot, relative));
+                var insideHome = candidate == homeRoot ||
+                    candidate.StartsWith(homeRoot + Path.DirectorySeparatorChar, StringComparison.Ordinal);
+                if ((insideHome || Path.IsPathRooted(relative)) && Directory.Exists(candidate) &&
+                    Directory.EnumerateFiles(candidate, "*" + Projects.DescriptorExtension).Any())
+                    return candidate;
+            }
+            catch (Exception) { /* chemin invalide : repli sur l'identifiant */ }
+        }
+        // 2. Projet du dépôt (Projects/ ou Old_Models/), retrouvé par identifiant.
         var id = projectId?.Trim() ?? "";
         if (id.Length > 0)
         {

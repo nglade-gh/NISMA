@@ -5300,7 +5300,7 @@
         if (!accepted) return assistantToolFailure('exécution refusée par l\'utilisateur');
         return fetch('api/terminal/run', {
           method: 'POST', headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ project: projectId, command: command })
+          body: JSON.stringify({ project: projectId, path: terminalProjectPath(), command: command })
         }).then(function (response) {
           return response.text().then(function (text) {
             var data;
@@ -5602,17 +5602,30 @@
     } catch (error) { /* stockage indisponible */ }
   })();
 
+  function terminalProjectInfo() {
+    if (typeof projectInfo !== 'undefined' && projectInfo && currentProject && projectInfo[currentProject]) {
+      return projectInfo[currentProject];
+    }
+    return null;
+  }
+
   function terminalProjectId() {
-    if (typeof currentProject === 'string' && currentProject && currentProject.indexOf('local:') !== 0) {
+    var info = terminalProjectInfo();
+    if (info && info.projectId) return info.projectId;
+    if (info && info.id && typeof info.id === 'string' &&
+        info.id.indexOf('local:') !== 0 && info.id.indexOf('home:') !== 0) {
+      return info.id;
+    }
+    if (typeof currentProject === 'string' && currentProject &&
+        currentProject.indexOf('local:') !== 0 && currentProject.indexOf('home:') !== 0) {
       return currentProject;
     }
-    if (typeof projectInfo !== 'undefined' && projectInfo && currentProject && projectInfo[currentProject]) {
-      var info = projectInfo[currentProject];
-      if (info && info.projectId) return info.projectId;
-    }
-    if (typeof currentProject === 'string' && currentProject && currentProject.indexOf('local:') === 0) {
-      return currentProject.slice('local:'.length);
-    }
+    return '';
+  }
+
+  function terminalProjectPath() {
+    var info = terminalProjectInfo();
+    if (info && typeof info.homePath === 'string') return info.homePath;
     return '';
   }
 
@@ -5756,7 +5769,11 @@
   }
 
   function terminalName() {
-    return terminalProjectId() || 'home';
+    var id = terminalProjectId();
+    if (id) return id;
+    var path = terminalProjectPath();
+    if (path) return 'path:' + path;
+    return 'home';
   }
 
   function connectTerminal() {
@@ -5777,7 +5794,8 @@
       var cols = terminalInstance ? (terminalInstance.cols || 120) : 120;
       var rows = terminalInstance ? (terminalInstance.rows || 30) : 30;
       var url = proto + '//' + window.location.host + '/api/terminal/ws?project=' +
-        encodeURIComponent(key === 'home' ? '' : key) + '&cols=' + cols + '&rows=' + rows;
+        encodeURIComponent(terminalProjectId()) + '&path=' + encodeURIComponent(terminalProjectPath()) +
+        '&cols=' + cols + '&rows=' + rows;
       setTerminalStatus('connexion…');
       return new Promise(function (resolve) {
         var ws;
@@ -5877,7 +5895,7 @@
     if (terminalInstance) terminalInstance.clear();
     fetch('api/terminal/close', {
       method: 'POST', headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ project: key === 'home' ? '' : key })
+      body: JSON.stringify({ project: terminalProjectId(), path: terminalProjectPath() })
     }).catch(function () { /* ignore */ });
     setTerminalStatus('arrêté');
   });
