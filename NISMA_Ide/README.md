@@ -168,14 +168,18 @@ du répertoire parent. L'origine autorisée pour la session liée se règle par
   Bouton bleu **Aide** en haut du panneau (dialogue d'aide détaillée : installation `uv`,
   exemples arXiv/PubMed/fetch/DuckDuckGo/Semantic Scholar/Brave, dépannage). Section
   **Serveurs MCP (stdio)** : liste déroulante de modèles prêts à l'emploi (`GET /api/mcp/presets`,
-  « Personnalisé » + `fetch`, `arxiv`, `pubmed`, `ddg`, `semantic-scholar`, `brave-search`) et
-  bouton « Ajouter ce serveur MCP » qui crée un élément prérempli ; liste repliable (accordéon
+  « Personnalisé » + `fetch`, `arxiv`, `pubmed`, `ddg`, `semantic-scholar`, `brave-search`,
+  et les serveurs personnalisés enregistrés `saved:<nom>`) et bouton « Ajouter ce serveur MCP »
+  qui crée un élément prérempli ; liste repliable (accordéon
   icône + nom, champs nom, icône, commande, arguments un par ligne, activé dans le corps
   déplié), bouton « Tester » par serveur (`POST /api/mcp/test`),
   ajout/suppression et enregistrement avec l'assistant ; 10 serveurs au plus. Les outils MCP
   sont exposés au modèle sous `mcp__<serveur>__<outil>` et exécutés côté backend PAUL
   (`POST /api/mcp/call`), pas dans le navigateur ; seule la transport stdio est gérée pour
   l'instant (pas de HTTP/OAuth). Détails et sécurité : `docs/assistant-ia.md`.
+  Dans l'onglet **Assistant**, le bouton **« Brancher tous les MCP »** (`Plug all MCP`,
+  `POST /api/mcp/connect`) démarre et branche tous les serveurs activés, puis affiche le nombre
+  de serveurs/outils et les erreurs éventuelles.
 - **Apparence** (client, stockée dans `localStorage` sous `paul.style`, visible aussi en export
   statique) : profil de couleur **Clair / Sombre**, profil de **coloration syntaxique**
   (Classique, Vif, Monokai, Solarized, Contraste), **police** de l'éditeur (monospace système,
@@ -187,7 +191,8 @@ Endpoints : `GET /api/settings` (`home`, `defaultHome`, `standalone`, et `assist
 standalone avec `url`, `model`, `apiKeySet`, `enabled`, `reasoningEffort`, `maxTokens`,
 `mcpServers`), `POST /api/settings` (`home`, `assistantUrl`, `assistantModel`, `assistantApiKey`,
 `clearAssistantApiKey`, `assistantEnabled`, `assistantReasoningEffort`, `assistantMaxTokens`,
-`mcpServers`), `POST /api/mcp/test`, `POST /api/mcp/call`, `POST /api/assistant/models`,
+`mcpServers`), `GET /api/mcp/presets`, `POST /api/mcp/test`, `POST /api/mcp/call`,
+`POST /api/mcp/connect`, `POST /api/assistant/models`,
 `POST /api/assistant/test`, `GET /api/home/browse?path=`,
 `GET /api/home/folder?path=`, `GET /api/home/file?path=&name=` ; tout chemin hors du home ou
 remontant (`..`, absolu) est refusé. Tests : `verify_settings.py` et

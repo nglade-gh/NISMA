@@ -497,7 +497,7 @@ public sealed record McpPresetInfo(
 /// <summary>Catalogue des serveurs MCP stdio prêts à l'emploi (commandes uvx/npx résolues).</summary>
 public static class McpPresets
 {
-    public static List<McpPresetInfo> All()
+    public static List<McpPresetInfo> All(IReadOnlyList<McpServerConfig>? saved = null)
     {
         var uvx = FindExecutable("uvx") ?? "uvx";
         var npx = FindExecutable("npx") ?? "npx";
@@ -506,7 +506,7 @@ public static class McpPresets
         var braveKey = string.IsNullOrEmpty(home)
             ? "brave.key"
             : Path.Combine(home, ".config", "paul", "brave.key");
-        return new List<McpPresetInfo>
+        var presets = new List<McpPresetInfo>
         {
             new("fetch", "Fetch — lire une URL",
                 "Lit une page ou un fichier en ligne à partir de son URL et le convertit en Markdown. Aucune clé.",
@@ -532,6 +532,31 @@ public static class McpPresets
                     "--brave-api-key-file", braveKey,
                 }, true),
         };
+        if (saved is not null)
+        {
+            foreach (var server in saved)
+            {
+                var name = server.Name?.Trim() ?? "";
+                if (name.Length == 0 || string.IsNullOrWhiteSpace(server.Command)) continue;
+                var arguments = server.Arguments ?? new List<string>();
+                var alreadyDefined = presets.Any(preset =>
+                    string.Equals(preset.Name, name, StringComparison.OrdinalIgnoreCase) &&
+                    string.Equals(preset.Command, server.Command, StringComparison.Ordinal) &&
+                    preset.Arguments.SequenceEqual(arguments));
+                if (alreadyDefined) continue;
+                presets.Add(new McpPresetInfo(
+                    "saved:" + name,
+                    $"{server.Icon ?? "🔌"} {name} — personnalisé",
+                    "Serveur MCP personnalisé enregistré : " + server.Command +
+                    (arguments.Count > 0 ? " " + string.Join(" ", arguments) : ""),
+                    name,
+                    string.IsNullOrWhiteSpace(server.Icon) ? "🔌" : server.Icon!,
+                    server.Command!,
+                    arguments.ToList(),
+                    server.Enabled ?? true));
+            }
+        }
+        return presets;
     }
 
     public static string? FindExecutable(string name)

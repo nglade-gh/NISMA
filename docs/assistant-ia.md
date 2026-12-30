@@ -178,7 +178,12 @@ Configuration dans **Réglages → Assistant IA → Serveurs MCP (stdio)** (10 s
   « Personnalisé » (saisie manuelle) ou les modèles `fetch`, `arxiv`, `pubmed`, `ddg`,
   `semantic-scholar`, `brave-search` : le clic sur « Ajouter ce serveur MCP » crée un élément
   prérempli (nom, icône, commande `uvx`/`npx` résolue sur la machine, arguments) à tester puis
-  enregistrer ;
+  enregistrer ; tout serveur **personnalisé enregistré** rejoint aussi cette liste
+  (`saved:<nom>`, icône et configuration conservées) ;
+- dans l'onglet **Assistant**, le bouton **« Brancher tous les MCP »** (`Plug all MCP`,
+  `POST /api/mcp/connect`) démarre et branche tous les serveurs MCP activés, puis affiche le
+  nombre de serveurs/outils disponibles et les éventuelles erreurs (les serveurs désactivés
+  sont ignorés et comptés) ;
 - **Commande** et **arguments** (un argument par ligne, sans passer par un shell ; 64 arguments
   au plus) ;
 - **Activé** : un serveur désactivé n'est ni lancé ni exposé.

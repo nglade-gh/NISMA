@@ -152,6 +152,18 @@ def main():
               saved[0]["command"] == sys.executable and saved[0]["enabled"] is True and
               "--pid-file" in (saved[0].get("arguments") or []),
               f"serveur MCP exposé dans les réglages avec son icône ({saved})")
+        status, body = request("/api/mcp/presets")
+        custom_preset = {p["id"]: p for p in (json.loads(body).get("presets") or [])}.get("saved:demo")
+        check(status == 200 and custom_preset is not None and
+              custom_preset.get("name") == "demo" and custom_preset.get("icon") == "🔬" and
+              custom_preset.get("command") == sys.executable,
+              f"serveur MCP personnalisé ajouté aux préréglages ({custom_preset})")
+        status, body = post_json("/api/mcp/connect", {})
+        connected = json.loads(body)
+        check(status == 200 and connected.get("ok") is True and connected.get("tools", 0) >= 2 and
+              any(server.get("name") == "demo" and server.get("tools") >= 2
+                  for server in (connected.get("servers") or [])),
+              f"bouton Brancher tous les MCP ({connected})")
 
         status, body = post_json("/api/settings", {
             "mcpServers": [{"name": "a__b", "command": sys.executable, "arguments": []}]})
