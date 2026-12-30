@@ -292,7 +292,7 @@ def main():
               "modèle et max_tokens transmis")
         tool_names = {tool["function"]["name"] for tool in upstream.get("tools", [])}
         check({"compile_script", "list_files", "read_file", "open_file", "create_file",
-               "edit_file", "edit_editor", "create_folder", "delete_file"} <= tool_names,
+               "edit_file", "edit_editor", "create_folder", "delete_file", "terminal_run"} <= tool_names,
               f"outils déclarés ({sorted(tool_names)})")
         system_texts = [m["content"] for m in upstream["messages"] if m["role"] == "system"]
         context = "\n".join(system_texts)

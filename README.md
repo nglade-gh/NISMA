@@ -474,7 +474,8 @@ onglet **Assistant** (visible seulement si disponible) avec historique de dialog
 « Joindre le projet courant (tous les fichiers) », envoi par Entrée / nouvelle ligne par
 Maj+Entrée, commande `/steer` pendant une réponse, et outils d'éditeur (`compile_script`,
 `list_files`, `read_file`, `open_file`, `create_file`, `create_folder`, `edit_file`,
-`edit_editor`, `delete_file` avec confirmation), et un client **MCP stdio** (serveurs locaux
+`edit_editor`, `delete_file` avec confirmation), un outil `terminal_run` (terminal PTY local
+au dossier du projet, confirmation obligatoire, version locale seulement), et un client **MCP stdio** (serveurs locaux
 déclarés dans Réglages, outils `mcp__serveur__outil` exécutés côté backend). Documentation :
 `docs/assistant-ia.md`.
 `session-config.assistant` signale la disponibilité sans 404 en construction publique. Un NISMA local peut se relier à un NF personnel via

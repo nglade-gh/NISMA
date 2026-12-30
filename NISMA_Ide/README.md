@@ -262,6 +262,18 @@ binaires listés sans contenu), la sélection et la dernière erreur de compilat
 jamais seule dans l'éditeur. `Ctrl+Entrée` envoie le message. Détails et références :
 `docs/assistant-ia.md` ; tests : `tests/verify_assistant.py`, `tests/verify_mcp.py`.
 
+**Terminal local (version locale uniquement)** : bouton **Terminal** dans la barre supérieure,
+panneau en bas de la fenêtre d'édition avec séparateur redimensionnable et hauteur mémorisée ;
+boutons Effacer / Masquer (la session PTY continue, la WebSocket reste ouverte) / Arrêter.
+Style (fond, texte, police, taille) dans **Réglages → Styles → Terminal**. `Alt+R` envoie la
+sélection du textarea éditable actif et `Alt+Shift+R` tout le fichier au programme lancé dans le
+terminal (R, Python, Julia, shell…). Backend : `pty_bridge.py` (Python 3, Linux/macOS),
+WebSocket `/api/terminal/ws?project=…`, exécution ponctuelle `/api/terminal/run` pour l'outil
+assistant `terminal_run` (confirmation obligatoire). Les routes sont compilées seulement avec
+l'assistant et refusent toute adresse non loopback ; l'export statique n'a pas de terminal
+(`session-config.terminal=false`). Détails : `docs/terminal.md` ; test :
+`tests/verify_terminal.py`.
+
 Lien avec un NetBioDyn personnel : ajouter l'origine exacte du NF personnel (même machine ou
 non, ex. `http://localhost:8081` ou `https://mon-nf.example`) dans
 `NISMA_ALLOWED_RETURN_ORIGINS` (ou `Nisma:AllowedReturnOrigins`) au démarrage de NISMA, et

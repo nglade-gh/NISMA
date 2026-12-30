@@ -45,13 +45,16 @@ public static class Program
         });
 
         var app = builder.Build();
+        app.UseWebSockets();
         var allowedOrigins = ResolveAllowedOrigins(app.Configuration);
         var settingsStore = new SettingsStore(app.Environment.ContentRootPath);
 #if NISMA_ASSISTANT
         var mcpManager = new McpManager();
+        var terminalManager = new TerminalManager(app.Environment.ContentRootPath, app.Logger);
         app.Lifetime.ApplicationStopped.Register(() =>
         {
             try { mcpManager.DisposeAsync().AsTask().GetAwaiter().GetResult(); } catch { }
+            try { terminalManager.DisposeAsync().AsTask().GetAwaiter().GetResult(); } catch { }
         });
 #endif
         // Aucun cache sur les fichiers de l'interface : sans cela, le navigateur garde un
@@ -142,6 +145,15 @@ public static class Program
 #endif
         }
 
+        bool TerminalEnabledNow()
+        {
+#if NISMA_ASSISTANT
+            return true;
+#else
+            return false;
+#endif
+        }
+
         // Configuration de la session liée à NetBioDyn : mode service et origines NF
         // autorisées à recevoir un modèle (le mode statique n'a pas cette route).
         app.MapGet("/api/session-config", () =>
@@ -153,6 +165,7 @@ public static class Program
                 backend = true,
                 allowedReturnOrigins = allowedOrigins,
                 assistant = AssistantEnabledNow(),
+                terminal = TerminalEnabledNow(),
                 about = new
                 {
                     name = about.Name,
@@ -881,6 +894,8 @@ public static class Program
             }
         });
 
+        TerminalEndpoints.Map(app, terminalManager, settingsStore, app.Environment.ContentRootPath);
+
         app.MapPost("/api/assistant", async (HttpContext context) =>
         {
             var assistantSettings = ResolveAssistantSettings(app.Configuration, settingsStore);
@@ -1134,6 +1149,9 @@ public static class Program
         "prétends jamais avoir agi sans avoir appelé l'outil correspondant et reçu son résultat.",
         "Pour retirer un fichier, l'utilisateur doit l'avoir explicitement demandé ; une confirmation",
         "lui sera de toute façon présentée. Le retrait d'un fichier PAUL le conserve sur le disque.",
+        "L'outil terminal_run exécute une commande dans un vrai terminal local au dossier du projet ;",
+        "une confirmation est toujours demandée et la sortie est tronquée. Utilise-le pour R, Python,",
+        "Julia ou des tests, sans commande destructive ni exécution automatique en boucle.",
     });
 
     private sealed record AssistantSettings(bool Enabled, string Url, string Model, string ApiKey, int TimeoutSeconds, int MaxTokens, string ReasoningEffort);
@@ -1465,6 +1483,14 @@ public static class Program
                 ["reason"] = ToolProperty("string", "Raison ou demande de l'utilisateur"),
             },
             new[] { "name" }),
+        AssistantFunctionTool(
+            "terminal_run",
+            "Exécute une commande shell dans un terminal TTY local, dans le dossier du projet courant, et renvoie le code de sortie et la sortie texte. Une confirmation est toujours demandée à l'utilisateur. Utile pour lancer python, Rscript, R, julia, des tests ou des scripts d'analyse ; éviter les commandes destructrices.",
+            new Dictionary<string, object?>
+            {
+                ["command"] = ToolProperty("string", "Commande shell à exécuter dans le dossier du projet"),
+            },
+            new[] { "command" }),
     };
 
     private static Dictionary<string, object?> ProbePayload(AssistantProbeResult result)
