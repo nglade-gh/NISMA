@@ -153,7 +153,11 @@ du répertoire parent. L'origine autorisée pour la session liée se règle par
   Par défaut le dossier `NetBioDyn_Models` du dépôt (calculé pour l'utilisateur courant, donc
   propre à chaque poste) ; champ absolu, `~` accepté, bouton « Home par défaut ». Enregistré
   dans `~/.config/paul/settings.json` (permissions 600 sur Unix ; surcharge de chemin pour les
-  tests : `PAUL_SETTINGS_FILE`), jamais dans le dépôt.
+  tests : `PAUL_SETTINGS_FILE`), jamais dans le dépôt. L'assistant IA et les serveurs MCP peuvent
+  aussi être configurés **sans démarrer PAUL** par un fichier JSON déclaratif :
+  `nisma-ide.dll --validate-config <fichier>` puis `--apply-config <fichier>` ; schéma, champs,
+  précédence, `apiKeyFile`/`${VAR}` et exemple de déploiement : `docs/config-fichier.md` et
+  `paul.config.example.json` ; test `tests/verify_config_import.py`.
 - **Assistant IA (construction standalone seulement)** : champs point d'API compatible OpenAI
   (le chemin `/chat/completions` est ajouté), modèle (liste déroulante alimentée par la
   détection), niveau de réflexion, et clé d'API (saisie masquée, jamais réaffichée : l'API

@@ -38,7 +38,9 @@ de fichiers acceptés : `docs/projets-recherche.md`.
 
 Réglages de l'éditeur (onglet **Réglages** de PAUL) : home des projets NetBioDyn pour
 l'explorateur « Ouvrir un dossier… » et, en construction standalone seulement, point d'API IA et
-clé (`~/.config/paul/settings.json`) ; détail dans `NISMA_Ide/README.md`.
+clé (`~/.config/paul/settings.json`) ; l'assistant IA et les serveurs MCP peuvent aussi être
+configurés par fichier déclaratif sans démarrer PAUL (`--validate-config` / `--apply-config`,
+`docs/config-fichier.md`, exemple `paul.config.example.json`) ; détail dans `NISMA_Ide/README.md`.
 
 ## 1. Architecture du projet
 
