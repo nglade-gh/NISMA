@@ -466,7 +466,9 @@ Deux versions déployables de PAUL :
 L'onglet **Réglages** affiche le mode courant. L'assistant n'est actif que si
 `NISMA_ASSISTANT_URL` et `NISMA_ASSISTANT_MODEL` sont configurés (champs de Réglages ou
 `NISMA_ASSISTANT_API_KEY` optionnelle, jamais exposée) ; `-p:NismaAssistant=false` permet
-encore un service sans IA. Routes : `GET /api/assistant/config` (`{available, model}`) et
+encore un service sans IA. L'assistant consulte aussi la documentation officielle en lecture
+seule (outils `list_docs`, `search_docs`, `read_doc` : NISMA et NetBioDyn Forever, lecture
+paginée, `PAUL_NF_ROOT` pour le dépôt NF). Routes : `GET /api/assistant/config` (`{available, model}`) et
 `POST /api/assistant` (proxy OpenAI-compatible `/chat/completions`, prompt système NISMA,
 contexte projet complet (manifeste + contenus texte, plafonné), script/sélection/erreur,
 limites de taille, origine et débit ; détection des modèles et test de connexion via

@@ -5179,6 +5179,22 @@
     return projectUrl(currentProject || project.id, name);
   }
 
+  function assistantDocsRequest(url, payload) {
+    var options = payload === undefined
+      ? { cache: 'no-store' }
+      : { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(payload) };
+    return fetch(url, options).then(function (response) {
+      return response.text().then(function (text) {
+        var data;
+        try { data = JSON.parse(text); }
+        catch (error) { return assistantToolFailure('réponse documentation illisible (HTTP ' + response.status + ')'); }
+        if (!response.ok || !data || !data.ok)
+          return assistantToolFailure((data && data.error) || ('HTTP ' + response.status));
+        return assistantJson(data);
+      });
+    }).catch(function (error) { return assistantToolFailure(error.message); });
+  }
+
   function assistantReadText(project, name) {
     var url = assistantProjectUrl(project, name);
     if (!url) return Promise.reject(new Error('fichier introuvable : ' + name));
@@ -5387,6 +5403,17 @@
         });
       }).catch(function (error) { return assistantToolFailure(error.message); });
     }
+    if (tool === 'list_docs') return assistantDocsRequest('api/docs');
+    if (tool === 'search_docs') return assistantDocsRequest('api/docs/search', {
+      query: typeof args.query === 'string' ? args.query : '',
+      source: typeof args.source === 'string' ? args.source : undefined,
+      limit: typeof args.limit === 'number' ? args.limit : undefined
+    });
+    if (tool === 'read_doc') return assistantDocsRequest('api/docs/read', {
+      id: typeof args.id === 'string' ? args.id : '',
+      offset: typeof args.offset === 'number' ? args.offset : undefined,
+      limit: typeof args.limit === 'number' ? args.limit : undefined
+    });
     if (tool === 'compile_script') {
       return compile({ keepTab: true }).then(function (data) {
         if (!data) return assistantToolFailure('compilation sans réponse');
@@ -5461,6 +5488,8 @@
     try {
       var args = JSON.parse((call && call.arguments) || '{}');
       if (args && args.name) detail = ' — ' + args.name;
+      else if (args && typeof args.id === 'string') detail = ' — ' + args.id;
+      else if (args && typeof args.query === 'string') detail = ' — ' + args.query;
       else if (args && typeof args.old === 'string') detail = ' — remplacement ciblé';
     } catch (error) { /* arguments illisibles : déjà signalé par le résultat */ }
     var summary = 'ok';
@@ -5471,6 +5500,10 @@
       else if (call.name === 'compile_script' && parsed.summary)
         summary = 'ok (' + parsed.summary.agents + ' agents, ' + parsed.summary.behaviours + ' comportements)';
       else if (call.name === 'list_files') summary = 'ok (' + (parsed.files || []).length + ' fichiers)';
+      else if (call.name === 'list_docs') summary = 'ok (' + (parsed.docs || []).length + ' documents)';
+      else if (call.name === 'search_docs') summary = 'ok (' + (parsed.matches || []).length + ' résultat(s))';
+      else if (call.name === 'read_doc') summary = 'ok (' + (parsed.content || '').length + ' caractères' +
+        (parsed.nextOffset != null ? ', suite à ' + parsed.nextOffset : '') + ')';
     } catch (error) {
       summary = String(resultText || '').slice(0, 120);
     }

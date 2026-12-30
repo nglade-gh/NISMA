@@ -945,6 +945,94 @@ public static class Program
 
         TerminalEndpoints.Map(app, terminalManager, settingsStore, app.Environment.ContentRootPath);
 
+        app.MapGet("/api/docs", (HttpContext context) =>
+        {
+            if (!AssistantOriginAllowed(context, allowedOrigins))
+                return Results.Json(new { ok = false, error = "origine non autorisée" }, statusCode: 403);
+            if (!AssistantRateAllowed(context))
+                return Results.Json(new { ok = false, error = "trop de demandes, réessayez plus tard" }, statusCode: 429);
+            var docs = Docs.Catalog(app.Environment.ContentRootPath)
+                .Select(doc => new { id = doc.Id, title = doc.Title, source = doc.Source, chars = doc.Chars })
+                .ToArray();
+            return Results.Ok(new { ok = true, docs });
+        });
+
+        app.MapPost("/api/docs/read", async (HttpContext context) =>
+        {
+            if (!AssistantOriginAllowed(context, allowedOrigins))
+                return Results.Json(new { ok = false, error = "origine non autorisée" }, statusCode: 403);
+            if (!AssistantRateAllowed(context))
+                return Results.Json(new { ok = false, error = "trop de demandes, réessayez plus tard" }, statusCode: 429);
+            DocsReadRequest? request;
+            try
+            {
+                var body = await new StreamReader(context.Request.Body, Encoding.UTF8).ReadToEndAsync(context.RequestAborted);
+                if (body.Length > 64_000)
+                    return Results.Json(new { ok = false, error = "requête trop volumineuse" }, statusCode: 413);
+                request = JsonSerializer.Deserialize<DocsReadRequest>(body, AssistantJsonOptions);
+            }
+            catch (Exception)
+            {
+                return Results.Json(new { ok = false, error = "JSON invalide" }, statusCode: 400);
+            }
+            if (request is null)
+                return Results.Json(new { ok = false, error = "requête manquante" }, statusCode: 400);
+            var result = Docs.Read(app.Environment.ContentRootPath, request.Id, request.Offset, request.Limit,
+                out var error);
+            if (result is null)
+                return Results.Json(new { ok = false, error = error ?? "documentation introuvable" }, statusCode: 400);
+            return Results.Ok(new
+            {
+                ok = true,
+                id = result.Id,
+                title = result.Title,
+                source = result.Source,
+                content = result.Content,
+                offset = result.Offset,
+                totalChars = result.TotalChars,
+                nextOffset = result.NextOffset,
+            });
+        });
+
+        app.MapPost("/api/docs/search", async (HttpContext context) =>
+        {
+            if (!AssistantOriginAllowed(context, allowedOrigins))
+                return Results.Json(new { ok = false, error = "origine non autorisée" }, statusCode: 403);
+            if (!AssistantRateAllowed(context))
+                return Results.Json(new { ok = false, error = "trop de demandes, réessayez plus tard" }, statusCode: 429);
+            DocsSearchRequest? request;
+            try
+            {
+                var body = await new StreamReader(context.Request.Body, Encoding.UTF8).ReadToEndAsync(context.RequestAborted);
+                if (body.Length > 64_000)
+                    return Results.Json(new { ok = false, error = "requête trop volumineuse" }, statusCode: 413);
+                request = JsonSerializer.Deserialize<DocsSearchRequest>(body, AssistantJsonOptions);
+            }
+            catch (Exception)
+            {
+                return Results.Json(new { ok = false, error = "JSON invalide" }, statusCode: 400);
+            }
+            if (request is null)
+                return Results.Json(new { ok = false, error = "requête manquante" }, statusCode: 400);
+            var matches = Docs.Search(app.Environment.ContentRootPath, request.Query, request.Source, request.Limit,
+                out var error);
+            if (error is not null && matches.Count == 0)
+                return Results.Json(new { ok = false, error }, statusCode: 400);
+            return Results.Ok(new
+            {
+                ok = true,
+                query = request.Query,
+                matches = matches.Select(match => new
+                {
+                    id = match.Id,
+                    title = match.Title,
+                    source = match.Source,
+                    line = match.Line,
+                    snippet = match.Snippet,
+                }).ToArray(),
+            });
+        });
+
         app.MapPost("/api/assistant", async (HttpContext context) =>
         {
             var assistantSettings = ResolveAssistantSettings(app.Configuration, settingsStore);
@@ -1192,6 +1280,11 @@ public static class Program
         "Le contexte fourni par l'utilisateur peut contenir l'ensemble des fichiers du projet courant",
         "(descripteur .paul, scripts .ni, documentation, ressources texte, modèle .nbd2 éventuellement",
         "tronqué) : appuie-toi sur eux et cite les noms de fichiers quand c'est utile.",
+        "Tu disposes des outils list_docs, search_docs et read_doc pour consulter la documentation",
+        "officielle NISMA (GUIDE.md, LANGAGE.md, GLOSSAIRE.md, tutoriels, docs/) et NetBioDyn Forever",
+        "(README, PROJECT_DOCUMENTATION, GEOMETRY, MESURES, aide…). Cherche dans cette documentation",
+        "avant de répondre sur la syntaxe NISMA, les commandes ou le fonctionnement de NetBioDyn, et",
+        "cite l'identifiant du document consulté. read_doc renvoie un extrait paginé (nextOffset).",
         "Tu disposes d'outils pour agir sur l'éditeur PAUL : compiler le script, lister/lire des fichiers,",
         "ouvrir un fichier, créer un fichier ou un dossier, modifier un fichier ou le script courant,",
         "et retirer un fichier du projet. Utilise-les quand l'utilisateur demande une action ; ne",
@@ -1532,6 +1625,30 @@ public static class Program
                 ["reason"] = ToolProperty("string", "Raison ou demande de l'utilisateur"),
             },
             new[] { "name" }),
+        AssistantFunctionTool(
+            "list_docs",
+            "Liste la documentation officielle disponible pour l'assistant : textes NISMA (GUIDE, LANGAGE, GLOSSAIRE, tutoriels, docs) et documentation NetBioDyn Forever (README, PROJECT_DOCUMENTATION, GEOMETRY, MESURES, aide…).",
+            new Dictionary<string, object?>(), Array.Empty<string>()),
+        AssistantFunctionTool(
+            "search_docs",
+            "Recherche un texte dans la documentation NISMA et NetBioDyn Forever ; renvoie les identifiants de documents, numéros de ligne et extraits correspondants.",
+            new Dictionary<string, object?>
+            {
+                ["query"] = ToolProperty("string", "Texte à rechercher (2 caractères minimum)"),
+                ["source"] = ToolProperty("string", "Filtre optionnel : nisma, netbiodyn (ou nf), all"),
+                ["limit"] = ToolProperty("integer", "Nombre maximum de résultats (1 à 30, défaut 12)"),
+            },
+            new[] { "query" }),
+        AssistantFunctionTool(
+            "read_doc",
+            "Lit un extrait d'un document de la documentation officielle NISMA ou NetBioDyn Forever (utiliser list_docs pour les identifiants). La lecture est paginée : offset et limit en caractères, nextOffset indique la suite.",
+            new Dictionary<string, object?>
+            {
+                ["id"] = ToolProperty("string", "Identifiant du document (ex. nisma/langage, nf/geometry)"),
+                ["offset"] = ToolProperty("integer", "Décalage de départ en caractères (défaut 0)"),
+                ["limit"] = ToolProperty("integer", "Nombre maximum de caractères (500 à 20000, défaut 12000)"),
+            },
+            new[] { "id" }),
         AssistantFunctionTool(
             "terminal_run",
             "Exécute une commande shell dans un terminal TTY local, dans le dossier du projet courant, et renvoie le code de sortie et la sortie texte. Une confirmation est toujours demandée à l'utilisateur. Utile pour lancer python, Rscript, R, julia, des tests ou des scripts d'analyse ; éviter les commandes destructrices.",
