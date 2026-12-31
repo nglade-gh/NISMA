@@ -1940,7 +1940,7 @@ public static partial class Program
         (value ?? "").Trim().TrimEnd('/');
 
     /// <summary>Dossier NISMA_Ide (celui qui contient wwwroot), quel que soit le répertoire courant.</summary>
-    private static string? FindContentRoot()
+    internal static string? FindContentRoot()
     {
         var candidates = new List<string>
         {
@@ -1960,6 +1960,29 @@ public static partial class Program
                 return candidate;
         }
         return null;
+    }
+
+    /// <summary>
+    /// Fichier livré à côté du service (script MCP ou schéma), résolu depuis le répertoire
+    /// de l'assemblée, le ContentRoot ou le répertoire courant — jamais uniquement depuis le
+    /// répertoire courant, qui varie selon le lanceur.
+    /// </summary>
+    internal static string BundledFile(string name)
+    {
+        var candidates = new List<string>
+        {
+            AppContext.BaseDirectory,
+            Directory.GetCurrentDirectory(),
+        };
+        var contentRoot = FindContentRoot();
+        if (contentRoot is not null) candidates.Add(contentRoot);
+        candidates.Add(Path.Combine(Directory.GetCurrentDirectory(), "NISMA_Ide"));
+        foreach (var directory in candidates)
+        {
+            var candidate = Path.Combine(directory, name);
+            if (File.Exists(candidate)) return Path.GetFullPath(candidate);
+        }
+        return Path.GetFullPath(Path.Combine(AppContext.BaseDirectory, name));
     }
 
     /// <summary>Origines NetBioDyn autorisées : section Nisma:AllowedReturnOrigins (tableau

@@ -85,7 +85,9 @@ def main():
                 "NISMA_ASSISTANT_ENABLED"):
         env.pop(key, None)
     log = tempfile.NamedTemporaryFile(prefix="nisma-mcp-", suffix=".log", delete=False)
-    proc = subprocess.Popen([find_dotnet(), str(dll)], cwd=str(ROOT / "NISMA_Ide"), env=env,
+    # Lancé depuis la racine NISMA, comme le recommande PAUL-ESPACES.md : les scripts
+    # livrés (assistant_mcp.py, schéma Codex) doivent être résolus sans dépendre du cwd.
+    proc = subprocess.Popen([find_dotnet(), str(dll)], cwd=str(ROOT), env=env,
                             stdout=log, stderr=subprocess.STDOUT)
     checks = 0
 
@@ -134,6 +136,10 @@ def main():
               presets.get("arxiv", {}).get("icon") == "📄" and
               "--brave-api-key-file" in (presets.get("brave-search", {}).get("arguments") or []),
               "modèles arXiv, PubMed et Brave correctement préremplis")
+        python_preset = presets.get("python") or {}
+        python_args = python_preset.get("arguments") or []
+        check(len(python_args) >= 3 and pathlib.Path(python_args[2]).is_file(),
+              f"script assistant_mcp.py résolu depuis la racine NISMA ({python_args})")
 
         status, body = request("/api/settings")
         settings = json.loads(body)
@@ -163,8 +169,8 @@ def main():
         status, body = request("/api/mcp/connect", method="POST", data=b"{}",
             headers={"Origin":base, "X-Paul-Connect":"confirmed", "Content-Type":"application/json"})
         connected = json.loads(body)
-        check(status == 200 and connected.get("ok") is True and connected.get("tools") == 0 and
-              any(server.get("name") == "demo" and server.get("tools") == 0
+        check(status == 200 and connected.get("ok") is True and connected.get("tools", 0) >= 2 and
+              any(server.get("name") == "demo" and server.get("tools", 0) >= 2
                   for server in (connected.get("servers") or [])),
               f"bouton Brancher tous les MCP ({connected})")
 
@@ -199,7 +205,32 @@ def main():
 
         status, body = post_json("/api/mcp/call", {
             "name": "mcp__demo__echo", "arguments": json.dumps({"text": "bonjour"})})
-        check(status == 403, "commande personnalisée non exposée au modèle")
+        check(status == 403, "outil MCP personnalisé : confirmation requise")
+        status, body = post_json("/api/mcp/call", {
+            "name": "mcp__demo__echo", "arguments": json.dumps({"text": "bonjour"}),
+            "confirmed": True})
+        result = json.loads(body)
+        check(status == 200 and result.get("ok") is True and result.get("content") == "echo: bonjour" and
+              result.get("isError") is False, f"outil MCP personnalisé réautorisé ({result})")
+        status, body = post_json("/api/mcp/call", {
+            "name": "mcp__demo__fail", "arguments": "{}", "confirmed": True})
+        result = json.loads(body)
+        check(status == 200 and result.get("ok") is True and result.get("content") == "boom" and
+              result.get("isError") is True, f"isError d'un outil personnalisé conservé ({result})")
+        status, body = post_json("/api/mcp/call", {
+            "name": "mcp__demo__inconnu", "arguments": "{}", "confirmed": True})
+        check(status in (400, 403), f"outil MCP personnalisé inconnu refusé ({status})")
+
+        UpstreamHandler.captured.clear()
+        post_json("/api/assistant", {"messages": [{"role": "user", "content": "bonjour"}],
+                                     "projectFiles": []})
+        captured = [entry for entry in UpstreamHandler.captured
+                    if entry["path"].endswith("/chat/completions")]
+        custom_tools = (captured[-1]["json"].get("tools") or []) if captured else []
+        custom_names = {tool.get("function", {}).get("name") for tool in custom_tools}
+        check("mcp__demo__echo" in custom_names and "mcp__demo__fail" in custom_names,
+              f"outils MCP personnalisés exposés au modèle ({sorted(custom_names)[:8]})")
+
         status, body = post_json("/api/settings", {"mcpServers":[presets["crossref"]]})
         check(status == 200, "préréglage Crossref")
         status, body = request("/api/mcp/connect", method="POST", data=b"{}",

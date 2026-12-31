@@ -78,7 +78,7 @@ public static partial class Program
         {
             var args = new List<string> {"exec", "--ephemeral", "--ignore-user-config", "--skip-git-repo-check", "--no-read-memories", "--no-subagents", "--sandbox", "read-only", "--web-search", "disabled", "--color", "never", "--disable", "shell_tool", "--disable", "unified_exec", "--disable", "apps", "--disable", "plugins", "--disable", "hooks", "--disable", "computer_use", "--disable", "image_generation", "--disable", "in_app_browser", "--disable", "multi_agent_v2"};
             if(settings.Model!="default") args.AddRange(new[]{"--model", settings.Model});
-            args.AddRange(new[] {"--output-schema", Path.GetFullPath("codex-reply.schema.json")});
+            args.AddRange(new[] {"--output-schema", Program.BundledFile("codex-reply.schema.json")});
             if (CodexEfforts.Contains(settings.ReasoningEffort)) args.AddRange(new[]{"--effort",settings.ReasoningEffort});
             args.Add("-");
             var prompt = """

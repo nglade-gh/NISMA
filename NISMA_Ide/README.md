@@ -172,18 +172,24 @@ du répertoire parent. L'origine autorisée pour la session liée se règle par
   Bouton bleu **Aide** en haut du panneau (dialogue d'aide détaillée : installation `uv`,
   exemples arXiv/PubMed/fetch/DuckDuckGo/Semantic Scholar/Brave, dépannage). Section
   **Serveurs MCP (stdio)** : liste déroulante de modèles prêts à l'emploi (`GET /api/mcp/presets`,
-  « Personnalisé » + `fetch`, `arxiv`, `pubmed`, `ddg`, `semantic-scholar`, `brave-search`,
-  et les serveurs personnalisés enregistrés `saved:<nom>`) et bouton « Ajouter ce serveur MCP »
-  qui crée un élément prérempli ; liste repliable (accordéon
-  icône + nom, champs nom, icône, commande, arguments un par ligne, activé dans le corps
-  déplié), bouton « Tester » par serveur (`POST /api/mcp/test`),
+  « Personnalisé », modèles historiques `fetch`, `arxiv`, `pubmed`, `ddg`, `semantic-scholar`,
+  `brave-search`, connecteurs scientifiques intégrés `crossref`, `hal`, `github`, `gitlab`,
+  `europe-pmc`, `openalex`, `zotero`, `uniprot`, `swissprot`, `chebi`, `biomodels`, `reactome`,
+  `python`, `r`, `julia`, `cpp`, `dotnet`, `google-drive`, `icloud`, et serveurs personnalisés
+  enregistrés `saved:<nom>`) et bouton « Ajouter ce serveur MCP » qui crée un élément
+  prérempli ; liste repliable (accordéon icône + nom, champs nom, icône, commande, arguments un
+  par ligne, activé dans le corps déplié), bouton « Tester » par serveur (`POST /api/mcp/test`),
   ajout/suppression et enregistrement avec l'assistant ; 32 serveurs au plus. Les outils MCP
   sont exposés au modèle sous `mcp__<serveur>__<outil>` et exécutés côté backend PAUL
   (`POST /api/mcp/call`), pas dans le navigateur ; seule la transport stdio est gérée pour
-  l'instant (pas de HTTP/OAuth). Détails et sécurité : `docs/assistant-ia.md`.
+  l'instant (pas de HTTP/OAuth). Les **serveurs personnalisés** sont réautorisés après
+  branchement explicite (outils exposés avec confirmation), tandis que les préréglages intégrés
+  limitent leurs outils à la consultation ou au calcul isolé. Détails et sécurité :
+  `docs/assistant-ia.md`.
   Dans l'onglet **Assistant**, le bouton **« Brancher tous les MCP »** (`Plug all MCP`,
-  `POST /api/mcp/connect`) démarre et branche tous les serveurs activés, puis affiche le nombre
-  de serveurs/outils et les erreurs éventuelles.
+  `POST /api/mcp/connect`, en-tête `X-Paul-Connect: confirmed`) demande confirmation, démarre
+  et branche tous les serveurs activés, puis affiche le nombre de serveurs/outils et les
+  erreurs éventuelles.
 - **Apparence** (client, stockée dans `localStorage` sous `paul.style`, visible aussi en export
   statique) : profil de couleur **Clair / Sombre**, profil de **coloration syntaxique**
   (Classique, Vif, Monokai, Solarized, Contraste), **police** de l'éditeur (monospace système,
@@ -193,10 +199,12 @@ du répertoire parent. L'origine autorisée pour la session liée se règle par
 
 Endpoints : `GET /api/settings` (`home`, `defaultHome`, `standalone`, et `assistant` en
 standalone avec `url`, `model`, `apiKeySet`, `enabled`, `reasoningEffort`, `maxTokens`,
-`mcpServers`), `POST /api/settings` (`home`, `assistantUrl`, `assistantModel`, `assistantApiKey`,
-`clearAssistantApiKey`, `assistantEnabled`, `assistantReasoningEffort`, `assistantMaxTokens`,
-`mcpServers`), `GET /api/mcp/presets`, `POST /api/mcp/test`, `POST /api/mcp/call`,
-`POST /api/mcp/connect`, `POST /api/assistant/models`,
+`write`, `confirmation`, `mcpServers`), `POST /api/settings` (`home`, `assistantUrl`,
+`assistantModel`, `assistantApiKey`, `clearAssistantApiKey`, `assistantEnabled`,
+`assistantReasoningEffort`, `assistantMaxTokens`, `assistantWrite`,
+`assistantConfirmation`, `mcpServers`), `GET /api/mcp/presets`, `POST /api/mcp/test`,
+`POST /api/mcp/call`, `POST /api/mcp/connect`, `POST /api/workspace`,
+`POST /api/workspace/run`, `POST /api/assistant/action`, `POST /api/assistant/models`,
 `POST /api/assistant/test`, `GET /api/home/browse?path=`,
 `GET /api/home/folder?path=`, `GET /api/home/file?path=&name=` ; tout chemin hors du home ou
 remontant (`..`, absolu) est refusé. Tests : `verify_settings.py` et
@@ -243,12 +251,15 @@ Endpoints (uniquement si compilés et configurés) :
   modelPresent?, models?}` ; `GET /models` d'abord, repli `POST /chat/completions` minuscule
   si `/models` répond 404/405 ;
 - `POST /api/assistant` avec `{messages:[{role:"user"|"assistant",content}], script?, selection?,
-  compileError?, projectId?, projectTitle?, projectDescription?, projectFiles?:[{name,kind,
-  content?,truncated?,size?}]}` → `{ok:true, reply, model, reasoningEffort?}` ou
-  `{ok:false, error}`. Le service ajoute un prompt système NISMA, le contexte complet du projet
-  (manifeste de tous les fichiers déclarés + contenus texte, plafonds 200 fichiers / 60 000
-  par fichier / 180 000 au total), le script/sélection/dernière erreur, appelle
+  compileError?, project?, projectId?, projectTitle?, projectDescription?,
+  projectFiles?:[{name,kind,content?,truncated?,size?}]}` → `{ok:true, reply, model,
+  reasoningEffort?}` ou `{ok:false, error}`. Le service ajoute un prompt système NISMA, le
+  contexte **sélectionné dans l'espace de travail** (script, sélection ou fichiers cochés,
+  filtré par les permissions du projet ; plafonds 200 fichiers / 60 000 par fichier /
+  180 000 au total), le script/sélection/dernière erreur selon le contexte, appelle
   `<URL>/chat/completions` avec la clé côté serveur et ne la transmet jamais au navigateur.
+  Le profil par défaut est Chercheur en lecture seule ; l'écriture s'active par l'interrupteur
+  **Lecture / écriture**.
   Un niveau de réflexion est transmis via `reasoning_effort` (OpenAI et compatibles) ou
   `reasoning.effort` (OpenRouter), sans `temperature` ; OpenAI reçoit `max_completion_tokens`.
 
@@ -259,21 +270,21 @@ révèlent ni la clé ni le corps amont. L'interface (`onglet Assistant`) n'appa
 `session-config.assistant` vaut `true` et que `/api/assistant/config` répond `available:true`.
 La zone de saisie envoie avec **Entrée**, insère une nouvelle ligne avec **Maj+Entrée** ; pendant
 une réponse, `/steer message` ajoute une demande au fil (transmise au prochain pas de la boucle).
-Le modèle dispose d'outils exécutés par l'interface — `compile_script`, `list_files`,
+Le modèle dispose d'outils exécutés par l'interface, **filtrés par la politique du projet**
+et par l'interrupteur Lecture / écriture : `suggest_editor`, `compile_script`, `list_files`,
 `read_file`, `open_file`, `create_file`, `create_folder`, `edit_file`, `edit_editor`,
-`delete_file` (retrait non destructif selon les permissions), `terminal_run` — selon une
-boucle `tools`/`tool_calls`/`tool` plafonnée à 8 tours ; auxquels s'ajoutent les outils des
-serveurs MCP activés (`mcp__<serveur>__<outil>`) exécutés côté serveur PAUL. Le modèle dispose
-aussi de la documentation officielle en lecture seule : `list_docs`, `search_docs`, `read_doc`
-(`GET /api/docs`, `POST /api/docs/search`, `POST /api/docs/read`) couvrent les textes NISMA
-(`GUIDE.md`, `LANGAGE.md`, `GLOSSAIRE.md`, `README.md`, `docs/*.md`, `tutoriels/*.md`) et
-NetBioDyn Forever (`README.md`, `PROJECT_DOCUMENTATION.md`, `GEOMETRY.md`, `MESURES.md`,
-`help.html` converti en texte, etc.) ; lecture paginée (12 000 caractères par défaut, 20 000
-maximum, `nextOffset`). Le dépôt NF est résolu à côté de NISMA ou par `PAUL_NF_ROOT`. Détails :
-`docs/assistant-ia.md`.
-L’envoi est limité au script, à la sélection ou aux fichiers cochés dans l’espace de travail.
-Les projets de référence restent en lecture seule. La politique de chaque projet détermine
-les outils disponibles et les confirmations. Voir [le guide des espaces de travail](PAUL-ESPACES.md).
+`delete_file` (retrait non destructif), `git_status`, `git_commit`, `terminal_run`,
+`list_home`, `read_home`, selon une boucle `tools`/`tool_calls`/`tool` plafonnée à 8 tours ;
+auxquels s'ajoutent les outils des serveurs MCP branchés (`mcp__<serveur>__<outil>`) exécutés
+côté serveur PAUL (serveurs personnalisés compris, avec confirmation). En lecture seule, les
+outils mutants ne sont pas transmis. Le modèle dispose aussi de la documentation officielle
+en lecture seule : `list_docs`, `search_docs`, `read_doc` (`GET /api/docs`,
+`POST /api/docs/search`, `POST /api/docs/read`) couvrent les textes NISMA (`GUIDE.md`,
+`LANGAGE.md`, `GLOSSAIRE.md`, `README.md`, `docs/*.md`, `tutoriels/*.md`) et NetBioDyn
+Forever (`README.md`, `PROJECT_DOCUMENTATION.md`, `GEOMETRY.md`, `MESURES.md`, `help.html`
+converti en texte, etc.) ; lecture paginée (12 000 caractères par défaut, 20 000 maximum,
+`nextOffset`). Le dépôt NF est résolu à côté de NISMA ou par `PAUL_NF_ROOT`. Détails :
+`docs/assistant-ia.md` et [le guide des espaces de travail](PAUL-ESPACES.md).
 
 Le terminal local offre les modes pédagogique, scientifique et expert. Le shell système
 demande une activation spécifique. Le service utilise `/api/workspace/run` pour les

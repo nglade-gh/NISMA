@@ -4,7 +4,7 @@
 
 Je choisirais **A pour le parcours de modélisation**, avec **B en complément facultatif pour les usages de recherche**. Dans une classe, ouvrir un modèle, le modifier, le compiler et revenir à la simulation doit fonctionner dans la même fenêtre. Un laboratoire qui a besoin d’outils externes peut ajouter un service local. Les deux usages peuvent partager le compilateur, les formats des fichiers et les tests.
 
-Ce document est une proposition. Il ne crée ni plugin NetBioDyn ni MCP de pilotage du simulateur.
+Ce document est une proposition d'architecture pour la suite ; l'état livré de la branche (espaces de travail, permissions, Git et connecteurs MCP) est décrit dans `PAUL-ESPACES.md`. Il ne crée ni plugin NetBioDyn ni MCP de pilotage du simulateur.
 
 ## Les deux options
 

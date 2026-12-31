@@ -459,7 +459,7 @@ service et en export statique. Vérifié au navigateur (Chromium) : double `Tab`
 liste, `# dec` → `# declare`, `ca` avec `field cAMP` déclaré → `cAMP` (`champ`) en tête,
 `Ctrl+Espace`, flèches et `Entrée`.
 
-### 2.22 Endpoint IA de l'atelier — versions locale et statique (2026-12-27, maj 2026-12-29)
+### 2.22 Endpoint IA de l'atelier — versions locale et statique (2026-12-27, maj 2026-12-31)
 
 Deux versions déployables de PAUL :
 - **locale** (défaut, `dotnet run --project NISMA_Ide` ou `dotnet build NISMA.sln`) : backend
@@ -467,32 +467,42 @@ Deux versions déployables de PAUL :
   et jeton `/api/handoff`), assistant IA compilé (`NismaAssistant=true`) et optionnel ;
 - **statique** (`./publish_static.sh dist/static`) : aucun backend, compilation WASM dans le
   navigateur, pas d'assistant, pas de jeton de transfert (seul `postMessage` avec
-  `allowedReturnOrigins`), écritures de projets désactivées. C'est la version pour
-  VirtuLab/La Forge Éducation.
+  `allowedReturnOrigins`), écritures de projets désactivées ; Git local par dossier choisi
+  (File System Access) sur l'appareil. C'est la version pour VirtuLab/La Forge Éducation.
 
 L'onglet **Réglages** affiche le mode courant. L'assistant n'est actif que si
 `NISMA_ASSISTANT_URL` et `NISMA_ASSISTANT_MODEL` sont configurés (champs de Réglages ou
 `NISMA_ASSISTANT_API_KEY` optionnelle, jamais exposée) ; `-p:NismaAssistant=false` permet
 encore un service sans IA. L'assistant consulte aussi la documentation officielle en lecture
-seule (outils `list_docs`, `search_docs`, `read_doc` : NISMA et NetBioDyn Forever, lecture
-paginée, `PAUL_NF_ROOT` pour le dépôt NF). Routes : `GET /api/assistant/config` (`{available, model}`) et
-`POST /api/assistant` (proxy OpenAI-compatible `/chat/completions`, prompt système NISMA,
-contexte projet complet (manifeste + contenus texte, plafonné), script/sélection/erreur,
-limites de taille, origine et débit ; détection des modèles et test de connexion via
-`/api/assistant/models` et `/api/assistant/test`, niveaux de réflexion par modèle
-(`assistantReasoningEffort` / `NISMA_ASSISTANT_REASONING_EFFORT`). L'interface ajoute un
-onglet **Assistant** (visible seulement si disponible) avec historique de dialogue, case
-« Joindre le projet courant (tous les fichiers) », envoi par Entrée / nouvelle ligne par
-Maj+Entrée, commande `/steer` pendant une réponse, et outils d'éditeur (`compile_script`,
-`list_files`, `read_file`, `open_file`, `create_file`, `create_folder`, `edit_file`,
-`edit_editor`, `delete_file` avec confirmation), un outil `terminal_run` (terminal PTY local
-au dossier du projet, confirmation obligatoire, version locale seulement), et un client **MCP stdio** (serveurs locaux
-déclarés dans Réglages, outils `mcp__serveur__outil` exécutés côté backend). Documentation :
-`docs/assistant-ia.md`.
-`session-config.assistant` signale la disponibilité sans 404 en construction publique. Un NISMA local peut se relier à un NF personnel via
+seule (`list_docs`, `search_docs`, `read_doc`, lecture paginée, `PAUL_NF_ROOT` pour le dépôt
+NF) et travaille dans un **espace de travail** par projet : profil par défaut Chercheur en
+**lecture seule**, interrupteur **Lecture / écriture** pour autoriser les mutations, contexte
+limité au script, à la sélection ou aux fichiers cochés, projets de référence en lecture
+seule. Les profils, surcharges et le journal local sont décrits dans `PAUL-ESPACES.md` ;
+l'agent `git` local (`/api/workspace/run`) gère `init`, `status`, `commit`, `branch`,
+`switch` sans publication.
+
+Routes : `GET /api/assistant/config` et `POST /api/assistant` (proxy OpenAI-compatible
+`/chat/completions`, prompt système NISMA, contexte sélectionné, limites de taille, origine
+et débit ; détection des modèles et test via `/api/assistant/models` et `/api/assistant/test`,
+niveaux de réflexion par modèle). L'interface ajoute un onglet **Assistant** avec historique,
+envoi par Entrée / nouvelle ligne par Maj+Entrée, commande `/steer`, revue diff des
+modifications, journal et outils filtrés par la politique du projet (`compile_script`,
+`suggest_editor`, `list_files`, `read_file`, `open_file`, `list_home`, `read_home`,
+`create_file`, `create_folder`, `edit_file`, `edit_editor`, `delete_file`, `git_status`,
+`git_commit`, `terminal_run`, outils documentaires). Le terminal suit le projet courant :
+modes pédagogique (désactivé), scientifique (commandes projet, conteneur sans réseau pour
+les calculs) et expert (session interactive et shell système après activation explicite).
+Un client **MCP stdio** (32 serveurs au plus, préréglages scientifiques, serveurs
+personnalisés réautorisés et branchés avec confirmation, outils `mcp__serveur__outil`
+exécutés côté backend) complète l'ensemble. Documentation : `docs/assistant-ia.md`,
+`docs/terminal.md`, `NISMA_Ide/PAUL-ESPACES.md`, `NISMA_Ide/PAUL-ARCHITECTURE.md`.
+`session-config.assistant` signale la disponibilité sans 404 en construction publique. Un
+NISMA local peut se relier à un NF personnel via
 `NISMA_ALLOWED_RETURN_ORIGINS`/`Nisma:AllowedReturnOrigins` et `nisma.json` (§6.2 de
 `INSTALL.md`). Fichiers : `NISMA_Ide/Program.cs`, `NISMA_Ide.csproj`,
-`wwwroot/index.html`, `app.css`, `app.js`, `NISMA_Ide/README.md`.
+`NISMA_Ide/Workspace.cs`, `NISMA_Ide/ProjectOperations.cs`, `NISMA_Ide/AssistantAccess.cs`,
+`wwwroot/index.html`, `app.css`, `app.js`, `browser-git.js`, `NISMA_Ide/README.md`.
 
 ### 2.23 Conditions : lecture d'une propriété de mesure (2026-12-29)
 

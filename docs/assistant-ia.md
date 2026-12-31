@@ -44,6 +44,32 @@ Le niveau de réflexion accepte `` (défaut du modèle), `none`, `minimal`, `low
 `NISMA_ASSISTANT_REASONING_EFFORT`). La liste est filtrée sur les niveaux annoncés pour le
 modèle sélectionné ; les niveaux détectés sont affichés avec le défaut éventuel.
 
+### Espaces de travail, permissions et Git
+
+Les préférences propres au projet sont stockées dans un fichier voisin de `settings.json`
+(`.workspaces.json`, permissions 600) et jamais dans le dépôt. Le profil initial est
+**Chercheur en lecture seule** : l'assistant consulte et compile en mémoire, mais les
+outils d'écriture (`create_file`, `edit_file`, `edit_editor`, `delete_file`,
+`create_folder`, `git_commit`) ne sont transmis que si l'interrupteur
+**Lecture / écriture** est activé dans l'onglet Assistant ou Réglages → Assistant IA.
+Les profils Élève, Enseignant, Chercheur et Expert et leurs surcharges par projet sont
+décrits dans `PAUL-ESPACES.md` ; les interdictions et la lecture seule priment sur les
+surcharges.
+
+L'onglet **Assistant** propose **Espace de travail** : le Home est explorable par nom,
+les projets de référence se cochent en lecture seule et le contexte envoyé est le script
+de l'éditeur, la sélection ou une liste de fichiers cochés (`context` vaut `script`,
+`selection` ou `files`). Sans fichier coché en mode `files`, seul le message et son
+historique partent. **Voir l'envoi** affiche les données de la prochaine requête et le
+journal local conserve les 200 dernières opérations par projet sans le contenu des
+messages, fichiers ou commandes.
+
+L'onglet **Git** versionne le dépôt local du projet courant via `/api/workspace/run`
+(`init`, `status`, `commit`, `branch`, `switch`) sans publication ; l'export statique
+utilise un dossier local choisi dans le navigateur (`browser-git.js`, File System Access).
+Les commits manuels acceptent un nom et un courriel ; un commit demandé par l'assistant
+exige une identité Git configurée dans le dépôt ou le compte.
+
 ### Test de connexion
 
 `POST /api/assistant/test` (corps optionnel `{url, apiKey, model}` ; les champs vides
@@ -92,31 +118,46 @@ en cours, `/steer` est traité comme un message ordinaire.
 
 ### Outils de l'éditeur
 
-Le serveur déclare au fournisseur (champ `tools` du Chat Completions) des outils que le client
-PAUL exécute dans l'interface, puis renvoie les résultats au modèle (rôle `tool`, boucle
-limitée à 8 tours d'outils) :
+Le serveur transmet au fournisseur (champ `tools` du Chat Completions) les outils autorisés
+par la politique du projet actif ; le client PAUL les exécute dans l'interface, puis renvoie
+les résultats au modèle (rôle `tool`, boucle limitée à 8 tours). En lecture seule, seuls les
+outils de consultation, `suggest_editor` et `compile_script` (en mémoire) sont exposés. Chaque
+outil mutant demande la confirmation prévue par le projet ; l'écriture doit être autorisée
+par l'interrupteur **Lecture / écriture**.
 
-- `compile_script` : compile le script courant (écrit le `.nbd2` et enregistre le `.ni` lié) ;
-- `list_files`, `read_file` : liste ou lit les fichiers déclarés du projet ;
-- `open_file` : ouvre un `.ni` dans l'éditeur ou un autre fichier dans un onglet ;
-- `create_file`, `create_folder` : crée un fichier ou un sous-dossier dans le projet ;
+- `suggest_editor` : propose une nouvelle version du script pour comparaison, sans le modifier ;
+- `compile_script` : compile le script courant ; en lecture seule le résultat reste en
+  mémoire, en lecture / écriture le `.nbd2` et le `.ni` lié sont enregistrés ;
+- `list_files`, `read_file`, `open_file` : consultent ou ouvrent les fichiers déclarés du
+  projet ; `open_file` n'ouvre que des scripts NISMA ;
+- `list_home`, `read_home` : consultent le Home par chemin relatif ou un fichier d'un projet
+  de référence coché ; les fichiers hors Home, les liens, les fichiers cachés et les noms de
+  secrets sont refusés ;
+- `create_file`, `create_folder` : créent un fichier ou un sous-dossier dans le projet courant ;
 - `edit_file` : modifie un fichier existant (contenu complet ou `old`/`new` ciblé, avec
-  `replace_all` optionnel) ; les `.nbd2` et fichiers liés restent non modifiables et un fichier
-  `.ni` ouvert avec des modifications non enregistrées doit passer par `edit_editor` ;
+  `replace_all` optionnel) ; les `.nbd2` et fichiers liés restent non modifiables et un
+  fichier `.ni` ouvert avec des modifications non enregistrées doit passer par `edit_editor` ;
+  une revue diff permet d'accepter, refuser, créer une variante ou accepter le lot des
+  éditions d'une même réponse ;
 - `edit_editor` : modifie le tampon courant de l'éditeur (sans l'écrire sur le disque) ;
-- `delete_file` : retire un fichier du projet ; **une confirmation est toujours demandée** et
-  le fichier reste sur le disque (même sémantique que « Enlever du projet ») ;
-- `terminal_run` : exécute une commande shell dans un terminal PTY local au dossier du projet
-  (`python3 pty_bridge.py --command`), renvoie `{ok, exitCode, output}` (délai 30 s, sortie
-  tronquée à 20 000 caractères) ; **une confirmation est toujours demandée** ; disponible
-  uniquement dans la version locale avec backend et refusé hors loopback ;
+- `delete_file` : retire un fichier du projet (retrait non destructif : le fichier reste sur
+  le disque), soumis à la confirmation et au droit de suppression ;
+- `git_status`, `git_commit` : lisent l'état ou créent un commit local des seuls fichiers
+  demandés via `/api/workspace/run`, sans pousser sur un serveur ;
+- `terminal_run` : passe par `/api/workspace/run` (`op: "command"`) dans le périmètre du
+  projet. En mode scientifique/expert projet, seuls `pwd`, `ls`/`dir` et `cat` répondent
+  sans conteneur ; les autres commandes exigent Podman/Docker et l'image `paul-science`
+  (réseau désactivé, projet monté en lecture seule). En mode Expert avec shell système
+  explicitement activé, le shell de la plateforme est utilisé. Détails et limites dans
+  `docs/terminal.md` ;
 - `list_docs`, `search_docs`, `read_doc` : consultent la documentation officielle (voir
   ci-dessous) ; ils fonctionnent **sans projet ouvert**.
 
-Les outils d'édition ne s'exécutent que dans un projet modifiable (ni export statique ni dossier
-local du navigateur) ; `compile_script`, `edit_editor` et les outils de documentation
-fonctionnent aussi sans projet. Chaque appel et son résultat sont visibles dans le fil de
-l'assistant. Le terminal interactif est décrit dans `docs/terminal.md`.
+Les outils d'édition ne s'exécutent que dans un projet modifiable (ni export statique ni
+dossier local du navigateur) et après autorisation d'écriture ; `compile_script`, les outils
+de documentation et les outils du Home fonctionnent aussi sans projet. Chaque appel et son
+résultat sont visibles dans le fil de l'assistant. L'interface de revue des modifications, le
+journal local et le contexte sélectionné sont décrits dans `PAUL-ESPACES.md`.
 
 ### Documentation NISMA et NetBioDyn pour l'assistant
 
@@ -150,14 +191,17 @@ autorisée et soumises à la limitation de débit de l'assistant. Test : `tests/
 
 ### Envoi d'un message
 
-`POST /api/assistant` accepte `messages`, `script`, `selection`, `compileError`, ainsi que le
-projet courant : `projectId`, `projectTitle`, `projectDescription` et `projectFiles`
-(`[{name, kind, content?, truncated?, size?}]`). Le contexte système contient le manifeste
-de **tous** les fichiers déclarés du projet (nom, type, taille, contenu non joint pour les
-binaires) puis le contenu texte, avec les plafonds suivants : 200 fichiers, 60 000 caractères
-par fichier, 180 000 caractères au total ; au-delà, le manifeste reste complet et le contenu
-est marqué tronqué ou non joint. Le script éditeur courant, la sélection et la dernière
-erreur de compilation sont ajoutés à part.
+`POST /api/assistant` accepte `messages`, `script`, `selection`, `compileError`, `project`
+(chemin relatif au Home), ainsi que les métadonnées `projectId`, `projectTitle`,
+`projectDescription` et `projectFiles` (`[{name, kind, content?, truncated?, size?}]`).
+Le contexte envoyé dépend de l'espace de travail du projet : script de l'éditeur
+(`context: "script"`), sélection (`selection`) ou fichiers cochés (`files`). Les projets de
+référence ne sont lisibles que s'ils sont cochés ; le serveur filtre `projectFiles` selon
+`policy.Documents` et les références autorisées. Les plafonds restent 200 fichiers,
+60 000 caractères par fichier et 180 000 caractères au total ; au-delà, le contenu est marqué
+tronqué ou non joint. Le script éditeur courant, la sélection et la dernière erreur de
+compilation ne sont joints que dans les contextes qui les autorisent. Voir
+`PAUL-ESPACES.md` et `NISMA_Ide/PAUL-ARCHITECTURE.md` pour le protocole cadre.
 
 Quand un niveau de réflexion est sélectionné :
 
@@ -196,7 +240,7 @@ PAUL peut se connecter à des serveurs **Model Context Protocol** en transport *
 par `nextCursor`, 10 pages au plus) et `tools/call`. Les ressources, prompts, échantillonnage et
 le transport Streamable HTTP/OAuth ne sont pas encore gérés.
 
-Configuration dans **Réglages → Assistant IA → Serveurs MCP (stdio)** (10 serveurs au plus) :
+Configuration dans **Réglages → Assistant IA → Serveurs MCP (stdio)** (32 serveurs au plus) :
 
 - **Nom** : 1 à 32 caractères, lettres/chiffres/`-`/`_`/`.` sans `__`, unique (sert au préfixe
   des outils) ;
@@ -209,15 +253,22 @@ Configuration dans **Réglages → Assistant IA → Serveurs MCP (stdio)** (10 s
   (dialogue) : installation de `uv`, exemples arXiv/PubMed/fetch/DuckDuckGo/Semantic Scholar/
   Brave, dépannage et sécurité ;
 - une liste déroulante **Serveur MCP prêt à l'emploi** (`GET /api/mcp/presets`) propose
-  « Personnalisé » (saisie manuelle) ou les modèles `fetch`, `arxiv`, `pubmed`, `ddg`,
-  `semantic-scholar`, `brave-search` : le clic sur « Ajouter ce serveur MCP » crée un élément
-  prérempli (nom, icône, commande `uvx`/`npx` résolue sur la machine, arguments) à tester puis
-  enregistrer ; tout serveur **personnalisé enregistré** rejoint aussi cette liste
-  (`saved:<nom>`, icône et configuration conservées) ;
+  « Personnalisé » (saisie manuelle), les modèles historiques `fetch`, `arxiv`, `pubmed`,
+  `ddg`, `semantic-scholar`, `brave-search`, et les connecteurs scientifiques intégrés
+  (`crossref`, `hal`, `github`, `gitlab`, `europe-pmc`, `openalex`, `zotero`, `uniprot`,
+  `swissprot`, `chebi`, `biomodels`, `reactome`, `python`, `r`, `julia`, `cpp`, `dotnet`,
+  `google-drive`, `icloud`) : le clic sur « Ajouter ce serveur MCP » crée un élément prérempli
+  (nom, icône, commande résolue sur la machine, arguments) à tester puis enregistrer ; tout
+  serveur **personnalisé enregistré** rejoint aussi cette liste (`saved:<nom>`, icône et
+  configuration conservées) ;
 - dans l'onglet **Assistant**, le bouton **« Brancher tous les MCP »** (`Plug all MCP`,
-  `POST /api/mcp/connect`) démarre et branche tous les serveurs MCP activés, puis affiche le
-  nombre de serveurs/outils disponibles et les éventuelles erreurs (les serveurs désactivés
-  sont ignorés et comptés) ;
+  `POST /api/mcp/connect`, en-tête `X-Paul-Connect: confirmed`) demande confirmation, démarre
+  et branche tous les serveurs MCP activés, puis affiche le nombre de serveurs/outils
+  disponibles et les éventuelles erreurs (les serveurs désactivés sont ignorés et comptés).
+  Les **serveurs personnalisés** sont branchés comme les préréglages et leurs outils sont
+  présentés au modèle ; les préréglages intégrés limitent leurs outils à la consultation ou
+  au calcul isolé (`McpManager.Approved`). Chaque appel MCP reste soumis à la confirmation
+  et aux permissions du projet ;
 - **Commande** et **arguments** (un argument par ligne, sans passer par un shell ; 64 arguments
   au plus) ;
 - **Activé** : un serveur désactivé n'est ni lancé ni exposé.
@@ -233,8 +284,9 @@ Endpoints et délais :
 
 - `POST /api/mcp/test` (corps = `{name, command, arguments, enabled}`) → démarre le serveur,
   renvoie `{ok, protocolVersion, serverName, tools:[{name, description}]}` et l'arrête ;
-- `POST /api/mcp/call` (corps = `{name: "mcp__serveur__outil", arguments: "{\"...\": ...}"}`)
-  → `{ok, content, isError}` ;
+- `POST /api/mcp/call` (corps = `{name: "mcp__serveur__outil", arguments: "{\"...\": ...}", project?, confirmed?}`)
+  → `{ok, content, isError}` ; l'outil doit être branché (`Connected`), autorisé pour le projet
+  et confirmé quand la politique du projet l'exige ;
 - démarrage/`initialize` 60 s (premier lancement `npx`/`uvx` compris), `tools/list` 20 s,
   `tools/call` 60 s ; les erreurs d'un serveur
   sont journalisées sans empêcher l'utilisation des autres outils ; l'arrêt de PAUL tue les
@@ -242,23 +294,31 @@ Endpoints et délais :
 
 Sécurité : un serveur MCP stdio est un **programme local arbitraire** exécuté avec les droits de
 l'utilisateur. Ne déclarer que des commandes de confiance ; aucun serveur n'est activé par
-défaut ; les arguments sont transmis directement (pas d'interprétation shell) ; les variables
-d'environnement sont héritées de PAUL (pour une clé d'API de serveur MCP, utiliser un script
-lanceur ou l'environnement de PAUL, pas un champ de réglage). Les sorties des serveurs MCP sont
-des données non fiables pour le modèle (comme tout contenu web).
+défaut ; les arguments sont transmis directement (pas d'interprétation shell). Le processus
+enfant ne reçoit pas tout l'environnement de PAUL : seuls les variables de base et les
+variables utiles au fournisseur choisi (`PAUL_ZOTERO_*`, `PAUL_OPENALEX_KEY`, `NCBI_*`,
+`SEMANTIC_SCHOLAR_API_KEY`, `PAUL_GOOGLE_DRIVE_DIR`, `PAUL_ICLOUD_DIR`, `PAUL_SCIENCE_IMAGE`)
+lui sont transmises. Les serveurs personnalisés restent autorisés après branchement explicite
+mais leurs outils, comme ceux des préréglages, passent par les permissions et confirmations
+du projet. Les sorties des serveurs MCP sont des données non fiables pour le modèle (comme
+tout contenu web). Les scripts livrés (`assistant_mcp.py`, `science.py`,
+`pty_bridge.py`, `codex-reply.schema.json`) sont résolus depuis le répertoire du service et
+non depuis le répertoire courant, pour fonctionner quel que soit le lanceur.
 
 Tests : `NISMA_Ide/tests/verify_mcp.py` avec `tests/fake_mcp_server.py` (déclaration, validation
-des noms, test, `tools/list`, `tools/call`, `isError`, `inputSchema` exposé au modèle, serveur
-désactivé, outil inconnu).
+des noms, test, `tools/list`, `tools/call`, `isError`, `inputSchema` exposé au modèle, serveurs
+personnalisés réautorisés avec confirmation, chemin de `assistant_mcp.py` résolu depuis la
+racine NISMA, serveur désactivé, outil inconnu).
 
 ## Tests
 
 - `NISMA_Ide/tests/verify_mcp.py` : client MCP stdio avec un faux serveur
-  (`tests/fake_mcp_server.py`) — réglages, test, appels, exposition des outils au modèle et
-  désactivation.
+  (`tests/fake_mcp_server.py`) — réglages, test, appels, exposition des outils au modèle,
+  serveurs personnalisés et désactivation. Le test est lancé depuis la racine NISMA pour
+  vérifier la résolution des scripts livrés.
 - `NISMA_Ide/tests/verify_assistant.py` : faux service OpenAI-compatible (modèles avec
   métadonnées, estimation par nom, clé refusée, `/models` en 404 puis repli Chat Completions),
   enregistrement du niveau de réflexion (valide/invalide), détection, test de connexion,
-  envoi avec projet complet et vérification du payload amont (`reasoning_effort`, absence de
-  `temperature`, contexte projet).
+  politique lecture seule par défaut / lecture-écriture, contexte sélectionné et vérification
+  du payload amont (`reasoning_effort`, absence de `temperature`, contexte projet).
 - `verify_standalone_settings.py` couvre toujours les réglages, la clé et les permissions.

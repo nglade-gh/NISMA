@@ -19,6 +19,6 @@
     <ProjectReference Include="..\NISMA_Core\NISMA_Core.csproj" />
   </ItemGroup>
   <ItemGroup>
-    <None Update="assistant_mcp.py;science.py;pty_bridge.py" CopyToPublishDirectory="PreserveNewest" />
+    <None Update="assistant_mcp.py;science.py;pty_bridge.py;codex-reply.schema.json" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
   </ItemGroup>
 </Project>

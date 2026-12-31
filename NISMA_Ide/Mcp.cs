@@ -548,7 +548,7 @@ public static class McpPresets
                     "--brave-api-key-file", braveKey,
                 }, true),
         };
-        var script = Path.GetFullPath("assistant_mcp.py");
+        var script = Program.BundledFile("assistant_mcp.py");
         var python = Environment.GetEnvironmentVariable("PAUL_PYTHON") ??
             FindExecutable("python3") ?? FindExecutable("python") ?? (OperatingSystem.IsWindows()?"python.exe":"python3");
         foreach (var (id, icon, title, description) in new[]
@@ -646,9 +646,11 @@ public sealed class McpManager : IAsyncDisposable
         var preset = McpPresets.All().FirstOrDefault(p =>
             (p.Command == config.Command || Path.GetFileName(p.Command) == config.Command) &&
             p.Arguments.SequenceEqual(config.Arguments ?? new()));
-        // Consultation ou calcul isolé uniquement. Une commande personnalisée peut être testée
-        // manuellement mais ne devient pas un moyen de parcourir le disque.
-        return preset?.Id switch
+        // Les préréglages intégrés sont limités à leurs outils autorisés. Un serveur
+        // personnalisé est un programme local choisi et branché explicitement par
+        // l'utilisateur : ses outils restent disponibles (avec confirmation) comme avant.
+        if (preset is null) return true;
+        return preset.Id switch
         {
             "google-drive" or "icloud" => name is "list_folder" or "read_text",
             "crossref" or "hal" or "github" or "gitlab" or "europe-pmc" or "openalex" or "zotero" or
@@ -752,7 +754,7 @@ public sealed class McpManager : IAsyncDisposable
         var seen = new HashSet<string>(StringComparer.Ordinal);
         foreach (var config in configs)
         {
-            if (!(config.Enabled ?? true) || !IsPreset(config)) continue;
+            if (!(config.Enabled ?? true)) continue;
             try
             {
                 var session = await GetSessionAsync(config, cancellationToken);
@@ -797,7 +799,7 @@ public sealed class McpManager : IAsyncDisposable
             var failures = new List<string>();
             foreach (var config in configs)
             {
-                if (!(config.Enabled ?? true) || !IsPreset(config)) continue;
+                if (!(config.Enabled ?? true)) continue;
                 var serverName = config.Name ?? "mcp";
                 try
                 {
