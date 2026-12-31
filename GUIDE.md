@@ -1,9 +1,12 @@
 # NISMA — guide du modélisateur
 
 > **Langage NISMA en mode legacy.** Ce langage ne doit pas être modifié par
-> d'autres auteurs que Nicolas Glade, y compris par une IA ou un agent :
-> voir [`NOTICE-LANGAGE.md`](NOTICE-LANGAGE.md). Toute évolution du langage
-> doit être autorisée et validée par Nicolas Glade.
+> d'autres auteurs que Nicolas Glade, y compris par une IA ou un agent : voir
+> [`NOTICE-LANGAGE.md`](NOTICE-LANGAGE.md). Un collaborateur extérieur ou une
+> IA peut créer une branche et ouvrir une pull request vers `master` (NISMA)
+> ou `main` (NetBioDyn Forever), mais ne peut pas pousser ni fusionner sur ces
+> branches protégées. Toute évolution du langage doit être autorisée et
+> validée par Nicolas Glade.
 
 Ce guide décrit le langage NISMA tel qu'il est **aujourd'hui implémenté**, pas tel qu'il
 devrait être un jour. Chaque exemple de ce document a été compilé et exécuté.

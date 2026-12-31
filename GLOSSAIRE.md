@@ -1,7 +1,10 @@
 # Glossaire des commandes
 
 > **Langage NISMA en mode legacy** : ne pas modifier le langage ; voir
-> [`NOTICE-LANGAGE.md`](NOTICE-LANGAGE.md).
+> [`NOTICE-LANGAGE.md`](NOTICE-LANGAGE.md). Un collaborateur extérieur ou une IA
+> peut créer une branche et ouvrir une pull request vers `master` (NISMA) ou
+> `main` (NetBioDyn Forever), sans pouvoir pousser ni fusionner sur ces
+> branches protégées.
 
 Une entrée par mot du langage, dans l'ordre alphanumérique : d'abord les symboles et les
 sections, puis les mots de A à Z. Chaque entrée donne la syntaxe exacte, ce que la commande
