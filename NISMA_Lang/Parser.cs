@@ -37,6 +37,12 @@ public sealed class Parser
                 continue;
             }
 
+            if (item.Section == Section.Model && item.Text == "##")
+            {
+                script.ReactionBlocks.Add(ParseReactionBlock(item));
+                continue;
+            }
+
             if (item.Section == Section.Systems)
             {
                 ParseSystemItem(item, script);
@@ -215,7 +221,8 @@ public sealed class Parser
 
         if (head.Is("agent"))
         {
-            var name = ExpectWord(tokens, 1, line);
+            var name = ExpectName(tokens, 1, line);
+            if (string.IsNullOrWhiteSpace(name)) throw new ScriptException(line, "nom d'agent vide");
 
             if (tokens.Count > 2 && tokens[2].Is("<"))
                 throw new ScriptException(line,
@@ -273,6 +280,12 @@ public sealed class Parser
             for (var i = index; i < tokens.Count; i++)
             {
                 var key = tokens[i].Text.ToLowerInvariant();
+                if (key == "directions")
+                {
+                    if (attributes.ContainsKey(key)) throw new ScriptException(line, "directions répétées");
+                    attributes[key] = string.Join(" ", ReadDirections(tokens, i + 1, line));
+                    break;
+                }
                 if (key == "walls")
                 {
                     attributes["walls"] = "yes";
@@ -929,6 +942,216 @@ public sealed class Parser
     // -----------------------------------------------------------------------
     // model
     // -----------------------------------------------------------------------
+
+    private static List<string> ReadDirections(List<Tok> tokens, int start, int line)
+    {
+        if (start >= tokens.Count) throw new ScriptException(line, "direction attendue");
+        var result = new List<string>();
+        for (var i = start; i < tokens.Count; i++)
+        {
+            var word = ExpectWord(tokens, i, line);
+            var direction = Compiler.Directions8.FirstOrDefault(d => d.Equals(word, StringComparison.OrdinalIgnoreCase));
+            if (direction is null) throw new ScriptException(line, $"direction inconnue « {word} »");
+            if (result.Contains(direction)) throw new ScriptException(line, $"direction répétée « {word} »");
+            result.Add(direction);
+        }
+        return result;
+    }
+
+    private static ReactionSite ParseSite(List<Tok> tokens, int line, bool main)
+    {
+        AgentRef Agent(int i)
+        {
+            var token = Expect(tokens, i, line, "un agent ou -1");
+            if (token.Kind != TokKind.Number) return new AgentRef(null, ExpectName(tokens, i, line));
+            if (token.Number < -1 || token.Number > int.MaxValue || token.Number != Math.Truncate(token.Number))
+                throw new ScriptException(line, "identifiant d'agent invalide");
+            return new AgentRef((int)token.Number, null);
+        }
+
+        var reactant = Agent(1);
+        if (tokens.Count < 4 || !tokens[2].Is("->"))
+            throw new ScriptException(line, "attendu : réactif -> produit");
+        var product = Agent(3);
+        var cursor = 4;
+        int? source = main && reactant.Id != -1 ? 0 : null;
+        if (cursor < tokens.Count && tokens[cursor].Is("source"))
+        {
+            var index = ExpectInt(tokens, ++cursor, line);
+            if (index < -1) throw new ScriptException(line, "source invalide");
+            source = index == -1 ? null : index;
+            cursor++;
+        }
+        List<string>? directions = null;
+        if (!main && cursor < tokens.Count && tokens[cursor].Is("directions"))
+            directions = ReadDirections(tokens, cursor + 1, line);
+        else
+            EnsureEnd(tokens, cursor, line, tokens[0].Text);
+        return new ReactionSite(line, reactant, product, source, directions);
+    }
+
+    private static string NormalizeCountOperator(List<Tok> tokens, ref int cursor, int line)
+    {
+        if (cursor >= tokens.Count) throw new ScriptException(line, "opérateur de count attendu");
+        var token = tokens[cursor++];
+        if (token.Is("is") || token.Is("=") || token.Is("=="))
+        {
+            if (cursor < tokens.Count && tokens[cursor].Is("not"))
+            {
+                cursor++;
+                return "!=";
+            }
+            return "=";
+        }
+        if (token.Is("!=") || token.Is("<>") || token.Is("<") || token.Is("<=") ||
+            token.Is(">") || token.Is(">="))
+            return token.Text;
+        throw new ScriptException(line, $"opérateur de count inconnu « {token.Text} »");
+    }
+
+    private static ReactionCount ParseCountLine(List<Tok> tokens, int line)
+    {
+        var token = Expect(tokens, 1, line, "un agent, -1 ou -2");
+        AgentRef agent;
+        if (token.Kind == TokKind.Number)
+        {
+            if (token.Number < -2 || token.Number > int.MaxValue || token.Number != Math.Truncate(token.Number))
+                throw new ScriptException(line, "identifiant de comptage invalide");
+            agent = new AgentRef((int)token.Number, null);
+        }
+        else
+        {
+            if (token.Is("any") || token.Is("all"))
+                agent = new AgentRef(-1, null);
+            else if (token.Is("empty") || token.Is("nothing"))
+                agent = new AgentRef(-2, null);
+            else
+                agent = new AgentRef(null, ExpectName(tokens, 1, line));
+        }
+        var cursor = 2;
+        var op = NormalizeCountOperator(tokens, ref cursor, line);
+        var value = ExpectInt(tokens, cursor++, line);
+        EnsureEnd(tokens, cursor, line, "count");
+        return new ReactionCount(line, agent, op, value);
+    }
+
+    private static ReactionTransfer ParseTransferLine(List<Tok> tokens, int line)
+    {
+        if (tokens.Count < 4)
+            throw new ScriptException(line, "attendu : transfer PROPRIÉTÉ copy|transfer|add|sub SOURCE [to PRODUIT]");
+        var property = ExpectName(tokens, 1, line);
+        var operation = ExpectWord(tokens, 2, line).ToLowerInvariant();
+        if (operation is not ("copy" or "transfer" or "add" or "sub"))
+            throw new ScriptException(line, "opération de transfert inconnue (copy, transfer, add ou sub)");
+        var source = ExpectInt(tokens, 3, line);
+        if (source < 1) throw new ScriptException(line, "source de transfert invalide (1 = centre, 2.. = voisins)");
+        var cursor = 4;
+        int? target = null;
+        if (cursor < tokens.Count && (tokens[cursor].Is("to") || tokens[cursor].Is("vers")))
+        {
+            target = ExpectInt(tokens, cursor + 1, line);
+            if (target < 1) throw new ScriptException(line, "produit cible invalide (1 = centre, 2.. = réactions)");
+            cursor += 2;
+        }
+        EnsureEnd(tokens, cursor, line, "transfer");
+        return new ReactionTransfer(line, property, operation, source, target);
+    }
+
+    private ReactionBlock ParseReactionBlock(LogicalItem header)
+    {
+        var words = Tokenize(header.Line, header.Group!);
+        var pos = 1;
+        int? id = words.Count > 1 && words[1].Kind == TokKind.Number
+            ? ExpectNonNegativeInt(words, pos++, header.Line) : null;
+        var name = ExpectString(words, pos++, header.Line);
+        if (string.IsNullOrWhiteSpace(name)) throw new ScriptException(header.Line, "nom de comportement vide");
+        EnsureEnd(words, pos, header.Line, "behaviour");
+        ReactionSite? main = null;
+        var neighbours = new List<ReactionSite>();
+        double? probability = null;
+        var enabled = true;
+        var enabledSet = false;
+        string? description = null;
+        string? formula = null;
+        var actions = new List<string>();
+        var counts = new List<ReactionCount>();
+        var transfers = new List<ReactionTransfer>();
+        _pos++;
+        while (!AtEnd && Current.Section == Section.Model && Current.Group == header.Group && Current.Text != "##")
+        {
+            var line = Current.Line;
+            var tokens = Tokenize(line, Current.Text);
+            switch (tokens[0].Text)
+            {
+                case "enabled":
+                    if (enabledSet) throw new ScriptException(line, "enabled répété");
+                    if (tokens.Count != 2 || !(tokens[1].Is("yes") || tokens[1].Is("no") ||
+                                              tokens[1].Is("true") || tokens[1].Is("false")))
+                        throw new ScriptException(line, "attendu : enabled yes|no");
+                    enabled = tokens[1].Is("yes") || tokens[1].Is("true");
+                    enabledSet = true;
+                    break;
+                case "description":
+                    if (description is not null) throw new ScriptException(line, "description répétée");
+                    description = ExpectString(tokens, 1, line);
+                    EnsureEnd(tokens, 2, line, "description");
+                    break;
+                case "formula":
+                    if (formula is not null) throw new ScriptException(line, "formula répétée");
+                    formula = ExpectString(tokens, 1, line);
+                    EnsureEnd(tokens, 2, line, "formula");
+                    break;
+                case "actions":
+                    actions.Add(ExpectString(tokens, 1, line));
+                    EnsureEnd(tokens, 2, line, "actions");
+                    break;
+                case "count":
+                    counts.Add(ParseCountLine(tokens, line));
+                    break;
+                case "transfer":
+                case "transfers":
+                    transfers.Add(ParseTransferLine(tokens, line));
+                    break;
+                case "main":
+                    if (main is not null) throw new ScriptException(line, "main répété");
+                    main = ParseSite(tokens, line, true);
+                    break;
+                case "neighbour":
+                    if (neighbours.Count == 8) throw new ScriptException(line, "huit voisins au maximum");
+                    neighbours.Add(ParseSite(tokens, line, false));
+                    break;
+                case "probability":
+                    if (probability.HasValue) throw new ScriptException(line, "probabilité répétée");
+                    probability = ExpectNumber(tokens, 1, line);
+                    if (probability is < 0 or > 1) throw new ScriptException(line, "probabilité hors de [0,1]");
+                    EnsureEnd(tokens, 2, line, "probability");
+                    break;
+                default:
+                    throw new ScriptException(line,
+                        "attendu dans behaviour : enabled, probability, description, formula, actions, count, main, neighbour ou transfer");
+            }
+            _pos++;
+        }
+        if (main is null) throw new ScriptException(header.Line, "ligne main manquante");
+        var reactiveCount = neighbours.Count + 1;
+        foreach (var site in neighbours.Prepend(main))
+        {
+            if (site.Source is not int source) continue;
+            if (source > neighbours.Count)
+                throw new ScriptException(site.Line, "source hors du comportement");
+            if ((source == 0 ? main : neighbours[source - 1]).Reactant.Id == -1)
+                throw new ScriptException(site.Line, "une case vide ne peut pas transmettre un âge");
+        }
+        foreach (var transfer in transfers)
+        {
+            if (transfer.SourceReactive > reactiveCount)
+                throw new ScriptException(transfer.Line, "source de transfert hors du comportement");
+            if (transfer.TargetProduct is int target && target > reactiveCount)
+                throw new ScriptException(transfer.Line, "produit cible hors du comportement");
+        }
+        return new ReactionBlock(header.Line, id, name, probability ?? 1, enabled, description, formula,
+            actions, counts, transfers, main, neighbours, header.Labels);
+    }
 
     private void ParseModelItem(LogicalItem item, List<Tok> tokens, Script script)
     {
@@ -1654,7 +1877,7 @@ public sealed class Parser
         if (tokens[0].Kind == TokKind.Number)
         {
             var count = ExpectInt(tokens, 0, line);
-            var agent = ExpectWord(tokens, 1, line);
+            var agent = ExpectName(tokens, 1, line);
             if (tokens.Count < 3 || !tokens[2].Is("random"))
                 throw new ScriptException(line, "attendu « random » après le nom de l'agent");
             EnsureEnd(tokens, 3, line, "état initial");
@@ -1761,7 +1984,7 @@ public sealed class Parser
 
     /// <summary>Attributs de présentation acceptés après « with » : ils terminent la clause.</summary>
     private static readonly HashSet<string> AgentAttributeNames = new(StringComparer.Ordinal)
-        { "mob", "life", "icon", "size", "desc", "walls" };
+        { "mob", "life", "icon", "size", "desc", "walls", "directions" };
 
     /// <summary>
     /// Lit la liste de `with` : un mot seul est un tag, un mot suivi d'un nombre est une

@@ -25,7 +25,7 @@ public sealed class CompilationResult
 /// </summary>
 public sealed class Compiler
 {
-    private static readonly string[] Directions8 =
+    internal static readonly string[] Directions8 =
         { "Left", "Up", "Right", "Down", "LeftUp", "RightUp", "RightDown", "LeftDown" };
 
     private static readonly string[] Directions4 = { "Left", "Up", "Right", "Down" };
@@ -538,6 +538,9 @@ public sealed class Compiler
             {
                 case "mob":
                     grain.MovementProbability = (float)Parse(value);
+                    break;
+                case "directions":
+                    grain.AllowedDirection = value.Split(' ').ToList();
                     break;
                 case "life":
                     grain.HalfLife = (int)Parse(value);
@@ -1106,11 +1109,111 @@ public sealed class Compiler
     // Comportements
     // -----------------------------------------------------------------------
 
+    private void AddReactionBlock(NISMA_Core.Model root, ReactionBlock block)
+    {
+        var index = root.Behaviours.Count;
+        if (block.Id is int expected && expected != index)
+            throw new ScriptException(block.Line, $"identifiant de comportement attendu : {index}");
+
+        int? Resolve(AgentRef agent, int line)
+        {
+            if (agent.Id is not int id) return ConcreteGrain(agent.Name!, line).Id;
+            if (id == -1) return null;
+            if (id < 0 || id >= root.Grains.Count)
+                throw new ScriptException(line, $"agent inconnu : {id}");
+            return id;
+        }
+
+        // Une seule décision de probabilité pour le centre et tous ses voisins.
+        // L'ordre des lignes est significatif : source 1 désigne le premier voisin.
+        var main = block.Main;
+        var reactions = block.Neighbours.Select(site =>
+            new Reaction(Resolve(site.Reactant, site.Line), Resolve(site.Product, site.Line))
+            {
+                SourceReactive = site.Source,
+                AllowedDirection = site.Directions?.ToList(),
+            }).ToList();
+        var behaviour = new Behaviour(block.Name, Resolve(main.Reactant, main.Line),
+            Resolve(main.Product, main.Line), main.Source)
+        {
+            Id = index == 0 ? null : index,
+            Probability = block.Probability == 1 ? null : (float)block.Probability,
+            Enabled = block.Enabled ? null : false,
+            Description = string.IsNullOrWhiteSpace(block.Description) ? null : block.Description,
+            Formula = string.IsNullOrWhiteSpace(block.Formula) ? null : block.Formula,
+            Actions = block.Actions.Count == 0 ? null : string.Join("; ", block.Actions),
+            Reaction = reactions.Count == 0 ? null : reactions,
+        };
+
+        if (block.Counts.Count > 0)
+        {
+            var predicates = new List<AgentCountPredicate>();
+            foreach (var count in block.Counts)
+            {
+                int grainId;
+                if (count.Agent.Id is int id)
+                {
+                    if (id < 0)
+                    {
+                        if (id is not (-1 or -2))
+                            throw new ScriptException(count.Line, "identifiant de comptage invalide");
+                        grainId = id;
+                    }
+                    else
+                    {
+                        if (id >= root.Grains.Count)
+                            throw new ScriptException(count.Line, $"agent inconnu : {id}");
+                        grainId = id;
+                    }
+                }
+                else
+                {
+                    grainId = ConcreteGrain(count.Agent.Name!, count.Line).Id;
+                }
+                predicates.Add(new AgentCountPredicate(grainId, OperatorName(count.Op), count.Value));
+            }
+            behaviour.AgentCountPredicates = predicates;
+        }
+
+        foreach (var transfer in block.Transfers)
+        {
+            var compiled = new PropertyTransfer
+            {
+                Property = transfer.Property.Equals("age", StringComparison.OrdinalIgnoreCase)
+                    ? null : transfer.Property,
+                Operation = transfer.Operation == "copy" ? null : transfer.Operation,
+                SourceReactive = transfer.SourceReactive == 1 ? null : transfer.SourceReactive,
+            };
+            if (transfer.TargetProduct is null or 1)
+            {
+                behaviour.Transfers ??= new List<PropertyTransfer>();
+                behaviour.Transfers.Add(compiled);
+            }
+            else
+            {
+                var reactionIndex = transfer.TargetProduct.Value - 2;
+                if (reactionIndex < 0 || reactionIndex >= reactions.Count)
+                    throw new ScriptException(transfer.Line, "produit cible hors du comportement");
+                reactions[reactionIndex].Transfers ??= new List<PropertyTransfer>();
+                reactions[reactionIndex].Transfers!.Add(compiled);
+            }
+        }
+
+        root.Behaviours.Add(behaviour);
+        RegisterLabelMember(block.Labels, "B", index);
+        _audit.Add((block.Line, $"behaviour « {block.Name} » → B{index}, {block.Neighbours.Count} voisin(s)"));
+    }
+
     private void AddBehaviours(NISMA_Core.Model root)
     {
-        var index = 0;
+        // Les règles naturelles peuvent se développer en plusieurs comportements.
+        // Conserver l'ordre du script et calculer les identifiants après expansion.
+        var blocks = new Queue<ReactionBlock>(_script.ReactionBlocks);
         foreach (var rule in _script.Rules)
         {
+            while (blocks.TryPeek(out var block) && block.Line < rule.Line)
+                AddReactionBlock(root, blocks.Dequeue());
+            var index = root.Behaviours.Count;
             var subjects = ConcreteSet(rule.Subject!, rule.Line);
             if (subjects.Count == 0)
                 throw new ScriptException(rule.Line, $"aucun agent concret pour « {rule.Subject} »");
@@ -1173,6 +1276,7 @@ public sealed class Compiler
                 index++;
             }
         }
+        foreach (var block in blocks) AddReactionBlock(root, block);
     }
 
     private static string DefaultName(Rule rule, TypeInfo subject) => rule.Kind switch

@@ -1,5 +1,8 @@
 # Glossaire des commandes
 
+> **Langage NISMA en mode legacy** : ne pas modifier le langage ; voir
+> [`NOTICE-LANGAGE.md`](NOTICE-LANGAGE.md).
+
 Une entrée par mot du langage, dans l'ordre alphanumérique : d'abord les symboles et les
 sections, puis les mots de A à Z. Chaque entrée donne la syntaxe exacte, ce que la commande
 produit, et le piège ordinaire.
@@ -559,3 +562,25 @@ Dans une action de label, exclut des sous-labels de la cible : `deactivate @simu
 Coordonnée verticale de la case de l'agent, en condition de comportement : `y == 1`, `y > 0`.
 Voir `x`. `z` existe pour la troisième dimension.
 
+## Bloc mécanique `## behaviour`
+
+`## behaviour [numéro] "Nom"` dans `# model` déclare un comportement simultané
+mécanique (voir `GUIDE.md` §4bis et `LANGAGE.md` §14). Lignes reconnues dans
+le bloc :
+
+- `enabled yes|no` : activation (défaut `yes`) ;
+- `probability 0..1` : probabilité commune du comportement (défaut `1`) ;
+- `description "…"` : description libre ;
+- `formula "…"` et `actions "…"` : texte NetBioDyn recopié tel quel ;
+- `count AGENT OPÉRATEUR N` : comptage de voisins (`is`, `is not`, `<`, `<=`,
+  `>`, `>=` ; `-1` tous les voisins occupés, `-2` cases vides) ;
+- `main AGENT -> AGENT [source N]` : ligne principale obligatoire ;
+- `neighbour AGENT -> AGENT [source N] [directions …]` : jusqu'à huit lignes
+  voisines ; `-1` désigne une case vide ;
+- `source 0|1|…|-1` : héritage d'âge historique (0 = centre, 1.. = voisins) ;
+- `directions left|up|right|down|leftUp|rightUp|rightDown|leftDown` : limite
+  les positions d'un voisin ou la mobilité d'un agent ;
+- `transfer` (ou `transfers`) `PROPRIÉTÉ copy|transfer|add|sub SOURCE [to
+  PRODUIT]` : clé `transfers` du `.nbd2` (SOURCE 1-based : 1 = centre ;
+  PRODUIT 1-based : 1 = produit principal, 2.. = produits des voisins ;
+  omis = produit de la ligne).
