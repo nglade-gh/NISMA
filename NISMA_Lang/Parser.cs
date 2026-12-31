@@ -37,6 +37,12 @@ public sealed class Parser
                 continue;
             }
 
+            if (item.Section == Section.Model && item.Text == "##")
+            {
+                script.ReactionBlocks.Add(ParseReactionBlock(item));
+                continue;
+            }
+
             if (item.Section == Section.Systems)
             {
                 ParseSystemItem(item, script);
@@ -215,7 +221,8 @@ public sealed class Parser
 
         if (head.Is("agent"))
         {
-            var name = ExpectWord(tokens, 1, line);
+            var name = ExpectName(tokens, 1, line);
+            if (string.IsNullOrWhiteSpace(name)) throw new ScriptException(line, "nom d'agent vide");
 
             if (tokens.Count > 2 && tokens[2].Is("<"))
                 throw new ScriptException(line,
@@ -273,6 +280,12 @@ public sealed class Parser
             for (var i = index; i < tokens.Count; i++)
             {
                 var key = tokens[i].Text.ToLowerInvariant();
+                if (key == "directions")
+                {
+                    if (attributes.ContainsKey(key)) throw new ScriptException(line, "directions répétées");
+                    attributes[key] = string.Join(" ", ReadDirections(tokens, i + 1, line));
+                    break;
+                }
                 if (key == "walls")
                 {
                     attributes["walls"] = "yes";
@@ -929,6 +942,103 @@ public sealed class Parser
     // -----------------------------------------------------------------------
     // model
     // -----------------------------------------------------------------------
+
+    private static List<string> ReadDirections(List<Tok> tokens, int start, int line)
+    {
+        if (start >= tokens.Count) throw new ScriptException(line, "direction attendue");
+        var result = new List<string>();
+        for (var i = start; i < tokens.Count; i++)
+        {
+            var word = ExpectWord(tokens, i, line);
+            var direction = Compiler.Directions8.FirstOrDefault(d => d.Equals(word, StringComparison.OrdinalIgnoreCase));
+            if (direction is null) throw new ScriptException(line, $"direction inconnue « {word} »");
+            if (result.Contains(direction)) throw new ScriptException(line, $"direction répétée « {word} »");
+            result.Add(direction);
+        }
+        return result;
+    }
+
+    private static ReactionSite ParseSite(List<Tok> tokens, int line, bool main)
+    {
+        AgentRef Agent(int i)
+        {
+            var token = Expect(tokens, i, line, "un agent ou -1");
+            if (token.Kind != TokKind.Number) return new AgentRef(null, ExpectName(tokens, i, line));
+            if (token.Number < -1 || token.Number > int.MaxValue || token.Number != Math.Truncate(token.Number))
+                throw new ScriptException(line, "identifiant d'agent invalide");
+            return new AgentRef((int)token.Number, null);
+        }
+
+        var reactant = Agent(1);
+        if (tokens.Count < 4 || !tokens[2].Is("->"))
+            throw new ScriptException(line, "attendu : réactif -> produit");
+        var product = Agent(3);
+        var cursor = 4;
+        int? source = main && reactant.Id != -1 ? 0 : null;
+        if (cursor < tokens.Count && tokens[cursor].Is("source"))
+        {
+            var index = ExpectInt(tokens, ++cursor, line);
+            if (index < -1) throw new ScriptException(line, "source invalide");
+            source = index == -1 ? null : index;
+            cursor++;
+        }
+        List<string>? directions = null;
+        if (!main && cursor < tokens.Count && tokens[cursor].Is("directions"))
+            directions = ReadDirections(tokens, cursor + 1, line);
+        else
+            EnsureEnd(tokens, cursor, line, tokens[0].Text);
+        return new ReactionSite(line, reactant, product, source, directions);
+    }
+
+    private ReactionBlock ParseReactionBlock(LogicalItem header)
+    {
+        var words = Tokenize(header.Line, header.Group!);
+        var pos = 1;
+        int? id = words.Count > 1 && words[1].Kind == TokKind.Number
+            ? ExpectNonNegativeInt(words, pos++, header.Line) : null;
+        var name = ExpectString(words, pos++, header.Line);
+        if (string.IsNullOrWhiteSpace(name)) throw new ScriptException(header.Line, "nom de comportement vide");
+        EnsureEnd(words, pos, header.Line, "behaviour");
+        ReactionSite? main = null;
+        var neighbours = new List<ReactionSite>();
+        double? probability = null;
+        _pos++;
+        while (!AtEnd && Current.Section == Section.Model && Current.Group == header.Group && Current.Text != "##")
+        {
+            var line = Current.Line;
+            var tokens = Tokenize(line, Current.Text);
+            switch (tokens[0].Text)
+            {
+                case "main":
+                    if (main is not null) throw new ScriptException(line, "main répété");
+                    main = ParseSite(tokens, line, true);
+                    break;
+                case "neighbour":
+                    if (neighbours.Count == 8) throw new ScriptException(line, "huit voisins au maximum");
+                    neighbours.Add(ParseSite(tokens, line, false));
+                    break;
+                case "probability":
+                    if (probability.HasValue) throw new ScriptException(line, "probabilité répétée");
+                    probability = ExpectNumber(tokens, 1, line);
+                    if (probability is < 0 or > 1) throw new ScriptException(line, "probabilité hors de [0,1]");
+                    EnsureEnd(tokens, 2, line, "probability");
+                    break;
+                default:
+                    throw new ScriptException(line, "attendu dans behaviour : main, neighbour ou probability");
+            }
+            _pos++;
+        }
+        if (main is null) throw new ScriptException(header.Line, "ligne main manquante");
+        foreach (var site in neighbours.Prepend(main))
+        {
+            if (site.Source is not int source) continue;
+            if (source > neighbours.Count)
+                throw new ScriptException(site.Line, "source hors du comportement");
+            if ((source == 0 ? main : neighbours[source - 1]).Reactant.Id == -1)
+                throw new ScriptException(site.Line, "une case vide ne peut pas transmettre un âge");
+        }
+        return new ReactionBlock(header.Line, id, name, probability ?? 1, main, neighbours, header.Labels);
+    }
 
     private void ParseModelItem(LogicalItem item, List<Tok> tokens, Script script)
     {
@@ -1654,7 +1764,7 @@ public sealed class Parser
         if (tokens[0].Kind == TokKind.Number)
         {
             var count = ExpectInt(tokens, 0, line);
-            var agent = ExpectWord(tokens, 1, line);
+            var agent = ExpectName(tokens, 1, line);
             if (tokens.Count < 3 || !tokens[2].Is("random"))
                 throw new ScriptException(line, "attendu « random » après le nom de l'agent");
             EnsureEnd(tokens, 3, line, "état initial");
@@ -1761,7 +1871,7 @@ public sealed class Parser
 
     /// <summary>Attributs de présentation acceptés après « with » : ils terminent la clause.</summary>
     private static readonly HashSet<string> AgentAttributeNames = new(StringComparer.Ordinal)
-        { "mob", "life", "icon", "size", "desc", "walls" };
+        { "mob", "life", "icon", "size", "desc", "walls", "directions" };
 
     /// <summary>
     /// Lit la liste de `with` : un mot seul est un tag, un mot suivi d'un nombre est une

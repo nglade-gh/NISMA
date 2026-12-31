@@ -992,6 +992,12 @@ n'ont pas réussi.
 
 ## 14. Niveau mécanique — la garantie de complétude
 
+Le compilateur prend en charge les réactions simultanées avec `## behaviour`,
+`main`, `neighbour`, `probability`, `source` et `directions`. Voir le
+[guide, §4bis](GUIDE.md#4bis-transformer-plusieurs-cases-en-une-seule-réaction)
+pour un exemple exécutable. Le reste de cette section décrit la syntaxe cible.
+L'exemple complet qui suit ne compile pas encore.
+
 Un mot par clé du format, aucune élégance recherchée. Il existe pour une seule raison :
 qu'aucun modèle existant ne soit inexprimable.
 
@@ -1177,8 +1183,8 @@ d'emploi. Deux scripts compilent et ont été vérifiés :
 
 - `IL2 in near` n'est pas compilé (les offsets `at (dx, dy)` et les comparaisons de champs le sont) : la formule équivalente existe, la forme naturelle
   attend son tour.
-- Le niveau mécanique (§14) est spécifié mais pas encore compilé ; c'est lui qui portera
-  la garantie de complétude, et son test est la conversion des 44 modèles de référence.
+- Les blocs de réactions simultanées du niveau mécanique (§14) compilent.
+  La conversion complète des 44 modèles de référence reste à vérifier.
 
 ## 17. Processus — proposition en cours d'essai
 

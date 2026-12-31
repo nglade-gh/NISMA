@@ -161,6 +161,15 @@ public sealed record Rule(
     IReadOnlyList<string> Actions,
     IReadOnlyList<string>? Labels = null);
 
+/// <summary>Une case d'un comportement simultané. -1 désigne une case vide.</summary>
+public readonly record struct AgentRef(int? Id, string? Name);
+
+public sealed record ReactionSite(int Line, AgentRef Reactant, AgentRef Product,
+    int? Source, IReadOnlyList<string>? Directions);
+
+public sealed record ReactionBlock(int Line, int? Id, string Name, double Probability,
+    ReactionSite Main, IReadOnlyList<ReactionSite> Neighbours, IReadOnlyList<string>? Labels);
+
 public sealed record ModifierDecl(int Line, string Trigger, int Period, Cond? Condition,
     IReadOnlyList<string> Actions, IReadOnlyList<string>? Labels = null);
 
@@ -324,6 +333,7 @@ public sealed class Script
 {
     public List<Declaration> Declarations { get; } = new();
     public List<Rule> Rules { get; } = new();
+    public List<ReactionBlock> ReactionBlocks { get; } = new();
     public List<ModifierDecl> Modifiers { get; } = new();
     public List<StartItem> Start { get; } = new();
     public List<LabelInfo> Labels { get; } = new();
