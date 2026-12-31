@@ -222,6 +222,42 @@ def main():
         check(status == 400 and "réflexion" in json.loads(body).get("error", ""),
               f"niveau de réflexion invalide refusé ({status})")
 
+        def access(path, payload):
+            return request("/api/" + path, method="POST", data=json.dumps(payload).encode(),
+                           headers={"Origin": base, "Content-Type": "application/json"})
+
+        fixture = temp / "models"
+        fixture.mkdir()
+        (fixture / "A.ni").write_text("# model")
+        (fixture / "link").symlink_to(temp, target_is_directory=True)
+        status, body = access("settings", {"home": str(fixture)})
+        check(status == 200 and not json.loads(body)["assistant"]["write"], "lecture seule au démarrage")
+        for path in ["..", "link", str(temp), ".hidden"]:
+            status, body = access("assistant/action", {"name":"list_home","path":path,"confirmed":True})
+            check(status == 403, "accès extérieur refusé")
+        project = "Demo"
+        (fixture / project).mkdir()
+        (fixture / project / "A.ni").write_text("# model")
+        op = {"name":"read_home","project":project,"path":"Demo/A.ni"}
+        status, body = access("assistant/action", op)
+        check(json.loads(body).get("confirm"), "accord pour un accès au Home")
+        status, body = access("assistant/action", dict(op,confirmed=True))
+        check(json.loads(body)["result"]["text"] == "# model", "lecture relative")
+        status, body = access("assistant/action", dict(op,path="A.ni",confirmed=True))
+        check(status == 403, "autre dossier non coché")
+        def options(**kw):
+            return access("workspace", {"project":project,"options":kw})
+        status, body = options(confirmation="none")
+        check(status == 200, "autorisation sans confirmation")
+        status, body = access("assistant/action", {"name":"edit_file","project":project,"path":"A.ni","confirmed":True})
+        check(status == 403, "lecture seule prioritaire")
+        status, body = options(write=True,confirmation="all")
+        check(status == 200, "lecture et écriture activées")
+        status, body = access("assistant/action", {"name":"list_files","project":project})
+        check(json.loads(body).get("confirm"), "confirmation de chaque exécution")
+        status, body = options(write=False,confirmation="critical")
+        check(status == 200, "retour aux réglages initiaux")
+
         # Détection des modèles et niveaux de réflexion.
         status, body = post_json("/api/assistant/models", {"url": mock_base + "/v1", "apiKey": "", "model": ""})
         data = json.loads(body)
@@ -291,21 +327,18 @@ def main():
         check(upstream.get("model") == "reasoner-x" and upstream.get("max_tokens") == 4096,
               "modèle et max_tokens transmis")
         tool_names = {tool["function"]["name"] for tool in upstream.get("tools", [])}
-        check({"compile_script", "list_files", "read_file", "open_file", "create_file",
-               "edit_file", "edit_editor", "create_folder", "delete_file", "terminal_run",
-               "list_docs", "search_docs", "read_doc"} <= tool_names,
-              f"outils déclarés ({sorted(tool_names)})")
+        check({"compile_script", "list_files", "read_file", "open_file", "list_home", "read_home","list_docs","search_docs","read_doc"} <= tool_names,
+              "outils de consultation déclarés")
+        check(not tool_names.intersection({"edit_file", "create_file", "terminal_run", "edit_editor",
+                                           "delete_file", "create_folder"}), "lecture seule par défaut")
         system_texts = [m["content"] for m in upstream["messages"] if m["role"] == "system"]
         context = "\n".join(system_texts)
         check("list_docs" in context and "NetBioDyn" in context,
               "prompt système annonce la documentation NISMA et NetBioDyn")
         check("Projet courant : Projet Test [ProjetTest]" in context, "en-tête du projet joint")
-        check("Descripteur de projet : ProjetTest.paul" in context, "descripteur annoncé")
-        check("Description : Description du projet test" in context, "description du projet jointe")
-        for expected in ("ProjetTest.paul", "test.ni", "notes.md", "photo.png",
-                         "<project id=\"ProjetTest\"", "# model", "Documentation du projet",
-                         "contenu non joint", "// éditeur courant"):
-            check(expected in context, f"contexte projet contient {expected!r}")
+        check("// éditeur courant" in context, "script actif joint")
+        for marker in ("notes.md","photo.png","Documentation du projet","<project id="):
+            check(marker not in context, "aucun document non coché")
 
         # Boucle d'appels d'outils : le modèle demande compile_script, le client renvoie le résultat.
         status, body = post_json("/api/assistant", {

@@ -106,7 +106,7 @@ def main():
 
     def post_json(path, payload):
         return request(path, method="POST", data=json.dumps(payload).encode(),
-                       headers={"Content-Type": "application/json"})
+                       headers={"Content-Type": "application/json", "Origin": base})
 
     demo = {"name": "demo", "icon": "🔬", "command": sys.executable,
             "arguments": [str(FAKE), "--pid-file", str(pid_file)], "enabled": True}
@@ -159,9 +159,12 @@ def main():
               custom_preset.get("command") == sys.executable,
               f"serveur MCP personnalisé ajouté aux préréglages ({custom_preset})")
         status, body = post_json("/api/mcp/connect", {})
+        check(status == 403, "branchement sans confirmation refusé")
+        status, body = request("/api/mcp/connect", method="POST", data=b"{}",
+            headers={"Origin":base, "X-Paul-Connect":"confirmed", "Content-Type":"application/json"})
         connected = json.loads(body)
-        check(status == 200 and connected.get("ok") is True and connected.get("tools", 0) >= 2 and
-              any(server.get("name") == "demo" and server.get("tools") >= 2
+        check(status == 200 and connected.get("ok") is True and connected.get("tools") == 0 and
+              any(server.get("name") == "demo" and server.get("tools") == 0
                   for server in (connected.get("servers") or [])),
               f"bouton Brancher tous les MCP ({connected})")
 
@@ -196,19 +199,17 @@ def main():
 
         status, body = post_json("/api/mcp/call", {
             "name": "mcp__demo__echo", "arguments": json.dumps({"text": "bonjour"})})
-        result = json.loads(body)
-        check(status == 200 and result.get("ok") is True and
-              result.get("content") == "echo: bonjour" and result.get("isError") is False,
-              f"appel tools/call echo ({result})")
-        status, body = post_json("/api/mcp/call", {
-            "name": "mcp__demo__fail", "arguments": "{}"})
-        result = json.loads(body)
-        check(status == 200 and result.get("ok") is True and result.get("content") == "boom" and
-              result.get("isError") is True, f"isError d'un outil MCP conservé ({result})")
-        status, body = post_json("/api/mcp/call", {
-            "name": "mcp__demo__inconnu", "arguments": "{}"})
-        check(status == 400 and "inconnu" in json.loads(body).get("error", "").lower(),
-              f"outil MCP inconnu refusé ({status})")
+        check(status == 403, "commande personnalisée non exposée au modèle")
+        status, body = post_json("/api/settings", {"mcpServers":[presets["crossref"]]})
+        check(status == 200, "préréglage Crossref")
+        status, body = request("/api/mcp/connect", method="POST", data=b"{}",
+            headers={"Origin":base, "X-Paul-Connect":"confirmed", "Content-Type":"application/json"})
+        check(status == 200 and json.loads(body)["tools"] == 1, "outil bibliographique branché")
+        call = {"name":"mcp__crossref__search", "arguments":json.dumps({"query":""})}
+        status, body = post_json("/api/mcp/call", call)
+        check(status == 403, "appel externe sans accord refusé")
+        status, body = post_json("/api/mcp/call", dict(call, confirmed=True))
+        check(status == 200 and json.loads(body)["isError"], "erreur de recherche transmise")
 
         UpstreamHandler.captured.clear()
         status, body = post_json("/api/assistant", {
@@ -222,10 +223,10 @@ def main():
                     if entry["path"].endswith("/chat/completions")]
         tools = (captured[-1]["json"].get("tools") or []) if captured else []
         by_name = {tool.get("function", {}).get("name"): tool for tool in tools}
-        check("mcp__demo__echo" in by_name and "compile_script" in by_name,
+        check("mcp__crossref__search" in by_name and "compile_script" in by_name,
               f"outils MCP exposés avec les outils PAUL ({sorted(by_name)[:8]})")
-        schema = (by_name.get("mcp__demo__echo") or {}).get("function", {}).get("parameters", {})
-        check(schema.get("properties", {}).get("text", {}).get("type") == "string",
+        schema = (by_name.get("mcp__crossref__search") or {}).get("function", {}).get("parameters", {})
+        check(schema.get("properties", {}).get("query", {}).get("type") == "string",
               "inputSchema MCP recopié")
 
         status, body = post_json("/api/settings", {
@@ -239,7 +240,7 @@ def main():
                     if entry["path"].endswith("/chat/completions")]
         tools = (captured[-1]["json"].get("tools") or []) if captured else []
         names = [tool.get("function", {}).get("name") for tool in tools]
-        check("mcp__demo__echo" not in names, "serveur MCP désactivé absent des outils")
+        check("mcp__crossref__search" not in names, "serveur MCP désactivé absent des outils")
 
         print(f"OK MCP : {checks} contrôles")
     finally:

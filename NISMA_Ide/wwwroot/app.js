@@ -652,6 +652,7 @@
     for (var j = 0; j < tabs.length; j++) {
       tabs[j].classList.toggle('active', tabs[j].id === 'tab-' + name);
     }
+    if (name === 'git') gitAction('status');
     if (name === 'help') loadHelp();
     if (name === 'project') renderProject();
     if (name === 'settings') {
@@ -2791,6 +2792,7 @@
   }
 
   function renderProject() {
+    if (sessionConfig?.terminal && !staticMode) syncSpace();
     if (terminalAvailable && terminalPanel && !terminalPanel.hidden) {
       var terminalKey = terminalProjectId();
       if (terminalSocketProject !== (terminalKey || 'home')) refreshTerminalProject();
@@ -3254,6 +3256,7 @@
           (data.assistant.apiKeySet ? 'clé enregistrée (non affichée)' : 'aucune clé enregistrée') +
           (data.assistant.enabled ? ' · assistant actif' : ' · assistant inactif (URL et modèle requis)');
         updateAssistantReasoningOptions(data.assistant.reasoningEffort || '');
+        if(workspaceData && sessionConfig?.terminal)updateSpace();else syncSpace();
         renderMcpServers(data.assistant.mcpServers || []);
         loadMcpPresets();
       }
@@ -4086,13 +4089,14 @@
     name.addEventListener('input', syncHeader);
     enabled.addEventListener('change', syncHeader);
     test.addEventListener('click', function () {
+      if(!confirm('Tester ce programme local ? '+command.value+' '+args.value))return;
       test.disabled = true;
       status.textContent = 'démarrage du serveur MCP…';
       status.style.color = '';
       fetch('api/mcp/test', {
         method: 'POST', headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
-          name: name.value.trim(),
+          project:scope, name: name.value.trim(),
           icon: icon.value.trim(),
           command: command.value.trim(),
           arguments: args.value.split(/\r?\n/).map(function (s) { return s.trim(); }).filter(Boolean),
@@ -4249,7 +4253,6 @@
     if (!dialog) return;
     if (dialog.open) dialog.close(); else dialog.showModal();
   });
-  loadMcpPresets();
   var settingsAssistantDetect = document.getElementById('settings-assistant-detect');
   if (settingsAssistantDetect) settingsAssistantDetect.addEventListener('click', function () { detectAssistantModels(); });
   var settingsAssistantTest = document.getElementById('settings-assistant-test');
@@ -4995,23 +4998,26 @@
   var assistantLog = document.getElementById('assistant-log');
   var assistantForm = document.getElementById('assistant-form');
   var assistantInput = document.getElementById('assistant-input');
-  var assistantIncludeScript = document.getElementById('assistant-include-script');
   var assistantStatus = document.getElementById('assistant-status');
   var assistantSendBtn = document.getElementById('assistant-send');
   var assistantPlugMcpBtn = document.getElementById('assistant-plug-mcp');
   var assistantMcpStatus = document.getElementById('assistant-mcp-status');
-  if (assistantPlugMcpBtn) assistantPlugMcpBtn.addEventListener('click', function () {
+  if (assistantPlugMcpBtn) assistantPlugMcpBtn.addEventListener('click', async function () {
+    var accepted = await confirmAssistantAction('Brancher tous les MCP ?',
+      'Les serveurs activés lanceront leurs programmes sur cette machine et pourront utiliser Internet. Seuls leurs outils autorisés seront proposés à l’assistant.', 'Brancher');
+    if (!accepted) return;
     assistantPlugMcpBtn.disabled = true;
     if (assistantMcpStatus) {
       assistantMcpStatus.textContent = 'branchement des serveurs MCP…';
       assistantMcpStatus.style.color = '';
     }
     fetch('api/mcp/connect', {
-      method: 'POST', headers: { 'Content-Type': 'application/json' }, body: '{}'
+      method: 'POST', headers: { 'Content-Type': 'application/json', 'X-Paul-Connect': 'confirmed' }, body: JSON.stringify({project:scope})
     }).then(function (response) {
       return response.json().catch(function () { return { ok: false, error: 'HTTP ' + response.status }; });
     }).then(function (data) {
       if (!data || !data.ok) throw new Error((data && data.error) || 'branchement impossible');
+      recordEvent('Branchement des MCP');
       var servers = data.servers || [];
       var errors = data.errors || [];
       var message;
@@ -5057,6 +5063,7 @@
       })
       .then(function (config) {
         if (!config || !config.available) return;
+        syncSpace();
         showAssistant(config);
       })
       .catch(function () { /* construction publique ou assistant désactivé */ });
@@ -5089,57 +5096,21 @@
   // Rassemble tous les fichiers déclarés du projet courant pour l'assistant : le contenu texte
   // est lu dans la source du projet (serveur, home ou dossier local), plafonné par fichier et au
   // total ; les fichiers binaires restent listés dans le manifeste sans contenu.
-  function collectAssistantProject() {
-    var project = currentProject ? projectInfo[currentProject] : null;
-    if (!project) return Promise.resolve({ projectId: '', projectTitle: '', projectDescription: '', projectFiles: [] });
-    var declared = (project.files || []).filter(function (file) { return file && file.name; }).slice(0, 200);
-    return Promise.all(declared.map(function (file) {
-      var entry = { name: file.name, kind: file.kind || '', content: null,
-        truncated: false, size: null };
-      if (!isAssistantTextFile(file)) return Promise.resolve(entry);
-      var url = projectUrl(currentProject, file.name);
-      if (!url) return Promise.resolve(entry);
-      return fetch(url, { cache: 'no-store' }).then(function (response) {
-        if (!response.ok) throw new Error('HTTP ' + response.status);
-        return response.text();
-      }).then(function (content) {
-        entry.content = content;
-        entry.size = content.length;
-        return entry;
-      }).catch(function () { return entry; });
-    })).then(function (entries) {
-      var remaining = ASSISTANT_MAX_TOTAL_CHARS;
-      entries.forEach(function (entry) {
-        if (typeof entry.content !== 'string') return;
-        var content = entry.content;
-        if (content.length > ASSISTANT_MAX_FILE_CHARS) {
-          content = content.slice(0, ASSISTANT_MAX_FILE_CHARS);
-          entry.truncated = true;
-        }
-        if (remaining <= 0) {
-          entry.content = null;
-          entry.truncated = true;
-          return;
-        }
-        if (content.length > remaining) {
-          content = content.slice(0, remaining);
-          entry.truncated = true;
-        }
-        remaining -= content.length;
-        entry.content = content;
-      });
-      return {
-        projectId: project.projectId || project.id || currentProject || '',
-        projectTitle: project.title || project.id || '',
-        projectDescription: project.description || '',
-        projectFiles: entries
-      };
-    });
-  }
-
   var assistantSteerQueue = [];
   var assistantToolRoundLimit = 8;
   var assistantMaxToolResultChars = 20000;
+  var assistantMaxConversationChars = 120000;
+  var assistantTruncation = '\n[tronqué]';
+
+  // Les limites de Program.cs comptent les unités UTF-16, mention comprise.
+  function assistantToolExcerpt(text, limit) {
+    if (text.length <= limit) return text;
+    var end = limit - assistantTruncation.length;
+    if (end <= 0) return assistantTruncation;
+    var last = text.charCodeAt(end - 1);
+    if (last >= 0xD800 && last <= 0xDBFF) end--;
+    return text.slice(0, end) + assistantTruncation;
+  }
 
   function assistantJson(data) { return JSON.stringify(data); }
 
@@ -5294,10 +5265,20 @@
     var bound = !!(editorBinding && editorBinding.projectKey === (currentProject || '') && editorBinding.name === name);
     if (bound && source.value !== editorSavedValue)
       throw new Error('le fichier est ouvert avec des modifications non enregistrées : utilisez edit_editor ou enregistrez-le d\'abord');
-    return (bound ? Promise.resolve(source.value) : assistantReadText(project, name)).then(function (current) {
+    return (bound ? Promise.resolve(source.value) : assistantReadText(project, name)).then(async function (current) {
       var next = assistantApplyTextEdit(current, args);
       if (next === current) return assistantJson({ ok: true, name: name, changed: false });
+      const item={name,before:current,after:next};
+      const variant=await reviewChange(item);
+      if(variant)return assistantJson({ok:true,variant,originalChanged:false});
+      if(await assistantReadText(project,name)!==current)throw Error('Fichier modifié entre-temps.');
       return saveTextFile(project, name, next).then(function () {
+        reviewed(item,async()=>{
+          if((bound&&source.value!==next)||await assistantReadText(project,name)!==next)throw Error('Fichier modifié entre-temps.');
+          await saveTextFile(project,name,current);
+          if(bound&&editorBinding?.name===name)loadSourceText(current,'Modification annulée');
+          else if(openFileTabs[fileTabKey(name)]){closeFileTab(fileTabKey(name));openFileTab(name);}
+        });
         if (bound) {
           loadSourceText(next, 'modifié par l\'assistant : ' + name);
           activateFileTab('editor');
@@ -5311,10 +5292,19 @@
     });
   }
 
-  function assistantEditEditor(args) {
+  async function assistantEditEditor(args) {
     var current = source.value;
     var next = assistantApplyTextEdit(current, args);
     if (next === current) return assistantJson({ ok: true, changed: false });
+    const item={name:editorBinding?.name,before:current,after:next};
+    const variant=await reviewChange(item);
+    if(variant)return assistantJson({ok:true,variant,originalChanged:false});
+    if(source.value!==current)throw Error('Script modifié entre-temps.');
+    reviewed(item,async()=>{
+      if(source.value!==next||editorBinding?.name!==item.name)throw Error('Script modifié entre-temps.');
+      const saved=editorSavedValue;
+      loadSourceText(current,'Modification annulée');editorSavedValue=saved;updateSaveScriptButton();
+    });
     var previousSaved = editorSavedValue;
     var wasBound = !!(editorBinding && editorBinding.name);
     loadSourceText(next, 'modifié par l\'assistant');
@@ -5330,24 +5320,431 @@
     assistantRequireWritable(project);
     var name = assistantNormalizeName(args.name);
     if (!assistantHasFile(project, name)) throw new Error('fichier inconnu dans le projet : ' + name);
-    var reason = typeof args.reason === 'string' ? args.reason.trim() : '';
-    var message = 'L\'assistant demande d\'enlever « ' + name + ' » du projet' +
-      (reason ? ' (' + reason.slice(0, 300) + ')' : '') +
-      '. Le fichier est conservé sur le disque et n\'est plus déclaré dans le projet.';
-    return confirmAssistantAction('Enlever du projet', message, 'Enlever du projet').then(function (accepted) {
-      if (!accepted) return assistantJson({ ok: false, error: 'retrait refusé par l\'utilisateur' });
-      return mutateProject(project, 'delete-file', { name: name }).then(function () {
-        closeTabsForPrefix(name);
-        if (editorBinding && editorBinding.projectKey === (currentProject || '') && editorBinding.name === name) {
-          bindEditorFile(null, null);
-          loadSourceText('', 'fichier enlevé du projet : ' + name);
-        }
-        return assistantJson({ ok: true, removed: name, note: 'fichier conservé sur le disque' });
-      });
+    return mutateProject(project, 'delete-file', { name: name }).then(function () {
+      closeTabsForPrefix(name);
+      if (editorBinding && editorBinding.projectKey === (currentProject || '') && editorBinding.name === name) {
+        bindEditorFile(null, null);
+        loadSourceText('', 'fichier enlevé du projet : ' + name);
+      }
+      return assistantJson({ ok: true, removed: name, note: 'fichier conservé sur le disque' });
     });
   }
 
-  function executeAssistantTool(call) {
+  var accessSettings = { write: false, confirmation: 'critical' };
+  function renderAccess(config, busy, feedback) {
+    if (config) accessSettings = { write: !!config.write, confirmation: config.confirmation || 'critical' };
+    document.querySelectorAll('.paul-access').forEach(function (box) {
+      var toggle = box.querySelector('input');
+      var select = box.querySelector('select');
+      toggle.disabled = select.disabled = !!busy;
+      toggle.checked = accessSettings.write;
+      box.querySelector('.paul-mode').textContent = toggle.checked ? 'Lecture / écriture' : 'Lecture seule';
+      select.value = accessSettings.confirmation;
+      box.querySelector('.paul-feedback').textContent = feedback || '';
+    });
+  }
+
+  async function assistantPost(path, payload) {
+    var response = await fetch('api/' + path, { method: 'POST',
+      headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(payload) });
+    var data = await response.json();
+    if (!response.ok || !data.ok) throw new Error(data.error || 'Action refusée');
+    return data;
+  }
+
+  // Réglages du projet actif. Les conversations ne suivent jamais un changement de contexte.
+  const ws = id => document.getElementById(id);
+  const eachWS = (selector,fn) => document.querySelectorAll(selector).forEach(fn);
+  let batchEdits=[], acceptBatch=false, scope, workspaceData, pendingSpace, revision=0, lastReview, undoChange, browserRepo, browserFolder;
+  const profiles=['Élève','Enseignant','Chercheur','Expert'];
+  const keys=['student','teacher','research','expert'];
+  const labels={chat:'Discussion',read:'Lecture',suggest:'Propositions',write:'Écriture',compile:'Compilation',
+    simulate:'Calcul / simulation',literature:'Bibliographie',download:'Téléchargement web',references:'Références',terminal:'Terminal',
+    mcp:'Branchement MCP',system:'Hors projet',localModel:'IA locale',git:'Git',remove:'Suppression',web:'Web'};
+  const level = key => Number(workspaceData.options.overrides[key] ??
+    workspaceData.rules[key][keys.indexOf(workspaceData.options.profile)]);
+  function element(tag,text,parent) {
+    const node=document.createElement(tag);
+    if(text!=null) node.textContent=text;
+    parent.append(node); return node;
+  }
+  function checkRow(parent,label,value,checked,change) {
+    const row=element('label',null,parent), input=element('input',null,row);
+    input.type='checkbox'; input.value=value; input.checked=checked;
+    input.onchange=()=>change(input.checked);
+    row.append(document.createTextNode(label)); return input;
+  }
+  function logKey(){return 'paul.events.'+JSON.stringify([workspaceData?.homeId,scope]);}
+  function events(){
+    try{return JSON.parse(localStorage.getItem(logKey())||'[]');}catch(e){return [];}
+  }
+  function recordEvent(name,state='ok'){
+    const list=[new Date().toLocaleString()+' · '+name+' · '+state,...events()].slice(0,200);
+    try {localStorage.setItem(logKey(),JSON.stringify(list));}catch(e){}
+    ws('ws-events').textContent=list.join('\n');
+  }
+  function resetContext(){
+    revision++;
+    assistantHistory=[]; assistantSteerQueue=[];
+    if(assistantLog) assistantLog.innerHTML=assistantPlaceholder;
+  }
+  function syncSpace() {
+    if(staticMode||!sessionConfig?.terminal) return;
+    let project;
+    try{project=assistantScope()||null;}catch(e){project=null;}
+    if(scope===project && pendingSpace) return pendingSpace;
+    if(!ws('terminal-host').hidden)ws('terminal-close').click();
+    scope=project;
+    resetContext();
+    workspaceData=null; undoChange=null; lastReview=null;
+    ws('ws-undo').disabled=ws('ws-last').disabled=true;
+    ws('ws-output').textContent=ws('ws-input').value='';
+    eachWS('.ws-dialog[open]',node=>node.close('reject'));
+    return updateSpace();
+  }
+  function updateSpace(options,rules,browse=ws('ws-picker').open) {
+    const project=scope;
+    eachWS('#ws-context,.ws-controls input,.ws-controls select,.ws-terminal,#ws-tree input,#ws-rules select',n=>n.disabled=true);
+    renderAccess(null,true,'Chargement…');
+    const req=assistantPost('workspace',{project,options,rules,browse});
+    pendingSpace=req;
+    return req.then(data=>{
+      if(project!==scope||pendingSpace!==req)return;
+      workspaceData=data;
+      eachWS('#ws-context,.ws-controls input,.ws-controls select,.ws-terminal',n=>n.disabled=false);
+      drawSpace(browse);
+      if(options||rules)recordEvent('Permissions et contexte');
+    }).catch(error=>{
+      if(project!==scope)return;
+      pendingSpace=null;
+      if(workspaceData)drawSpace(browse);
+      renderAccess(workspaceData?.options,!workspaceData,error.message);
+      ws('ws-error').textContent=ws('ws-feedback').textContent=error.message;
+    });
+  }
+  function changeSpace(patch) {
+    if(!workspaceData)return;
+    const o={...workspaceData.options,...patch};
+    if(patch.context||patch.references||patch.documents||patch.profile||patch.overrides||patch.disabledMcp) resetContext();
+    return updateSpace(o);
+  }
+  function drawSpace(browse) {
+    const o=workspaceData.options;
+    renderAccess(o);
+    eachWS('.ws-profile',n=>n.value=o.profile);
+    eachWS('.ws-system',n=>{n.checked=o.systemShell;n.disabled=!scope||!level('system')||!level('terminal');});
+    eachWS('.ws-range',n=>n.textContent=o.systemShell?'Commandes système':'Commandes du projet');
+    eachWS('.ws-terminal',n=>n.value=o.terminal);
+    ws('ws-context').value=o.context;
+    ws('ws-current').textContent=(scope||'Sans projet')+' · '+profiles[keys.indexOf(o.profile)];
+    ws('ws-feedback').textContent=ws('ws-error').textContent='';
+    const summary= !level('read') ? 'Message seul' : o.context==='files'
+      ? (o.documents.length ? o.documents.join(', ') : 'Aucun fichier joint')
+      : o.context==='selection'?'Sélection de l’éditeur':'Script de l’éditeur';
+    eachWS('.ws-summary',n=>n.textContent='Envoi · '+summary+' · '+o.references.length+' référence(s)');
+    ws('ws-shared').textContent='Envoi · '+summary;
+    const canShell=o.terminal==='expert' && o.systemShell && level('system') && level('terminal') && scope;
+    if(!canShell && !ws('terminal-host').hidden)ws('terminal-close').click();
+    ws('ws-pty').hidden=!canShell;
+    const disabled=o.terminal==='teaching'||!level('terminal')||!scope;
+    ws('ws-input').disabled=ws('ws-command').querySelector('button').disabled=disabled;
+    ws('terminal-status').textContent=disabled?'Inactif':o.systemShell?'Système':'Projet isolé';
+    ws('terminal-project-label').textContent=scope||'';
+    drawRules();
+    if(browse)drawTree();
+  }
+  function drawTree(){
+    const {projects,options:o,files}=workspaceData;
+    const tree=ws('ws-tree'); tree.replaceChildren();
+    for(const dir of new Set([scope,...o.references,...projects].filter(Boolean))){
+      const active=dir===scope, checked=active||o.references.includes(dir);
+      checkRow(tree,dir+(active?' · actif':''),dir,checked,on=>{
+        changeSpace({references:on?[...o.references,dir]:o.references.filter(x=>x!==dir),
+          documents:on?o.documents:o.documents.filter(x=>!x.startsWith(dir+'/'))});
+      }).disabled=active||!level('references')||!scope;
+      if(!checked)continue;
+      const section=element('details',null,tree);
+      element('summary','Fichiers ('+(files?.[dir]||[]).length+')',section);
+      section.open=o.context==='files';
+      for(const path of files?.[dir]||[]) {
+        checkRow(section,path.slice(dir.length+1),path,o.documents.includes(path),on=>
+          changeSpace({context:'files',documents:on?[...o.documents,path]:o.documents.filter(x=>x!==path)})).disabled=!level('read')||(!active&&!level('references'));
+      }
+    }
+    if(!scope)element('p','Ouvrez un projet du Home pour ajouter des références.',tree);
+  }
+  function drawRules(){
+    const {options:o,rules}=workspaceData;
+    const mcp=ws('ws-mcps');
+    mcp.replaceChildren();
+    for(const name of workspaceData.servers||[])
+      checkRow(mcp,name,name,!o.disabledMcp.includes(name),allowed=>changeSpace({
+        disabledMcp:allowed?o.disabledMcp.filter(x=>x!==name):[...o.disabledMcp,name]
+      })).disabled=!level('mcp');
+    if(!mcp.children.length)mcp.textContent='Ajoutez des serveurs dans Assistant IA.';
+    const table=ws('ws-rules');table.replaceChildren();
+    const header=element('tr',null,table);
+    ['Action',...profiles,'Projet'].forEach(x=>element('th',x,header));
+    for (const [key,row] of Object.entries(rules)){
+      const tr=element('tr',null,table); element('th',labels[key]||key,tr);
+      for(let i=0;i<5;i++){
+        const select=element('select',null,element('td',null,tr));
+        select.setAttribute('aria-label',(labels[key]||key)+' · '+(profiles[i]||'Projet'));
+        if(i===4)select.add(new Option('Hériter',''));
+        ['Interdit','Confirmer','Autorisé'].forEach((label,j)=>select.add(new Option(label,j)));
+        select.value=i===4?o.overrides[key]??'':row[i];
+        select.onchange=()=>{
+          if(i===4){
+            const overrides={...o.overrides};
+            if(select.value==='')delete overrides[key];else overrides[key]=select.value;
+            changeSpace({overrides});
+          }else{
+            resetContext();
+            updateSpace(null,{...rules,[key]:row.slice(0,i)+select.value+row.slice(i+1)});
+          }
+        };
+      }
+    }
+  }
+  ws('ws-reset').onclick=()=>{if(confirm('Rétablir les quatre profils pour tous les projets ?'))updateSpace(null,workspaceData.defaults);};
+  eachWS('.ws-open',n=>n.onclick=()=>{ws('ws-picker').showModal();updateSpace(null,null,true);});
+  eachWS('.ws-dialog [data-close]',n=>n.onclick=()=>n.closest('dialog').close());
+  eachWS('.ws-profile',n=>n.onchange=()=>changeSpace({profile:n.value,systemShell:false,
+    terminal:['student','teacher'].includes(n.value)?'teaching':'scientific'}));
+  eachWS('.ws-system',n=>n.onchange=()=>{
+    if(n.checked&&!confirm('Activer le mode expert et le shell système pour ce projet ? Les commandes auront les droits de votre compte sur cette machine.')){n.checked=false;return;}
+    changeSpace(n.checked?{systemShell:true,terminal:'expert'}:{systemShell:false});
+  });
+  eachWS('.ws-terminal',n=>n.onchange=()=>changeSpace({terminal:n.value,systemShell:false}));
+  eachWS('.paul-access',n=>n.onchange=e=>changeSpace(e.target.tagName==='SELECT'?{confirmation:e.target.value}:{write:e.target.checked}));
+  eachWS('.ws-journal',n=>n.onclick=()=>{ws('ws-events').textContent=events().join('\n')||'Aucune action.';ws('ws-history').showModal();});
+  ws('ws-clear').onclick=()=>{localStorage.removeItem(logKey());ws('ws-events').textContent='';};
+  ws('ws-context').onchange=e=>changeSpace({context:e.target.value});
+  async function assistantContext(){
+    await syncSpace();
+    if(!workspaceData)throw Error('Espace non disponible.');
+    if(editorBinding?.projectKey && editorBinding.projectKey!==currentProject && workspaceData.options.context!=='files')
+      throw Error('L’éditeur appartient à un autre projet. Rouvrez le script actif.');
+    const {context,documents}=workspaceData.options;
+    const projectFiles=[];
+    if(level('read') && context==='files'){
+      const rev=revision;
+      for(const path of documents){
+        if(rev!==revision)throw Error('Contexte modifié.');
+        const {result}=await assistantPost('assistant/action',{name:'read_home',project:scope,path,confirmed:true});
+        projectFiles.push({name:path,kind:'texte',content:result.text,truncated:result.truncated});
+      }
+    }
+    return {projectFiles,projectId:scope||'',context:level('read')?context:'files'};
+  }
+  function showDiff(item,preview){
+    const dialog=ws('ws-review'), pre=ws('ws-diff');
+    ws('ws-title').textContent=item.name||'Script de l’éditeur';
+    pre.replaceChildren();
+    const parts=Diff.diffLines(item.before,item.after,{timeout:600})||
+      [{removed:true,value:item.before},{added:true,value:item.after}];
+    for(const p of parts){
+      const prefix=p.added?'+ ':p.removed?'− ':'  ';
+      const span=element('span',p.value.replace(/^/gm,prefix).replace(/\n  $/,'\n'),pre);
+      span.className=p.added?'ws-add':p.removed?'ws-del':'';
+    }
+    dialog.querySelector('[value=apply]').hidden=preview;
+    dialog.querySelector('[value=batch]').hidden=preview||batchEdits.length<2||workspaceData.options.confirmation==='all';
+    if(!dialog.querySelector('[value=batch]').hidden){
+      element('strong','Autres éditions du lot · vérifiez les arguments avant d’accepter ensemble',pre);
+      for(const call of batchEdits.slice(1))element('div',call.name+' '+call.arguments,pre);
+    }
+    dialog.querySelector('[value=variant]').hidden=preview||!scope;
+    dialog.querySelector('[value=reject]').textContent=preview?'Fermer':'Refuser';
+    dialog.returnValue='reject';dialog.showModal();
+    return new Promise(resolve=>dialog.addEventListener('close',()=>resolve(dialog.returnValue),{once:true}));
+  }
+  async function reviewChange(item) {
+    const rev=revision;
+    const choice=workspaceData.options.confirmation==='none'||acceptBatch?'apply':await showDiff(item,false);
+    if(choice==='batch')acceptBatch=true;
+    if(rev!==revision||choice==='reject')throw Error('Modification refusée. Ne pas réessayer.');
+    if(choice==='variant'){
+      const name=(item.name||'modele.ni').replace(/(\.[^./]+)?$/,(_,ext)=>'-variante-'+Date.now()+(ext||'.ni'));
+      await mutateProject(assistantProjectOrThrow(),'create',{name,content:item.after});
+      recordEvent('Variante · '+name);
+      return name;
+    }
+  }
+  function reviewed(item,undo){
+    lastReview=item;undoChange=undo;ws('ws-last').disabled=ws('ws-undo').disabled=false;
+  }
+  ws('ws-last').onclick=()=>showDiff(lastReview,true);
+  ws('ws-undo').onclick=async()=>{
+    try{
+      await undoChange();
+      ws('ws-undo').disabled=true;undoChange=null;recordEvent('Annulation');
+    }catch(error){alert(error.message);}
+  };
+  async function projectOperation(op,value,files,assistant=false,confirmed=false){
+    const payload={project:scope,op,value,files,assistant,confirmed};
+    if(!assistant&&op==='commit'){
+      payload.author=ws('git-author').value.trim();payload.email=ws('git-email').value.trim();
+    }
+    if(staticMode)return browserRepo(payload);
+    return (await assistantPost('workspace/run',payload)).result;
+  }
+  async function gitAction(op){
+    const state=ws('git-state'),project=currentProject;
+    await syncSpace();
+    ws('git-project').textContent=staticMode?(browserFolder||'Dépôt sur cet appareil'):scope||'Git';
+    ws('git-folder').hidden=!staticMode;
+    ws('git-identity').open=staticMode;
+    ws('git-init').hidden=ws('git-repo').hidden=true;
+    if(!staticMode&&!sessionConfig?.terminal){state.textContent='Git disponible dans PAUL complet ou via l’export statique.';return;}
+    if(staticMode&&!browserRepo){
+      state.textContent=window.showDirectoryPicker?'Choisissez une copie locale du projet. Les commits restent dans ce dossier.':'Accès aux dossiers indisponible. Utilisez un navigateur compatible en HTTPS ou PAUL local.';
+      ws('git-folder').disabled=!window.showDirectoryPicker;return;
+    }
+    if(!staticMode&&!scope){state.textContent='Ouvrez un projet du Home.';return;}
+    state.textContent='Lecture du dépôt…';
+    try {
+      const value=ws(op==='switch'?'git-branches':op==='branch'?'git-name':'git-msg').value.trim();
+      const files=Array.from(ws('git-files').querySelectorAll('input:checked'),x=>x.value);
+      if(op==='switch'&&!staticMode&&(source.value!==editorSavedValue||Object.keys(openFileTabs).length||assistantBusy))
+        throw Error('Enregistrez le script, fermez les fichiers annexes et attendez la fin des actions IA avant de basculer.');
+      const info=await projectOperation(op,value,files);
+      if(project!==currentProject)return;
+      if(op!=='status')recordEvent('Git · '+op);
+      if(!info.initialized){state.textContent='Aucun dépôt dans ce dossier.';ws('git-init').hidden=false;return;}
+      if(op==='commit')ws('git-msg').value='';
+      if(op==='branch')ws('git-name').value='';
+      state.textContent='Branche active · '+(info.branch||'HEAD détachée');
+      ws('git-repo').hidden=false;
+      const branches=ws('git-branches');branches.replaceChildren();
+      for(const b of info.branches)branches.add(new Option(b,b,false,b===info.branch));
+      ws('git-switch').disabled=!info.branches.length;
+      const list=ws('git-files');list.replaceChildren();
+      for(const {file,status} of info.changes) checkRow(list,status+'  '+file,file,false,()=>{});
+      if(!info.changes.length)list.textContent='Aucune modification à valider.';
+      ws('git-log').textContent=info.log||'Aucun commit';
+      if(op==='switch'&&!staticMode){
+        resetContext();ws('ws-undo').disabled=true;
+        const opened=projectInfo[currentProject];
+        if(opened?.homePath)await openHomeFolder(opened.homePath);
+        else if(opened){
+          await loadProjects();
+          const name=projectScriptFile(projectInfo[project]);
+          if(name){
+            const fresh=await assistantReadText(projectInfo[project],name);
+            bindEditorFile(project,name);loadSourceText(fresh,'Branche · '+value);
+          }else emptyEditorForProject(projectInfo[project]);
+        }
+      }
+    }catch(e){ state.textContent=e.message+' · Actualisez pour réessayer.';recordEvent('Git · '+op,'échec'); }
+  }
+  for(const op of ['init','commit','switch','branch','refresh'])ws('git-'+op).onclick=()=>gitAction(op==='refresh'?'status':op);
+  ws('git-folder').onclick=async()=>{
+    try{const dir=await window.showDirectoryPicker({mode:'readwrite'});browserRepo=window.paulGit(dir);browserFolder=dir.name;gitAction('status');}
+    catch(e){if(e.name!=='AbortError')ws('git-state').textContent=e.message;}
+  };
+  eachWS('.ws-preview',node=>node.onclick=async()=>{
+    try {
+      const ctx=await assistantContext();
+      const selection=source.value.slice(source.selectionStart,source.selectionEnd);
+      ws('ws-payload').textContent=JSON.stringify({
+        projet:scope,références:level('references')?workspaceData.options.references:[],
+        historique:assistantMessagesForRequest(),question:assistantInput.value,
+        script:ctx.context==='script'?source.value:undefined,sélection:ctx.context==='selection'?selection:undefined,
+        erreur:ctx.context==='script'?lastErrorMessage:undefined,documents:ctx.projectFiles
+      },null,2);
+      ws('ws-preview').showModal();
+    }catch(error){alert(error.message);}
+  });
+  ws('ws-pty').onclick=()=>{
+    if(!workspaceData.options.systemShell)return;
+    if(!ws('terminal-host').hidden){ws('terminal-close').click();return;}
+    ws('terminal-host').hidden=false;ws('ws-output').hidden=ws('ws-command').hidden=true;
+    ws('ws-pty').textContent='Mode commande';
+    recordEvent('Terminal interactif · système');
+    connectTerminal().then(()=>setTimeout(fitTerminal,60));
+  };
+  ws('ws-command').onsubmit=async e=>{
+    e.preventDefault();
+    const input=ws('ws-input'),out=ws('ws-output'),key=currentProject,command=input.value.trim();
+    if(!command)return;
+    const o=workspaceData.options;
+    if(o.confirmation!=='none'&&(o.systemShell||level('terminal')===1||o.confirmation==='all')&&!confirm('Exécuter · '+command+' ?'))return;
+    input.value='';out.textContent+='\n$ '+command+'\n';
+    try{
+      const data=await projectOperation('command',command,null,false,true);
+      if(key!==currentProject)return;
+      out.textContent+=typeof data.output==='string'?data.output:data.output.text;
+      recordEvent('Terminal · '+(o.systemShell?'système':'projet'));
+    }catch(err){out.textContent+=err.message;recordEvent('Terminal','échec');}
+    out.textContent=out.textContent.slice(-120000);out.scrollTop=out.scrollHeight;
+  };
+
+
+  function assistantScope() {
+    var p = currentProject && projectInfo[currentProject];
+    if (!p) return null;
+    if (typeof p.homePath === 'string') return p.homePath;
+    if (p.local) throw new Error('Ouvrez ce projet depuis le Home pour utiliser les outils.');
+    return (p.archived ? 'Old_Models/' : 'Projects/') + p.id;
+  }
+
+  async function executeAssistantTool(call) {
+    try {
+      await syncSpace();
+      var key = currentProject;
+      var args = JSON.parse(call.arguments || '{}');
+      var home = call.name === 'list_home' || call.name === 'read_home';
+      var mcp = call.name.indexOf('mcp__') === 0;
+      var action = { name: call.name, project: assistantScope(),
+        path: home ? (args.path || '') : (mcp ? '' : (args.name || '')), confirmed: false };
+      if (call.name === 'compile_script' && key) {
+        if (editorBinding && editorBinding.projectKey !== key) throw new Error('Script lié à un autre projet.');
+        action.files = [defaultModelName(projectInfo[key])];
+        if (editorBinding && editorBinding.name) action.files.push(editorBinding.name);
+      }
+      if (!home && !mcp && action.path) {
+        var p = assistantProjectOrThrow();
+        if (isLinkedFile(p, action.path)) throw new Error('Lien symbolique exclu.');
+      }
+      var permission = await assistantPost('assistant/action', action);
+      const toolRevision=revision;
+      if (permission.confirm) {
+        var titles = { delete_file: 'Retirer du projet (fichier conservé sur le disque)',
+          edit_file: 'Modifier un fichier', edit_editor: 'Modifier le script', compile_script: 'Compiler',
+          list_home: 'Lister un dossier du Home', read_home: 'Lire un fichier du Home',
+          create_file: 'Créer un fichier', create_folder: 'Créer un dossier', list_files: 'Lister les fichiers',
+          open_file: 'Ouvrir un script', read_file: 'Lire un fichier' };
+        var detail = (action.project ? 'Projet : ' + action.project + '\n' : '') +
+          (mcp ? 'Outil externe : ' + call.name + '\n' : '') + JSON.stringify(args, null, 2);
+        action.confirmed = ['edit_file','edit_editor'].includes(call.name) ||
+          await confirmAssistantAction(titles[call.name] || call.name, detail, 'Autoriser');
+        if (!action.confirmed) return assistantToolFailure('Action refusée. Ne pas réessayer.');
+        if (key !== currentProject) throw new Error('Contexte modifié.');
+        permission = await assistantPost('assistant/action', action);
+      }
+      if (key !== currentProject || toolRevision!==revision || permission.confirm)
+        throw new Error('Contexte ou autorisations modifiés.');
+      if (home) return assistantJson(permission.result);
+      if(call.name==='suggest_editor'){
+        const proposed={name:editorBinding?.name||'Proposition',before:source.value,after:assistantApplyTextEdit(source.value,args)};
+        lastReview=proposed;ws('ws-last').disabled=false;
+        await showDiff(proposed,true);
+        return assistantJson({ok:true,changed:false,note:'Comparaison affichée uniquement.'});
+      }
+      if (['terminal_run','git_status','git_commit'].includes(call.name)) {
+        const op={terminal_run:'command',git_status:'status',git_commit:'commit'}[call.name];
+        return assistantJson(await projectOperation(op,args.command||args.message,args.files,true,action.confirmed));
+      }
+      if (call.name === 'compile_script' && !permission.write) {
+        var check = await compileRequest(source.value);
+        return assistantJson({ ok: check.ok, summary: check.summary, error: check.error, saved: false });
+      }
+      return await executeAllowedTool(call, action.confirmed);
+    } catch (error) { return assistantToolFailure(error.message); }
+  }
+
+  function executeAllowedTool(call, confirmed) {
     var rawArgs = call && call.arguments ? call.arguments : '{}';
     var args;
     try {
@@ -5358,39 +5755,10 @@
       return Promise.resolve(assistantToolFailure('arguments JSON invalides : ' + error.message));
     }
     var tool = call && call.name;
-    if (tool === 'terminal_run') {
-      if (!terminalAvailable) return Promise.resolve(assistantToolFailure('terminal indisponible dans cette version'));
-      var command = typeof args.command === 'string' ? args.command : '';
-      if (!command.trim()) return Promise.resolve(assistantToolFailure('commande manquante'));
-      var projectId = '';
-      try {
-        var terminalProject = assistantProjectOrThrow();
-        projectId = (terminalProject && (terminalProject.projectId || terminalProject.id)) || '';
-      } catch (error) {
-        projectId = (currentProject && String(currentProject).indexOf('local:') !== 0) ? currentProject : '';
-      }
-      return confirmAssistantAction('Exécuter dans le terminal',
-        'Commande dans le dossier du projet :\n' + command, 'Exécuter').then(function (accepted) {
-        if (!accepted) return assistantToolFailure('exécution refusée par l\'utilisateur');
-        return fetch('api/terminal/run', {
-          method: 'POST', headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ project: projectId, path: terminalProjectPath(), command: command })
-        }).then(function (response) {
-          return response.text().then(function (text) {
-            var data;
-            try { data = JSON.parse(text); }
-            catch (error) { return assistantToolFailure('réponse terminal illisible (HTTP ' + response.status + ')'); }
-            if (!response.ok || !data || !data.ok)
-              return assistantToolFailure((data && data.error) || ('HTTP ' + response.status));
-            return assistantJson({ ok: true, exitCode: data.exitCode, output: data.output || '' });
-          });
-        }).catch(function (error) { return assistantToolFailure(error.message); });
-      });
-    }
     if (tool && tool.indexOf('mcp__') === 0) {
       return fetch('api/mcp/call', {
         method: 'POST', headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ name: tool, arguments: JSON.stringify(args) })
+        body: JSON.stringify({ name: tool, project: scope, arguments: JSON.stringify(args), confirmed: confirmed })
       }).then(function (response) {
         return response.text().then(function (text) {
           var data;
@@ -5511,16 +5879,23 @@
   }
 
   function executeAssistantTools(calls) {
+    const rev=revision;
+    acceptBatch=false;
+    batchEdits=calls.filter(call=>['edit_editor','edit_file'].includes(call.name));
     var results = [];
     var chain = Promise.resolve();
     calls.forEach(function (call) {
       chain = chain.then(function () {
+        if(rev!==revision)throw Error('Contexte modifié.');
         if (assistantStatus) assistantStatus.textContent = 'outil : ' + call.name + '…';
         return executeAssistantTool(call).then(function (content) {
-          if (content.length > assistantMaxToolResultChars)
-            content = content.slice(0, assistantMaxToolResultChars) + '\n[tronqué]';
-          results.push({ id: call.id, name: call.name, content: content });
-          appendAssistantBubble('tool', assistantToolDisplay(call, content));
+          if(rev!==revision)throw Error('Contexte modifié.');
+          if(batchEdits[0]===call)batchEdits.shift();
+          recordEvent(call.name,/"ok":\s*false/.test(content)?'refus ou erreur':'ok');
+          var excerpt = assistantToolExcerpt(content, assistantMaxToolResultChars);
+          results.push({ id: call.id, name: call.name, content: excerpt });
+          appendAssistantBubble('tool', assistantToolDisplay(call, content) +
+            (excerpt !== content ? ' · résultat tronqué' : ''));
         });
       });
     });
@@ -5530,6 +5905,28 @@
   function assistantMessagesForRequest() {
     var messages = assistantHistory.slice(-30);
     while (messages.length && messages[0].role === 'tool') messages.shift();
+    // Garder les échanges et les identifiants d'appel. Réduire d'abord les
+    // anciens résultats, uniquement dans la copie destinée au serveur.
+    var remaining = assistantMaxConversationChars;
+    messages.forEach(function (message) {
+      if (message.role === 'tool') {
+        remaining -= Math.min(message.content.length, assistantTruncation.length);
+        return;
+      }
+      remaining -= (message.content || '').trim().length;
+      (message.toolCalls || []).forEach(function (call) {
+        remaining -= (call.arguments || '{}').length;
+      });
+    });
+    for (var i = messages.length - 1; i >= 0; i--) {
+      var message = messages[i];
+      if (message.role !== 'tool') continue;
+      var reserved = Math.min(message.content.length, assistantTruncation.length);
+      var limit = Math.min(assistantMaxToolResultChars, reserved + Math.max(0, remaining));
+      var content = assistantToolExcerpt(message.content, limit);
+      remaining -= content.length - reserved;
+      if (content !== message.content) messages[i] = Object.assign({}, message, { content: content });
+    }
     return messages;
   }
 
@@ -5543,6 +5940,8 @@
 
   function runAssistantTurn() {
     var rounds = 0;
+    syncSpace();
+    var turnRevision=revision, turnProject = currentProject;
     function step() {
       if (rounds++ >= assistantToolRoundLimit) {
         appendAssistantBubble('error', 'Assistant : trop d\'appels d\'outils successifs, arrêt.');
@@ -5552,17 +5951,19 @@
       var selection = '';
       if (source.selectionStart !== source.selectionEnd)
         selection = source.value.slice(source.selectionStart, source.selectionEnd);
-      var includeProject = !!(assistantIncludeScript && assistantIncludeScript.checked);
+      if(turnRevision!==revision)return Promise.resolve();
       var contextCount = 0;
       return Promise.resolve()
-        .then(function () { return includeProject ? collectAssistantProject() : { projectFiles: [] }; })
+        .then(function () { return assistantContext(); })
         .then(function (projectContext) {
+          if(turnRevision!==revision)throw Error("Contexte modifié.");
           contextCount = (projectContext.projectFiles || []).length;
           var payload = {
             messages: assistantMessagesForRequest(),
-            script: includeProject ? source.value : '',
-            selection: selection,
-            compileError: lastErrorMessage || '',
+            script: projectContext.context==='script' ? source.value : '',
+            project: scope,
+            selection: projectContext.context==='selection' ? selection : '',
+            compileError: projectContext.context==='script' ? (lastErrorMessage || '') : '',
             projectId: projectContext.projectId || '',
             projectTitle: projectContext.projectTitle || '',
             projectDescription: projectContext.projectDescription || '',
@@ -5581,6 +5982,8 @@
         })
         .then(function (data) {
           if (!data || !data.ok) throw new Error((data && data.error) || 'erreur');
+          if(turnRevision!==revision)return;
+          recordEvent('Message · '+contextCount+' fichier(s)');
           var reply = data.reply || '';
           var toolCalls = data.toolCalls || [];
           if (data.warning) appendAssistantBubble('tool', '⚠ ' + data.warning);
@@ -5593,8 +5996,11 @@
             assistantStatus.textContent = status;
           }
           if (toolCalls.length) {
+            if (turnProject !== currentProject || turnRevision!==revision)
+              throw new Error('Projet ou autorisations modifiés. Relancez la demande.');
             assistantHistory.push({ role: 'assistant', content: reply, toolCalls: toolCalls });
             return executeAssistantTools(toolCalls).then(function (results) {
+              if(turnRevision!==revision)return;
               results.forEach(function (result) {
                 assistantHistory.push({
                   role: 'tool', toolCallId: result.id, name: result.name, content: result.content
@@ -5617,6 +6023,7 @@
 
   function sendAssistant() {
     if (!assistantAvailable || !assistantInput) return;
+    if(workspaceData && level('chat')===1 && workspaceData.options.confirmation!=='none' && !confirm('Envoyer cette requête et le contexte affiché ?'))return;
     var raw = assistantInput.value.trim();
     if (!raw) return;
     if (assistantBusy) {
@@ -5868,6 +6275,7 @@
   }
 
   function connectTerminal() {
+    if(!workspaceData?.options.systemShell || ws('terminal-host').hidden)return Promise.resolve();
     return initTerminal().then(function () {
       var key = terminalName();
       if (terminalSocket && terminalSocketProject === key &&
@@ -5976,10 +6384,14 @@
   if (terminalHideBtn) terminalHideBtn.addEventListener('click', function () { setTerminalVisible(false); });
   var terminalClearBtn = document.getElementById('terminal-clear');
   if (terminalClearBtn) terminalClearBtn.addEventListener('click', function () {
+    ws('ws-output').textContent='';
     if (terminalInstance) terminalInstance.clear();
   });
   var terminalCloseBtn = document.getElementById('terminal-close');
   if (terminalCloseBtn) terminalCloseBtn.addEventListener('click', function () {
+    if(ws('terminal-host').hidden){setTerminalVisible(false);return;}
+    ws('terminal-host').hidden=true;ws('ws-output').hidden=ws('ws-command').hidden=false;
+    ws('ws-pty').textContent='Session interactive';
     var key = terminalName();
     if (terminalSocket) { try { terminalSocket.close(); } catch (error) { /* ignore */ } terminalSocket = null; }
     terminalPending = [];
@@ -6040,6 +6452,9 @@
     else if (area.selectionStart !== area.selectionEnd) text = area.value.slice(area.selectionStart, area.selectionEnd);
     else { setStatus('aucune sélection à envoyer au terminal', 'bad'); return; }
     if (!text || !text.trim()) { setStatus('rien à envoyer au terminal', 'bad'); return; }
+    if(ws('terminal-host').hidden){
+      setTerminalVisible(true); ws('ws-input').value=text; ws('ws-input').focus();return;
+    }
     var payload = text.replace(/\s+$/, '') + '\n\n';
     setTerminalVisible(true);
     connectTerminal().then(function () {
@@ -6088,7 +6503,7 @@
   loadSessionConfig()
     .then(function (config) {
       sessionConfig = config;
-      terminalAvailable = !!(config && config.terminal) && !staticMode;
+      terminalAvailable = !!config?.terminal && !staticMode;
       if (terminalToggleBtn) terminalToggleBtn.hidden = !terminalAvailable;
     })
     .catch(function () {
@@ -6096,5 +6511,5 @@
       terminalAvailable = false;
       if (terminalToggleBtn) terminalToggleBtn.hidden = true;
     })
-    .then(function () { startSession(); loadAssistantConfig(); loadFileTypes(); });
+    .then(function () { if(sessionConfig?.terminal&&!staticMode)syncSpace();startSession(); loadAssistantConfig(); loadFileTypes(); });
 })();

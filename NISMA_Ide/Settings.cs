@@ -53,7 +53,7 @@ public sealed record SettingsRequest(
     bool? AssistantEnabled,
     string? AssistantReasoningEffort,
     int? AssistantMaxTokens,
-    List<McpServerConfig>? McpServers);
+    List<McpServerConfig>? McpServers, bool? AssistantWrite = null, string? AssistantConfirmation = null);
 
 /// <summary>Serveur MCP stdio déclaré par l'utilisateur (commande locale + arguments).</summary>
 public sealed class McpServerConfig
@@ -290,6 +290,20 @@ public sealed class SettingsStore
     }
 
 #if NISMA_ASSISTANT
+    public bool WriteAllowed => _saved.AssistantWrite == true;
+    public string Confirmation => _saved.AssistantConfirmation is "all" or "none" ? _saved.AssistantConfirmation : "critical";
+    public string? SetAccess(bool? write, string? confirmation)
+    {
+        if (confirmation != null && confirmation is not ("all" or "critical" or "none"))
+            return "Politique de confirmation invalide.";
+        var old = (_saved.AssistantWrite, _saved.AssistantConfirmation);
+        if (write.HasValue) _saved.AssistantWrite = write;
+        if (confirmation != null) _saved.AssistantConfirmation = confirmation;
+        if (Save()) return null;
+        (_saved.AssistantWrite, _saved.AssistantConfirmation) = old;
+        return "Impossible d'enregistrer les autorisations.";
+    }
+
     public string? SavedAssistantUrl => _saved.AssistantUrl;
 
     public string? SavedAssistantModel => _saved.AssistantModel;
@@ -411,11 +425,11 @@ public sealed class SettingsStore
         };
     }
 
-    /// <summary>Enregistre la liste des serveurs MCP stdio (10 au plus, noms uniques).</summary>
+    /// <summary>Enregistre la liste des serveurs MCP stdio (16 au plus, noms uniques).</summary>
     public string? SetMcpServers(List<McpServerConfig>? servers)
     {
         if (servers is null) return null;
-        if (servers.Count > 10) return "10 serveurs MCP au plus";
+        if (servers.Count > 32) return "32 serveurs MCP au plus";
         var normalized = new List<McpServerConfig>();
         var names = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         foreach (var raw in servers)
@@ -432,6 +446,8 @@ public sealed class SettingsStore
 
     public sealed class Saved
     {
+        [JsonPropertyName("assistantWrite")] public bool? AssistantWrite { get; set; }
+        [JsonPropertyName("assistantConfirmation")] public string? AssistantConfirmation { get; set; }
         [JsonPropertyName("home")] public string? Home { get; set; }
         [JsonPropertyName("assistantUrl")] public string? AssistantUrl { get; set; }
         [JsonPropertyName("assistantModel")] public string? AssistantModel { get; set; }

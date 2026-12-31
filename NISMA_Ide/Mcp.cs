@@ -75,6 +75,22 @@ public sealed class McpStdioClient : IAsyncDisposable
             StandardOutputEncoding = Encoding.UTF8,
             StandardErrorEncoding = Encoding.UTF8,
         };
+        // Transmettre les variables nécessaires au fournisseur choisi uniquement.
+        var provider = McpManager.IsPreset(_config) ? _config.Arguments?.LastOrDefault() ?? "" : "";
+        foreach (var key in info.Environment.Keys.ToArray())
+        {
+            if (key is "PATH" or "HOME" or "USER" or "USERPROFILE" or "APPDATA" or "LOCALAPPDATA" or
+                "LANG" or "TEMP" or "TMP" or "TMPDIR" or "SystemRoot" or "SYSTEMROOT" or "WINDIR" or
+                "XDG_RUNTIME_DIR" or "SSL_CERT_FILE" or "SSL_CERT_DIR" or "XDG_CACHE_HOME" or "Path") continue;
+            if (provider=="zotero" && key is "PAUL_ZOTERO_USER" or "PAUL_ZOTERO_KEY" ||
+                provider=="openalex" && key=="PAUL_OPENALEX_KEY" ||
+                provider=="pubmed-access-mcp" && key is "NCBI_EMAIL" or "NCBI_API_KEY" ||
+                provider=="s2-mcp-server" && key=="SEMANTIC_SCHOLAR_API_KEY" ||
+                provider=="google-drive" && key=="PAUL_GOOGLE_DRIVE_DIR" ||
+                provider=="icloud" && key=="PAUL_ICLOUD_DIR" ||
+                key=="PAUL_SCIENCE_IMAGE") continue;
+            info.Environment.Remove(key);
+        }
         foreach (var argument in _config.Arguments ?? new List<string>())
             info.ArgumentList.Add(argument ?? "");
         try
@@ -512,7 +528,7 @@ public static class McpPresets
                 "Lit une page ou un fichier en ligne à partir de son URL et le convertit en Markdown. Aucune clé.",
                 "fetch", "🌐", uvx, new List<string> { "mcp-server-fetch" }, true),
             new("arxiv", "arXiv — articles scientifiques",
-                "Recherche, résumés, téléchargement et lecture d'articles arXiv. Aucune clé.",
+                "Recherche et notices arXiv. Aucune clé.",
                 "arxiv", "📄", uvx, new List<string> { "arxiv-mcp-server" }, true),
             new("pubmed", "PubMed — littérature biomédicale",
                 "Recherche et notices PubMed via NCBI E-utilities. Aucune clé obligatoire (NCBI_EMAIL/NCBI_API_KEY optionnels).",
@@ -532,6 +548,33 @@ public static class McpPresets
                     "--brave-api-key-file", braveKey,
                 }, true),
         };
+        var script = Path.GetFullPath("assistant_mcp.py");
+        var python = Environment.GetEnvironmentVariable("PAUL_PYTHON") ??
+            FindExecutable("python3") ?? FindExecutable("python") ?? (OperatingSystem.IsWindows()?"python.exe":"python3");
+        foreach (var (id, icon, title, description) in new[]
+        {
+            ("github", "⚙", "GitHub", "Recherche de dépôts publics en lecture seule."),
+            ("gitlab", "⚙", "GitLab", "Recherche de dépôts publics en lecture seule."),
+            ("europe-pmc", "⚙", "Europe PMC", "Recherche dans Europe PMC."),
+            ("openalex", "⚙", "OpenAlex", "Recherche dans OpenAlex."),
+            ("zotero", "⚙", "Zotero", "Recherche de références. Définir PAUL_ZOTERO_USER et, si nécessaire, PAUL_ZOTERO_KEY."),
+            ("uniprot", "⚙", "UniProt", "Recherche dans UniProt."),
+            ("swissprot", "⚙", "Swiss-Prot", "Recherche dans Swiss-Prot."),
+            ("chebi", "⚙", "ChEBI", "Recherche dans ChEBI."),
+            ("biomodels", "⚙", "BioModels", "Recherche dans BioModels."),
+            ("reactome", "⚙", "Reactome", "Recherche dans Reactome."),
+            ("python", "⚙", "Python", "Exécution éphémère, sans réseau ni accès aux fichiers hôtes. Nécessite Podman ou Docker et l’image paul-science."),
+            ("r", "⚙", "R", "Exécution éphémère, sans réseau ni accès aux fichiers hôtes. Nécessite Podman ou Docker et l’image paul-science."),
+            ("julia", "⚙", "Julia", "Exécution éphémère, sans réseau ni accès aux fichiers hôtes. Nécessite Podman ou Docker et l’image paul-science."),
+            ("cpp", "⚙", "C++", "Exécution éphémère, sans réseau ni accès aux fichiers hôtes. Nécessite Podman ou Docker et l’image paul-science."),
+            ("dotnet", "⚙", ".NET / C#", "Exécution éphémère, sans réseau ni accès aux fichiers hôtes. Nécessite Podman ou Docker et l’image paul-science."),
+            ("google-drive", "📁", "Google Drive", "Lecture du dossier PAUL dans Mon Drive synchronisé sur cet ordinateur. Un seul compte avec ce dossier est requis."),
+            ("icloud", "☁️", "iCloud Drive", "Lecture seule du dossier PAUL dans iCloud Drive sur cet ordinateur."),
+            ("crossref", "📚", "Crossref", "Chercher des publications, dates et DOI sur Crossref."),
+            ("hal", "🎓", "HAL", "Rechercher des publications dans les archives ouvertes HAL.")
+        })
+            presets.Add(new(id, title, description, id, icon, python,
+                new List<string> { "-I", "-B", script, id }, true));
         if (saved is not null)
         {
             foreach (var server in saved)
@@ -570,12 +613,12 @@ public static class McpPresets
             directories.Add(Path.Combine(home, ".local", "bin"));
             directories.Add(Path.Combine(home, ".cargo", "bin"));
         }
-        directories.AddRange(new[] { "/opt/homebrew/bin", "/usr/local/bin", "/usr/bin", "/bin" });
+        if (!OperatingSystem.IsWindows()) directories.AddRange(new[] { "/usr/local/bin", "/usr/bin", "/bin", "/opt/homebrew/bin" });
         foreach (var directory in directories.Distinct())
         {
             try
             {
-                var candidate = Path.Combine(directory, name);
+                var candidate = Path.Combine(directory, OperatingSystem.IsWindows() && !Path.HasExtension(name) ? name+".exe" : name);
                 if (File.Exists(candidate)) return Path.GetFullPath(candidate);
             }
             catch { }
@@ -590,6 +633,39 @@ public static class McpPresets
 /// </summary>
 public sealed class McpManager : IAsyncDisposable
 {
+    // Aucun lancement implicite lors de l'envoi d'un message.
+    public IReadOnlyList<McpToolDescriptor> Connected { get; private set; } = Array.Empty<McpToolDescriptor>();
+    public void DisconnectTools() => Connected = Array.Empty<McpToolDescriptor>();
+
+    public static bool IsPreset(McpServerConfig config) => McpPresets.All().Any(p=>
+        (p.Command==config.Command || Path.GetFileName(p.Command)==config.Command) &&
+        p.Arguments.SequenceEqual(config.Arguments ?? new()));
+
+    public static bool Approved(McpServerConfig config, string name)
+    {
+        var preset = McpPresets.All().FirstOrDefault(p =>
+            (p.Command == config.Command || Path.GetFileName(p.Command) == config.Command) &&
+            p.Arguments.SequenceEqual(config.Arguments ?? new()));
+        // Consultation ou calcul isolé uniquement. Une commande personnalisée peut être testée
+        // manuellement mais ne devient pas un moyen de parcourir le disque.
+        return preset?.Id switch
+        {
+            "google-drive" or "icloud" => name is "list_folder" or "read_text",
+            "crossref" or "hal" or "github" or "gitlab" or "europe-pmc" or "openalex" or "zotero" or
+                "uniprot" or "swissprot" or "chebi" or "biomodels" or "reactome" => name == "search",
+            "python" or "r" or "julia" or "cpp" or "dotnet" => name=="run",
+            "pubmed" => name != "download_pdfs" && (name.StartsWith("pubmed_", StringComparison.Ordinal) ||
+                name is "search_pubmed" or "fetch_abstracts" or "check_access" or "search_with_access"
+                    or "europe_pmc_search" or "europe_pmc_get"),
+            "arxiv" => name is "search_papers" or "list_papers",
+            "fetch" => name == "fetch",
+            "ddg" => name is "search" or "fetch_content",
+            "semantic-scholar" or "brave-search" => name.Contains("search", StringComparison.OrdinalIgnoreCase)
+                || name is "get_paper" or "get_author" or "get_citations" or "get_references",
+            _ => false,
+        };
+    }
+
     public const int MaxResultChars = 20_000;
     private const int InitializeTimeoutMs = 60_000;
     private const int ListTimeoutMs = 20_000;
@@ -676,13 +752,14 @@ public sealed class McpManager : IAsyncDisposable
         var seen = new HashSet<string>(StringComparer.Ordinal);
         foreach (var config in configs)
         {
-            if (!(config.Enabled ?? true)) continue;
+            if (!(config.Enabled ?? true) || !IsPreset(config)) continue;
             try
             {
                 var session = await GetSessionAsync(config, cancellationToken);
                 var serverName = config.Name ?? "mcp";
                 foreach (var tool in session.Tools)
                 {
+                    if (!Approved(config, tool.Name)) continue;
                     var fullName = ToolFullName(serverName, tool.Name);
                     if (!seen.Add(fullName)) continue;
                     descriptors.Add(new McpToolDescriptor(
@@ -694,6 +771,7 @@ public sealed class McpManager : IAsyncDisposable
                 errors.Add($"{config.Name}: {ErrorMessage(error)}");
             }
         }
+        Connected = descriptors.ToArray();
         return (descriptors, errors);
     }
 
@@ -719,18 +797,24 @@ public sealed class McpManager : IAsyncDisposable
             var failures = new List<string>();
             foreach (var config in configs)
             {
-                if (!(config.Enabled ?? true)) continue;
+                if (!(config.Enabled ?? true) || !IsPreset(config)) continue;
                 var serverName = config.Name ?? "mcp";
                 try
                 {
                     var session = await GetSessionAsync(config, cancellationToken);
                     var tool = session.Tools.FirstOrDefault(item =>
                         ToolFullName(serverName, item.Name) == fullName);
-                    if (tool is null) continue;
+                    if (tool is null || !Approved(config, tool.Name)) continue;
                     var result = await session.Client.CallToolAsync(tool.Name, arguments.Clone(),
                         CallTimeoutMs, cancellationToken);
                     var text = result.Text;
-                    if (text.Length > MaxResultChars) text = text[..MaxResultChars] + "\n… (tronqué)";
+                    const string suffix = "\n… (tronqué)";
+                    if (text.Length > MaxResultChars)
+                    {
+                        var end = MaxResultChars - suffix.Length;
+                        if (char.IsHighSurrogate(text[end - 1])) end--;
+                        text = text[..end] + suffix;
+                    }
                     return new McpCallResult(text, result.IsError);
                 }
                 catch (Exception error) when (error is not OperationCanceledException)

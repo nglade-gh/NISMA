@@ -34,7 +34,7 @@ public static class About
             ? File.GetLastWriteTime(assembly)
             : DateTime.Now;
 
-        var commit = Commit();
+        var commit = Environment.GetEnvironmentVariable("PAUL_LOCAL_COMMIT") ?? Commit();
         return new AboutInfo(
             FullName,
             AuthorName,
