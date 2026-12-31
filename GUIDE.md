@@ -1,5 +1,10 @@
 # NISMA — guide du modélisateur
 
+> **Langage NISMA en mode legacy.** Ce langage ne doit pas être modifié par
+> d'autres auteurs que Nicolas Glade, y compris par une IA ou un agent :
+> voir [`NOTICE-LANGAGE.md`](NOTICE-LANGAGE.md). Toute évolution du langage
+> doit être autorisée et validée par Nicolas Glade.
+
 Ce guide décrit le langage NISMA tel qu'il est **aujourd'hui implémenté**, pas tel qu'il
 devrait être un jour. Chaque exemple de ce document a été compilé et exécuté.
 
@@ -271,23 +276,30 @@ les décalages.
 
 ## 4bis. Transformer plusieurs cases en une seule réaction
 
-Pour consommer un voisin et en produire un autre au même instant, regroupez
-les changements dans un bloc `## behaviour`. NetBioDyn vérifie que toutes les
-cases requises sont disponibles et applique l'ensemble en un seul comportement.
+Le bloc `## behaviour ... "Nom"` de `# model` décrit un **comportement
+mécanique** : NetBioDyn vérifie que toutes les cases requises sont disponibles
+et applique le centre et ses voisins en un seul comportement. C'est la forme
+de référence pour exprimer un comportement simultané ; les blocs `## growth`
+ordinaires restent des groupes de règles naturelles.
 
 ```
 # declare
 grid 5 5
+property masse 10
 agent Pivot [Blue]
-agent A [Green]
-agent "B mobile" [Red] mob 0.1 directions left right down
+agent A [Green] with masse 20
+agent "B mobile" [Red] with masse 30 mob 0.1 directions left right down
 
 # model
 ## behaviour 0 "Échange"
-main Pivot -> Pivot
-neighbour A -> -1
-neighbour -1 -> "B mobile" source 1 directions right down
+enabled yes
+description "un voisin A laisse la place à un B mobile"
 probability 0.25
+count A >= 1
+main Pivot -> Pivot
+neighbour A -> -1 source 0
+neighbour -1 -> "B mobile" source 1 directions right down
+transfer masse copy 2 to 3
 
 # start
 Pivot in (2,2)
@@ -296,25 +308,40 @@ A in (1,2)
 
 Le pivot reste en place. Avec une probabilité commune de 0,25, un voisin A
 disparaît et un B mobile apparaît dans une case vide à droite ou en bas du
-pivot. Le nouveau B hérite de l'âge de A grâce à `source 1`.
+pivot ; le nouveau B hérite de l'âge de A (`source 1`) et de la propriété
+`masse` lue sur A (`transfer masse copy 2 to 3`).
 
+- En-tête : `## behaviour [numéro] "Nom"` dans `# model`. Le nom est entre
+  guillemets ; le numéro est facultatif et, s'il est présent, doit valoir
+  l'indice du comportement à partir de zéro, après expansion des règles
+  précédentes. Un nouveau titre `##` ou une nouvelle section termine le bloc.
 - Écrivez une seule ligne `main` pour le centre et jusqu'à huit lignes
   `neighbour`, une par case voisine distincte. La flèche sépare l'état initial
   de l'état final. `-1` désigne une case vide de chaque côté de la flèche.
 - Utilisez un nom d'agent concret (entre guillemets s'il contient des espaces)
-  ou son numéro à partir de zéro, dans l'ordre des agents concrets déclarés.
-- `source 0` désigne le centre, `source 1` le premier voisin et ainsi de suite.
-  `source -1` désactive l'héritage d'âge. Par défaut, le centre conserve son
-  âge s'il était occupé et les produits voisins démarrent sans âge hérité.
-- Placez `directions` en dernier. Sur un voisin, cela limite les positions
-  possibles par rapport au centre. Sur un agent, cela limite sa mobilité.
-  Les huit directions sont `left`, `up`, `right`, `down`, `leftUp`, `rightUp`,
-  `rightDown` et `leftDown`.
-- `probability` vaut 1 par défaut. Le numéro avant le nom du comportement est
-  facultatif. S'il est présent, le compilateur vérifie sa position à partir de
-  zéro, après expansion des règles précédentes.
-- Un nouveau titre `##` ou une nouvelle section termine le bloc. Pour revenir
-  aux règles ordinaires, ouvrez par exemple `## croissance`.
+  ou son numéro à partir de zéro dans l'ordre des agents concrets déclarés.
+- `source 0` désigne le centre, `source 1` le premier voisin et ainsi de suite ;
+  `source -1` désactive l'héritage d'âge. C'est la forme héritée de
+  l'héritage d'âge ; pour les propriétés, préférez `transfer` ci-dessous.
+  Par défaut, le centre conserve son âge s'il était occupé et les produits
+  voisins démarrent sans âge hérité.
+- `directions` s'écrit en dernier sur un voisin (`left`, `up`, `right`, `down`,
+  `leftUp`, `rightUp`, `rightDown`, `leftDown`) ; omis, NetBioDyn utilise ses
+  quatre directions orthogonales par défaut. Sur un agent, `directions` limite
+  sa mobilité.
+- `enabled yes|no` (défaut `yes`), `probability 0..1` (défaut `1`),
+  `description "…"`, `formula "…"` et `actions "…"` : `formula` et `actions`
+  sont recopiées telles quelles dans le `.nbd2` et évaluées par NetBioDyn.
+  Plusieurs lignes `actions` sont réunies par `; `.
+- `count AGENT OPÉRATEUR N` ajoute un comptage de voisins : `AGENT` est un nom
+  ou un numéro, `-1` compte tous les voisins occupés et `-2` les cases vides ;
+  `OPÉRATEUR` vaut `is`, `is not`, `<`, `<=`, `>`, `>=`. Plusieurs lignes
+  `count` sont combinées par ET.
+- `transfer` (ou `transfers`) `PROPRIÉTÉ copy|transfer|add|sub SOURCE [to
+  PRODUIT]` remplit la clé `transfers` du `.nbd2` : `SOURCE` est numéroté à
+  partir de 1 (`1` = centre, `2` = premier voisin, …) et `PRODUIT` à partir de
+  1 (`1` = produit principal, `2` = produit de la première ligne `neighbour`, … ;
+  omis = produit de la ligne). `age` est la propriété par défaut.
 
 ## 5. Décrire les conditions
 
@@ -621,7 +648,10 @@ Le prototype couvre le cœur du langage, pas son pourtour. Ne sont pas implémen
 - les attributs de champ `wall` et `torus` ;
 - la variante mécanique des systèmes d'équations (`system 0 kind …`) : seule la forme
   naturelle de `# systems` est acceptée ;
-- le reste du niveau mécanique, au-delà des réactions simultanées du §4bis.
+- la syntaxe de déclaration mécanique historique (`agent 0 "C_a" colour …`,
+  `field 0 "pa" …`) : les déclarations passent par la forme naturelle, tandis que les blocs
+  `## behaviour` couvrent `enabled`, `probability`, `description`, `formula`, `actions`,
+  `count`, `main`, `neighbour`, `source`, `directions` et `transfer`/`transfers` ;
 - la conversion `.nbd2` → script.
 
 Ces limites sont dans le code, pas dans la conception : chaque forme manquante a déjà sa

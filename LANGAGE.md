@@ -1,5 +1,12 @@
 # NISMA — langage de description de simulations
 
+> **Langage NISMA en mode legacy.** Sa grammaire, son compilateur et sa
+> documentation ne doivent pas être modifiés par d'autres auteurs que Nicolas
+> Glade, y compris par une IA ou un agent : voir
+> [`NOTICE-LANGAGE.md`](NOTICE-LANGAGE.md). En dehors de son accord explicite,
+> les autres contributeurs et agents doivent se limiter à lire, signaler ou
+> proposer un patch hors du dépôt.
+
 Proposition de langage, à discuter avant toute implémentation.
 
 **PAUL** (*Prototyping Agents and Universes Lab*) est l'éditeur et la couche d'organisation d'un
@@ -992,48 +999,58 @@ n'ont pas réussi.
 
 ## 14. Niveau mécanique — la garantie de complétude
 
-Le compilateur prend en charge les réactions simultanées avec `## behaviour`,
-`main`, `neighbour`, `probability`, `source` et `directions`. Voir le
-[guide, §4bis](GUIDE.md#4bis-transformer-plusieurs-cases-en-une-seule-réaction)
-pour un exemple exécutable. Le reste de cette section décrit la syntaxe cible.
-L'exemple complet qui suit ne compile pas encore.
+Le bloc `## behaviour ... "Nom"` de `# model` compile les comportements simultanés avec
+`enabled`, `probability`, `description`, `formula`, `actions`, `count`, `main`, `neighbour`,
+`source`, `directions` et `transfer`/`transfers` ; son exemple exécutable est au
+[guide, §4bis](GUIDE.md#4bis-transformer-plusieurs-cases-en-une-seule-réaction). Les
+déclarations utilisent la forme naturelle (`agent Nom [Couleur]`, `field Nom`, `property …`) ;
+la syntaxe historique de déclaration mécanique (`agent 0 "C_a" colour …`, `field 0 "pa" …`)
+n'est pas compilée et le test de complétude 44/44 reste à faire.
 
 Un mot par clé du format, aucune élégance recherchée. Il existe pour une seule raison :
 qu'aucun modèle existant ne soit inexprimable.
 
 ```
 # declare
+grid 5 5
+property masse 10
 model "coeur" description "modèle de référence"
 update sequential
-agent 0 "C_a" colour lime icon square-full size 1 mobility 0
-agent 1 "C_i" colour dodgerblue
-field 0 "pa" colour orange speed 0.3 half-life 4 opacity 100 toric yes
+agent Pivot [Blue]
+agent A [Green] with masse 20
+agent "B mobile" [Red] with masse 30 mob 0.1 directions left right down
 
 # model
-## behaviour 1 "Birth"
+## behaviour 0 "Échange"
 enabled yes
-probability 1
-main -1 -> 0
-count 0 is 3
-neighbour 0 "C_a" -> 0 directions right left
-actions "SetField(0, 0, 0, 1)"
-
-# modifiers
-modifier 0 "Seed" enabled yes probability 1
-formula "step == 10"
-actions "AddAgent(rect, 0, 1, 50, 10, 10, 20, 20)"
+probability 0.25
+description "échange simultané"
+formula "step >= 1"
+count A >= 1
+main Pivot -> Pivot
+neighbour A -> -1 source 0
+neighbour -1 -> "B mobile" source 1 directions right down
+transfer masse copy 2 to 3
 
 # start
-grid 50 x 50 agents "…la grille, 2500 caractères…"
+Pivot in (2,2)
+A in (1,2)
 ```
 
 Règles :
 
-- `##` ouvre toujours une **portée nommée** ; seule la charge change : groupe de règles au
-  niveau naturel, comportement ou modificateur au niveau mécanique. La syntaxe reste la
-  même, l'analyseur n'a pas de cas particulier.
-- Toute clé JSON du format a sa forme ici. Une clé non couverte est un **bug du
-  langage**, pas une limite assumée.
+- `## behaviour` (en minuscules, suivi d'un nom entre guillemets et d'un numéro facultatif)
+  ouvre un **comportement mécanique** ; les autres `## nom` restent des groupes de règles
+  naturelles (`## growth`, `## behaviour of A`). Un nouveau `##` ou une nouvelle section
+  termine le bloc.
+- `main` est obligatoire ; `neighbour` accepte jusqu'à huit lignes ; `-1` est la case vide.
+  `source` suit la numérotation historique de l'héritage d'âge (0 = centre, 1.. = voisins) ;
+  `transfer` suit la numérotation 1-based de `sourceReactive` (1 = centre) et remplit la clé
+  `transfers` du `.nbd2`. `directions` s'écrit en dernier sur un voisin.
+- `enabled`, `probability`, `description`, `formula`, `actions`, `count` correspondent aux
+  clés JSON du même nom ; `actions` et `formula` sont recopiées sans interprétation.
+- Toute clé JSON du format a sa forme ici pour le comportement ; les déclarations mécaniques
+  historiques et la conversion `.nbd2` → script restent hors du compilateur.
 - Les identifiants sont explicites, sentinelles comprises (`-1` case vide, `-2` cases
   vides en comptage, `-3` « Any » — n'importe quel agent, `0` aucun produit).
 - `formula` et `actions` acceptent le texte NetBioDyn tel quel : c'est l'échappatoire qui
@@ -1183,8 +1200,10 @@ d'emploi. Deux scripts compilent et ont été vérifiés :
 
 - `IL2 in near` n'est pas compilé (les offsets `at (dx, dy)` et les comparaisons de champs le sont) : la formule équivalente existe, la forme naturelle
   attend son tour.
-- Les blocs de réactions simultanées du niveau mécanique (§14) compilent.
-  La conversion complète des 44 modèles de référence reste à vérifier.
+- Le bloc `## behaviour` (§14) compile `enabled`, `probability`, `description`, `formula`,
+  `actions`, `count`, `main`, `neighbour`, `source`, `directions` et `transfer`/`transfers`.
+  Les déclarations mécaniques historiques et la conversion complète des 44 modèles de
+  référence restent à faire.
 
 ## 17. Processus — proposition en cours d'essai
 

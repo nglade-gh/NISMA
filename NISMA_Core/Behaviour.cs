@@ -142,7 +142,7 @@ public class Behaviour
     /// <summary>Probability of this behaviour triggering (0-1). Optional.</summary>
     [JsonPropertyName("probability")]
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
-    public double? Probability { get; set; }
+    public float? Probability { get; set; }
 
     /// <summary>Main reactive grain id for this behaviour. Nullable to allow serialization of 0.</summary>
     [JsonPropertyName("mainReactiveId")]

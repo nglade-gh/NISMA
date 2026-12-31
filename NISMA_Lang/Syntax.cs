@@ -167,7 +167,16 @@ public readonly record struct AgentRef(int? Id, string? Name);
 public sealed record ReactionSite(int Line, AgentRef Reactant, AgentRef Product,
     int? Source, IReadOnlyList<string>? Directions);
 
+/// <summary>Condition « count » d'un bloc behaviour (clé agentCountPredicates).</summary>
+public sealed record ReactionCount(int Line, AgentRef Agent, string Op, int Value);
+
+/// <summary>Ligne « transfers » d'un produit (clé transfers, remplace sourceReactive).</summary>
+public sealed record ReactionTransfer(int Line, string Property, string Operation,
+    int SourceReactive, int? TargetProduct);
+
 public sealed record ReactionBlock(int Line, int? Id, string Name, double Probability,
+    bool Enabled, string? Description, string? Formula, IReadOnlyList<string> Actions,
+    IReadOnlyList<ReactionCount> Counts, IReadOnlyList<ReactionTransfer> Transfers,
     ReactionSite Main, IReadOnlyList<ReactionSite> Neighbours, IReadOnlyList<string>? Labels);
 
 public sealed record ModifierDecl(int Line, string Trigger, int Period, Cond? Condition,
