@@ -223,6 +223,7 @@ public static class AssistantUpstream
     public static async Task<AssistantProbeResult> ListModelsAsync(string url, string apiKey, CancellationToken cancellationToken)
     {
         var started = DateTime.UtcNow;
+        if (NormalizeUrl(url) == Program.CodexEndpoint) return await Program.ProbeCodexAsync(cancellationToken);
         var endpoint = NormalizeUrl(url) + "/models";
         using var request = BuildRequest(HttpMethod.Get, endpoint, apiKey);
         using var timeout = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);

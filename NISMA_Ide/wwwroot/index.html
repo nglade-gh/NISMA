@@ -48,12 +48,13 @@
       <section class="terminal-panel" id="terminal-panel" hidden aria-label="Terminal du projet">
         <div class="terminal-head">
           <span class="terminal-title">Terminal <span class="terminal-project" id="terminal-project-label"></span></span>
-          <span class="terminal-status" id="terminal-status"></span>
-          <button id="terminal-clear" type="button" title="Effacer l'affichage (la session continue)">Effacer</button>
+          <select class="ws-terminal" aria-label="Mode du terminal"><option value="teaching">Pédagogique</option><option value="scientific">Scientifique</option><option value="expert">Expert</option></select><span class="terminal-status" id="terminal-status"></span>
+          <button type="button" id="ws-pty" hidden>Session interactive</button><button id="terminal-clear" type="button" title="Effacer l'affichage (la session continue)">Effacer</button>
           <button id="terminal-hide" type="button" title="Masquer le terminal sans fermer la session">Masquer</button>
           <button id="terminal-close" type="button" title="Arrêter la session du terminal">Arrêter</button>
         </div>
-        <div id="terminal-host" class="terminal-host"></div>
+        <pre id="ws-output"></pre><form class="ws-row" id="ws-command"><input id="ws-input" placeholder="Commande du projet (ls, pwd, cat …)" autocomplete="off"><button>Exécuter</button></form>
+        <div hidden id="terminal-host" class="terminal-host"></div>
       </section>
     </section>
 
@@ -61,6 +62,7 @@
       <nav class="tabs">
         <button data-tab="project" class="active" title="Projet PAUL : recherche entière (script, modèle, documentation, images, PDF…)">Projet</button>
         <button data-tab="assistant" id="assistant-tab-button" hidden>Assistant</button>
+        <button data-tab="git">Git</button>
         <button data-tab="log" title="Résumé de compilation et problèmes">Log <span id="problemCount" class="badge hidden">0</span></button>
         <button data-tab="settings" title="Réglages de PAUL : home, assistant IA, styles, types de fichiers">Réglages</button>
         <button data-tab="help">Aide</button>
@@ -79,6 +81,23 @@
         <div class="project-head" id="project-head"></div>
         <ul class="project-files" id="project-files"></ul>
       </div>
+      <div class="tab" id="tab-git">
+        <div class="ws-row"><strong id="git-project">Versionnement local</strong><button id="git-refresh">Actualiser</button>
+          <button id="git-folder" hidden>Choisir un dossier…</button></div>
+        <p id="git-state" role="status"></p><button id="git-init" hidden>Initialiser le dépôt Git</button>
+        <section id="git-repo" hidden>
+          <h3>Branches</h3>
+          <div class="ws-row"><select id="git-branches" aria-label="Branches"></select><button id="git-switch">Basculer</button></div>
+          <div class="ws-row"><input id="git-name" placeholder="Nouvelle branche"><button id="git-branch">Créer</button></div>
+          <h3>Modifications enregistrées sur disque</h3>
+          <div id="git-files" class="ws-list"></div>
+          <div class="ws-row"><input id="git-msg" placeholder="Message du commit"><button id="git-commit">Commit</button></div>
+          <details id="git-identity"><summary>Identité Git</summary>
+            <div class="ws-row"><input id="git-author" placeholder="Nom"><input id="git-email" type="email" placeholder="Courriel"></div>
+          </details>
+          <h3>Historique</h3><pre id="git-log"></pre>
+        </section>
+      </div>
       <div class="tab" id="tab-log">
         <h3 class="log-title">Résumé de compilation</h3>
         <div id="log-summary"><p class="empty">Compilez le script pour voir ce qu'il produit.</p></div>
@@ -87,16 +106,35 @@
       </div>
       <div class="tab" id="tab-assistant" hidden>
         <div class="assistant-mcp-bar">
-          <button id="assistant-plug-mcp" type="button" title="Plug all MCP — démarre et branche tous les serveurs MCP activés">Brancher tous les MCP</button>
+          <div class="ws-row ws-controls">
+          <button class="ws-open" type="button">Espace de travail</button>
+          <label>Profil <select class="ws-profile" aria-label="Profil du projet"><option value="student">Élève</option><option value="teacher">Enseignant</option><option value="research">Chercheur</option><option value="expert">Expert</option></select></label>
+          <label class="paul-switch"><input type="checkbox" role="switch" class="ws-system" aria-label="Étendre les commandes au système"><span class="paul-track"></span><span class="ws-range">Commandes du projet</span></label>
+          <button class="ws-preview" type="button">Voir l’envoi</button><button class="ws-journal" type="button">Journal</button>
+          <small class="ws-summary"></small>
+        </div><div class="paul-access" aria-label="Autorisations de l’assistant" role="group">
+          <label class="paul-switch" title="Autoriser les modifications du projet courant">
+            <input type="checkbox" role="switch" aria-label="Autoriser l’écriture dans le projet courant" disabled>
+            <span class="paul-track" aria-hidden="true"></span><span class="paul-mode">Lecture seule</span>
+          </label>
+          <label class="paul-approval">Confirmation
+            <select aria-label="Niveau de confirmation" disabled>
+              <option value="all">Toutes les exécutions</option>
+              <option value="critical" selected>Actions critiques</option>
+              <option value="none">Autorisation totale (sans confirmation)</option>
+            </select>
+          </label>
+          <span class="paul-feedback" role="status"></span>
+        </div>
+          <button id="assistant-plug-mcp" type="button" title="Demande confirmation avant de lancer les serveurs activés">Brancher tous les MCP</button>
           <span id="assistant-mcp-status" class="assistant-mcp-status"></span>
         </div>
         <div class="assistant-log" id="assistant-log">
-          <p class="empty">Posez une question sur le script courant.</p>
+          <p class="empty">Choisissez un contexte avant l’envoi. Les messages, le contexte indiqué et les résultats des outils vont au fournisseur configuré. Un changement de projet efface la conversation.</p>
         </div>
         <form class="assistant-form" id="assistant-form">
-          <label class="assistant-context">
-            <input type="checkbox" id="assistant-include-script" checked> Joindre le projet courant (tous les fichiers)
-          </label>
+          <div class="ws-row"><button type="button" id="ws-undo" disabled>Annuler la dernière modification</button>
+          <button type="button" id="ws-last" disabled>Voir le diff</button></div>
           <textarea id="assistant-input" rows="3"
                     placeholder="Demandez une explication ou une correction…"
                     aria-label="Message à l'assistant"></textarea>
@@ -113,7 +151,7 @@
         <nav class="settings-tabs" id="settings-tabs" role="tablist">
           <button type="button" data-settings-tab="home" class="active">Home</button>
           <button type="button" data-settings-tab="assistant" id="settings-tab-assistant">Assistant IA</button>
-          <button type="button" data-settings-tab="style">Styles</button>
+          <button type="button" data-settings-tab="permissions">Permissions</button><button type="button" data-settings-tab="style">Styles</button>
           <button type="button" data-settings-tab="filetypes">Types de fichiers</button>
         </nav>
         <p id="settings-message" class="settings-message"></p>
@@ -128,16 +166,22 @@
           </div>
         </div>
 
+        <div class="settings-panel" data-settings-panel="permissions">
+          <h3>Permissions de l’assistant</h3>
+          <p>Les quatre profils sont communs aux projets. La dernière colonne remplace le réglage pour le projet actif uniquement. Les interdictions et la lecture seule restent prioritaires. Le mode « sans confirmation » ignore les demandes de validation des outils.</p>
+          <div class="ws-row"><span id="ws-current"></span><button id="ws-reset">Profils par défaut</button></div>
+          <div style="overflow:auto"><table id="ws-rules"></table></div><h3>Serveurs MCP du projet</h3><div id="ws-mcps" class="ws-list"></div><p id="ws-feedback" role="status"></p>
+        </div>
         <div class="settings-panel" data-settings-panel="assistant" id="settings-panel-assistant">
           <div class="settings-form">
-            <div id="settings-assistant" hidden>
+            <div id="settings-assistant" hidden><div class="ws-row">Terminal <select class="ws-terminal" aria-label="Mode du terminal"><option value="teaching">Pédagogique</option><option value="scientific">Scientifique</option><option value="expert">Expert</option></select><a href="https://www.researchgate.net/search/publication" target="_blank" rel="noopener noreferrer">ResearchGate ↗ (recherche manuelle)</a></div>
               <div class="settings-assistant-head">
                 <h3>Assistant IA <span class="settings-tag">version locale</span></h3>
                 <button id="settings-ai-help-open" type="button" class="settings-help-open">Aide</button>
               </div>
-              <p class="settings-hint">Point d'API compatible OpenAI (le chemin <code>/chat/completions</code> est ajouté) et modèle ; la clé n'est jamais réaffichée. La détection des modèles interroge <code>/models</code> ; les niveaux de réflexion viennent des métadonnées du fournisseur quand elles existent (OpenRouter, Ollama), sinon d'une estimation.</p>
-              <p><label>Point d'API <input id="settings-assistant-url" type="text" spellcheck="false" placeholder="https://api.openai.com/v1"></label></p>
-              <p><label>Modèle <input id="settings-assistant-model" type="text" spellcheck="false" list="settings-assistant-models" placeholder="gpt-4o-mini"></label>
+              <p class="settings-hint">Utilisez le point d’API de votre établissement, un service distant ou un modèle local compatible avec <code>/chat/completions</code>. La détection utilise <code>/models</code>. Une clé enregistrée reste masquée.</p>
+              <p><label>Point d'API <input id="settings-assistant-url" type="text" spellcheck="false" placeholder="https://ia.universite.example/v1"></label></p>
+              <p><label>Modèle <input id="settings-assistant-model" type="text" spellcheck="false" list="settings-assistant-models" placeholder="Nom du modèle"></label>
                  <datalist id="settings-assistant-models"></datalist></p>
               <p><label>Clé d'API <input id="settings-assistant-key" type="password" autocomplete="off" placeholder="laisser vide pour conserver"></label></p>
               <p class="settings-buttons">
@@ -153,8 +197,31 @@
               <p><label>Plafond de tokens (réponse + raisonnement)
                 <input id="settings-assistant-max-tokens" type="number" min="64" max="128000" step="64" placeholder="4096"></label></p>
               <p class="settings-hint" id="settings-assistant-max-tokens-note">Défaut 4096 ; les modèles de raisonnement consomment leur réflexion dans ce même plafond (8192 ou 16384 recommandé selon le niveau). Laisser vide revient au défaut (4096 ou la variable d'environnement).</p>
+              <h4>Autorisations de l’assistant</h4>
+              <div class="ws-row ws-controls">
+          <button class="ws-open" type="button">Espace de travail</button>
+          <label>Profil <select class="ws-profile" aria-label="Profil du projet"><option value="student">Élève</option><option value="teacher">Enseignant</option><option value="research">Chercheur</option><option value="expert">Expert</option></select></label>
+          <label class="paul-switch"><input type="checkbox" role="switch" class="ws-system" aria-label="Étendre les commandes au système"><span class="paul-track"></span><span class="ws-range">Commandes du projet</span></label>
+          <button class="ws-preview" type="button">Voir l’envoi</button><button class="ws-journal" type="button">Journal</button>
+          <small class="ws-summary"></small>
+        </div><div class="paul-access" aria-label="Autorisations de l’assistant" role="group">
+          <label class="paul-switch" title="Autoriser les modifications du projet courant">
+            <input type="checkbox" role="switch" aria-label="Autoriser l’écriture dans le projet courant" disabled>
+            <span class="paul-track" aria-hidden="true"></span><span class="paul-mode">Lecture seule</span>
+          </label>
+          <label class="paul-approval">Confirmation
+            <select aria-label="Niveau de confirmation" disabled>
+              <option value="all">Toutes les exécutions</option>
+              <option value="critical" selected>Actions critiques</option>
+              <option value="none">Autorisation totale (sans confirmation)</option>
+            </select>
+          </label>
+          <span class="paul-feedback" role="status"></span>
+        </div>
+              <p class="settings-hint">Ces réglages s’enregistrent immédiatement. Lecture seule permet de compiler en mémoire. Lecture / écriture permet aussi de modifier le projet courant. Les autres projets du Home restent en lecture seule.</p>
+              <p class="settings-hint">Actions critiques demande confirmation pour les compilations avec sauvegarde, les remplacements de fichiers, les retraits, les accès au Home et les appels MCP. Autorisation totale conserve les limites d’accès. Le branchement de tous les MCP demande toujours confirmation.</p>
               <h4>Serveurs MCP (stdio)</h4>
-              <p class="settings-hint">Serveurs MCP locaux lancés par PAUL (commande + arguments, un argument par ligne). Les outils sont exposés à l'assistant sous le nom <code>mcp__serveur__outil</code> et exécutés côté serveur PAUL ; les serveurs ne sont lancés que s'ils sont activés. Un serveur MCP est un programme local : ne déclarer que des commandes de confiance.</p>
+              <p class="settings-hint">Ajoutez un préréglage, enregistrez puis branchez les MCP dans l’onglet Assistant IA. Seuls les outils de consultation autorisés sont transmis au modèle. Tester lance la commande localement. Utilisez uniquement des programmes de confiance.</p>
               <div id="settings-mcp-list"></div>
               <p class="settings-mcp-add-row">
                 <label>Serveur MCP prêt à l'emploi
@@ -452,12 +519,33 @@
     </dl>
   </dialog>
 
+  <dialog class="ws-dialog" id="ws-picker"><div class="ws-row"><h3>Espace de travail</h3><button data-close>Fermer</button></div>
+    <p>Le Home est consultable par nom. Cochez des projets pour autoriser leur consultation en lecture seule. Seul le projet actif peut être modifié.</p>
+    <label>Contexte envoyé <select id="ws-context"><option value="script">Script de l’éditeur</option><option value="selection">Sélection de l’éditeur</option><option value="files">Fichiers cochés uniquement</option></select></label>
+    <p id="ws-shared"></p><div id="ws-tree" class="ws-list"></div><p id="ws-error" role="status"></p>
+  </dialog>
+  <dialog class="ws-dialog" id="ws-preview"><div class="ws-row"><h3>Données de la prochaine demande</h3><button data-close>Fermer</button></div><p>Le fournisseur reçoit aussi les instructions de PAUL et les descriptions des outils autorisés. Les résultats d’outils peuvent compléter cet envoi au fil de la conversation.</p><pre id="ws-payload"></pre></dialog>
+  <dialog class="ws-dialog" id="ws-history"><div class="ws-row"><h3>Journal local du projet</h3><button id="ws-clear">Effacer</button><button data-close>Fermer</button></div><pre id="ws-events"></pre></dialog>
+  <dialog class="ws-dialog" id="ws-review"><h3 id="ws-title"></h3><pre id="ws-diff"></pre>
+    <form method="dialog" class="ws-row"><button value="reject" autofocus>Fermer</button><button value="variant">Créer une variante</button><button value="apply">Accepter</button><button value="batch">Accepter le lot</button></form>
+  </dialog>
+  <script src="vendor/diff.min.js"></script>
+  <script src="vendor/index.umd.min.js"></script>
+  <script src="browser-git.js"></script>
   <script src="app.js"></script>
   <dialog id="settings-ai-help-dialog" class="about help-dialog" aria-labelledby="settings-ai-help-title">
     <form method="dialog">
       <button class="about-close" aria-label="Fermer">×</button>
       <h2 id="settings-ai-help-title">Aide — Assistant IA et serveurs MCP</h2>
       <div class="settings-help-body">
+        <h3>Accès aux données</h3>
+        <p>Ouvrez Espace de travail. Cochez les références consultables, puis choisissez le script actif, une sélection ou des fichiers précis. Les réponses des outils font partie de la conversation. La lecture seule bloque les écritures de l’assistant. « Accepter le lot » valide les éditions déjà proposées dans la même réponse. Les créations, suppressions et commandes restent séparées.</p>
+        <p>Le mode pédagogique désactive le terminal. Le mode scientifique limite les commandes au projet. Seul le mode expert avec l’interrupteur système actif ouvre le shell du compte utilisateur.</p>
+        <h3>Google Drive, iCloud Drive, Crossref et HAL</h3>
+        <p>Les connecteurs scientifiques intégrés utilisent Python 3 sur la machine qui exécute PAUL. Ajoutez le serveur dans les réglages, enregistrez puis cliquez sur « Brancher tous les MCP ». Après une modification de la liste des serveurs ou un redémarrage, branchez-les à nouveau.</p>
+        <p>Google Drive et iCloud Drive lisent les fichiers texte du sous-dossier <code>PAUL</code> synchronisé localement. Indiquez son chemin via <code>PAUL_GOOGLE_DRIVE_DIR</code> ou <code>PAUL_ICLOUD_DIR</code>. Seuls les fichiers disponibles localement et sans lien symbolique sont acceptés. Le test du serveur vérifie le protocole, pas la synchronisation du dossier.</p>
+        <p>Crossref et HAL transmettent les termes de recherche au service choisi et renvoient jusqu’à huit références. Les serveurs personnalisés peuvent être testés manuellement. Les outils proposés à l’assistant se limitent à ceux des préréglages autorisés.</p>
+        <h3>Autres serveurs MCP</h3>
                   <p><strong>1. Installer <code>uv</code> et <code>uvx</code> (une fois, sur le PC qui exécute PAUL).</strong></p>
                   <pre><code>curl -LsSf https://astral.sh/uv/install.sh | sh
 export PATH="$HOME/.local/bin:$PATH"

@@ -528,7 +528,7 @@ public sealed class TerminalManager : IAsyncDisposable
 /// <summary>Routes locales du terminal : WebSocket PTY, exécution ponctuelle pour l'assistant.</summary>
 public static class TerminalEndpoints
 {
-    public static void Map(WebApplication app, TerminalManager manager, SettingsStore settings, string contentRoot)
+    internal static void Map(WebApplication app, TerminalManager manager, SettingsStore settings, string contentRoot, WorkspaceStore spaces)
     {
         app.Map("/api/terminal/ws", async (HttpContext context) =>
         {
@@ -550,6 +550,7 @@ public static class TerminalEndpoints
                 ? (string.IsNullOrWhiteSpace(projectPath) ? "home" : "path:" + projectPath.Trim())
                 : projectId.Trim();
             var cwd = ResolveCwd(projectId, projectPath, settings, contentRoot);
+            if(!spaces.CanUseShell(cwd)){context.Response.StatusCode=403;return;}
             var cols = ParseInt(context.Request.Query["cols"], 120, 20, 500);
             var rows = ParseInt(context.Request.Query["rows"], 30, 5, 200);
             using var socket = await context.WebSockets.AcceptWebSocketAsync();
@@ -590,6 +591,7 @@ public static class TerminalEndpoints
             if (request.Command.Length > 20_000)
                 return Results.Json(new { ok = false, error = "commande trop longue" }, statusCode: 400);
             var cwd = ResolveCwd(request.Project, request.Path, settings, contentRoot);
+            if(!spaces.CanUseShell(cwd))return Results.Json(new{ok=false,error="Shell système désactivé."},statusCode:403);
             try
             {
                 var (exitCode, output, timedOut) = await manager.RunCommandAsync(cwd, request.Command,

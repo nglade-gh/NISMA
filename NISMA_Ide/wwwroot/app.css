@@ -1422,3 +1422,64 @@ html[data-theme="dark"] .settings-form button.settings-help-open { background: #
 /* Bouton « Brancher tous les MCP » de l'assistant */
 .assistant-mcp-bar { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; padding: 2px 0 8px; border-bottom: 1px solid var(--line); margin-bottom: 8px; }
 .assistant-mcp-status { font-size: 0.78rem; color: var(--dim); }
+
+/* Réglages communs aux deux vues de l'assistant */
+.paul-access, .paul-switch, .paul-approval { display: flex; align-items: center; gap: 8px; }
+.paul-access { flex-wrap: wrap; column-gap: 16px; row-gap: 6px; min-width: 0; font-size: .82rem; }
+#settings-assistant .paul-access { background: var(--bg); padding: 12px; border: 1px solid var(--line); border-radius: 8px; }
+.paul-switch { position: relative; cursor: pointer; font-weight: 600; white-space: nowrap; }
+.paul-switch input { position: absolute; width: 36px; height: 22px; opacity: 0; cursor: pointer; margin: 0; }
+.paul-track { width: 36px; height: 20px; border-radius: 20px; background: var(--dim); pointer-events: none; }
+.paul-track::after { content: ''; display: block; width: 14px; height: 14px; border-radius: 50%; margin: 3px; background: white; }
+.paul-switch input:checked + .paul-track { background: var(--accent); }
+.paul-switch input:checked + .paul-track::after { transform: translateX(16px); }
+.paul-switch input:focus-visible + .paul-track { outline: 2px solid var(--accent); outline-offset: 3px; }
+.paul-switch input:disabled + .paul-track { opacity: .6; }
+.paul-approval { flex-wrap: wrap; min-width: 0; }
+.paul-approval select { font: inherit; max-width: 100%; color: var(--ink); background: var(--panel); border: 1px solid var(--line); padding: 5px 7px; border-radius: 6px; }
+.paul-feedback:empty, .assistant-mcp-status:empty { display: none; }
+.paul-feedback { color: var(--dim); }
+#confirm-message { white-space: pre-wrap; overflow-wrap: anywhere; max-height: 48vh; overflow-y: auto; }
+@media (max-height: 620px) { #tab-assistant.active { overflow-y: auto; } }
+
+/* Espace de travail, Git et révision */
+.tabs { overflow-x:auto; }
+.tabs button { flex-shrink:0; }
+.ws-row {display:flex;align-items:center;gap:7px;flex-wrap:wrap;margin:6px 0;min-width:0}
+.ws-row input:not([type=checkbox]) { min-width:90px;flex:1 }
+.ws-row h3,.ws-row strong { margin:0 auto 0 0;overflow-wrap:anywhere }
+.ws-controls {font-size:.83rem;width:100%}
+.ws-summary {width:100%;overflow-wrap:anywhere;color:var(--dim);max-height:3em;overflow:auto}
+.ws-dialog {width:min(720px,94vw);max-height:85vh;padding:20px;border:1px solid var(--line);border-radius:12px;background:var(--panel);color:var(--ink);box-shadow:0 12px 50px #0003}
+.ws-dialog::backdrop {background:#0f172a66}
+.ws-dialog p,#tab-git p {font-size: .9rem;line-height:1.55;overflow-wrap:anywhere}
+.ws-list {display:grid;gap:5px;margin:12px 0;overflow-wrap:anywhere}
+.ws-list label,.ws-list summary {display:block;cursor:pointer;padding:5px;border-radius:4px}
+.ws-list label:hover,.ws-list summary:hover {background:var(--bg)}
+.ws-list input {margin-right:8px;accent-color:var(--accent)}
+.ws-list details {margin:0 0 0 25px;border-left:2px solid var(--line);padding-left:12px}
+.ws-list details summary {display:list-item}
+.ws-dialog pre,#git-log,#ws-output {overflow:auto;white-space:pre-wrap;overflow-wrap:anywhere;font:13px/1.5 var(--mono);max-height:55vh}
+#ws-diff span {display:block}
+.ws-add {color:#075532;background:#d9f9e6}
+.ws-del {color:#93232d;background:#ffe4e6}
+.ws-dialog button[value=apply],#git-commit {background:var(--accent);color:white}
+.ws-dialog select,.ws-row select,.ws-row input:not([type=checkbox]),.ws-terminal,#ws-rules select {background:var(--panel);color:var(--ink);padding:5px;border:1px solid var(--line);border-radius:5px;max-width:100%;font:inherit}
+#ws-rules {border-collapse:collapse;font-size:.81rem}
+#ws-rules th,#ws-rules td {padding:6px;text-align:left;border-bottom:1px solid var(--line)}
+#ws-rules th:first-child {position:sticky;left:0;background:var(--panel)}
+#ws-rules td:last-child {background:var(--bg)}
+#ws-rules select {width:98px}
+#tab-git.active {display:block;overflow:auto;padding:16px}
+#tab-git h3 {margin:22px 0 10px;font-size:1rem}
+#git-state {color:var(--dim)}
+#ws-output {flex:1;min-height:0;background:var(--bg);color:var(--ink);margin:0;padding:8px}
+#ws-command {padding:0 8px}
+.terminal-head {flex-wrap:wrap;height:auto}
+.terminal-host[hidden],.ws-dialog [hidden],#tab-git [hidden] {display:none!important}
+.assistant-mcp-bar {max-height:40%;overflow:auto}
+
+
+#ws-command[hidden],#ws-pty[hidden],#ws-output[hidden]{display:none!important}
+.assistant-mcp-bar {max-height:47%;scrollbar-width:thin}
+#ws-feedback,#ws-error {color:var(--op)}

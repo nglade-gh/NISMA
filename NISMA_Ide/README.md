@@ -177,7 +177,7 @@ du répertoire parent. L'origine autorisée pour la session liée se règle par
   qui crée un élément prérempli ; liste repliable (accordéon
   icône + nom, champs nom, icône, commande, arguments un par ligne, activé dans le corps
   déplié), bouton « Tester » par serveur (`POST /api/mcp/test`),
-  ajout/suppression et enregistrement avec l'assistant ; 10 serveurs au plus. Les outils MCP
+  ajout/suppression et enregistrement avec l'assistant ; 32 serveurs au plus. Les outils MCP
   sont exposés au modèle sous `mcp__<serveur>__<outil>` et exécutés côté backend PAUL
   (`POST /api/mcp/call`), pas dans le navigateur ; seule la transport stdio est gérée pour
   l'instant (pas de HTTP/OAuth). Détails et sécurité : `docs/assistant-ia.md`.
@@ -261,7 +261,7 @@ La zone de saisie envoie avec **Entrée**, insère une nouvelle ligne avec **Maj
 une réponse, `/steer message` ajoute une demande au fil (transmise au prochain pas de la boucle).
 Le modèle dispose d'outils exécutés par l'interface — `compile_script`, `list_files`,
 `read_file`, `open_file`, `create_file`, `create_folder`, `edit_file`, `edit_editor`,
-`delete_file` (confirmation obligatoire, retrait non destructif), `terminal_run` — selon une
+`delete_file` (retrait non destructif selon les permissions), `terminal_run` — selon une
 boucle `tools`/`tool_calls`/`tool` plafonnée à 8 tours ; auxquels s'ajoutent les outils des
 serveurs MCP activés (`mcp__<serveur>__<outil>`) exécutés côté serveur PAUL. Le modèle dispose
 aussi de la documentation officielle en lecture seule : `list_docs`, `search_docs`, `read_doc`
@@ -271,24 +271,14 @@ NetBioDyn Forever (`README.md`, `PROJECT_DOCUMENTATION.md`, `GEOMETRY.md`, `MESU
 `help.html` converti en texte, etc.) ; lecture paginée (12 000 caractères par défaut, 20 000
 maximum, `nextOffset`). Le dépôt NF est résolu à côté de NISMA ou par `PAUL_NF_ROOT`. Détails :
 `docs/assistant-ia.md`.
-Elle permet de dialoguer avec le modèle, joint par défaut **l'ensemble du projet courant**
-(case « Joindre le projet courant (tous les fichiers) » : tous les fichiers déclarés, les
-binaires listés sans contenu), la sélection et la dernière erreur de compilation, et n'écrit
-jamais seule dans l'éditeur. `Ctrl+Entrée` envoie le message. Détails et références :
-`docs/assistant-ia.md` ; tests : `tests/verify_assistant.py`, `tests/verify_mcp.py`,
-`tests/verify_docs.py`.
+L’envoi est limité au script, à la sélection ou aux fichiers cochés dans l’espace de travail.
+Les projets de référence restent en lecture seule. La politique de chaque projet détermine
+les outils disponibles et les confirmations. Voir [le guide des espaces de travail](PAUL-ESPACES.md).
 
-**Terminal local (version locale uniquement)** : bouton **Terminal** dans la barre supérieure,
-panneau en bas de la fenêtre d'édition avec séparateur redimensionnable et hauteur mémorisée ;
-boutons Effacer / Masquer (la session PTY continue, la WebSocket reste ouverte) / Arrêter.
-Style (fond, texte, police, taille) dans **Réglages → Styles → Terminal**. `Alt+R` envoie la
-sélection du textarea éditable actif et `Alt+Shift+R` tout le fichier au programme lancé dans le
-terminal (R, Python, Julia, shell…). Backend : `pty_bridge.py` (Python 3, Linux/macOS),
-WebSocket `/api/terminal/ws?project=…`, exécution ponctuelle `/api/terminal/run` pour l'outil
-assistant `terminal_run` (confirmation obligatoire). Les routes sont compilées seulement avec
-l'assistant et refusent toute adresse non loopback ; l'export statique n'a pas de terminal
-(`session-config.terminal=false`). Détails : `docs/terminal.md` ; test :
-`tests/verify_terminal.py`.
+Le terminal local offre les modes pédagogique, scientifique et expert. Le shell système
+demande une activation spécifique. Le service utilise `/api/workspace/run` pour les
+commandes ponctuelles et les opérations Git. L’export statique utilise un dépôt sur
+l’appareil de l’utilisateur, sans shell ni MCP. Voir [le choix d’architecture](PAUL-ARCHITECTURE.md).
 
 Lien avec un NetBioDyn personnel : ajouter l'origine exacte du NF personnel (même machine ou
 non, ex. `http://localhost:8081` ou `https://mon-nf.example`) dans

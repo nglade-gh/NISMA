@@ -131,7 +131,7 @@ def main():
 
     def post_json(path, payload):
         return request(path, method="POST", data=json.dumps(payload).encode(),
-                       headers={"Content-Type": "application/json"})
+                       headers={"Content-Type": "application/json","Origin":base})
 
     def terminal_json(path, payload):
         status, body = post_json(path, payload)
@@ -153,14 +153,22 @@ def main():
         check(status == 200 and config.get("terminal") is True,
               "session-config annonce le terminal local")
 
-        settings = json.loads(request("/api/settings")[1])
-        home = settings.get("home") or ""
-        status, result = terminal_json("/api/terminal/run", {"command": "pwd"})
+        home = temp / "models"
+        folder = home / "Projects" / "Demo"
+        folder.mkdir(parents=True)
+        (folder / "Demo.paul").write_text("<project/>")
+        post_json("/api/settings",{"home":str(home)})
+        project="Projects/Demo"
+        status, result = terminal_json("/api/terminal/run", {"command":"pwd","path":project})
+        check(status == 403,"pas de shell par défaut")
+        status, result = terminal_json("/api/workspace",{"project":project,"options":{"terminal":"expert","systemShell":True}})
+        check(status==200 and result["options"]["systemShell"], "activation explicite")
+        status, result = terminal_json("/api/terminal/run", {"command": "pwd","path":project})
         check(status == 200 and result.get("ok") is True and result.get("exitCode") == 0 and
-              os.path.realpath(result.get("output", "").strip()) == os.path.realpath(home),
+              os.path.realpath(result.get("output", "").strip()) == os.path.realpath(folder),
               f"commande exécutée dans le dossier PAUL courant ({result})")
         status, result = terminal_json("/api/terminal/run", {
-            "command": "python3 -c \"print('bonjour-terminal')\""})
+            "path":project, "command": "python3 -c \"print('bonjour-terminal')\""})
         check(status == 200 and result.get("ok") is True and "bonjour-terminal" in result.get("output", ""),
               f"sortie Python via PTY ({result})")
         projects_dir = pathlib.Path(home) / "Projects"
@@ -178,13 +186,13 @@ def main():
                   os.path.realpath(result.get("output", "").strip()) == os.path.realpath(str(expected)),
                   f"chemin d'un projet PAUL du home respecté ({project_path}, {result})")
 
-        status, result = terminal_json("/api/terminal/run", {"command": "exit 3"})
+        status, result = terminal_json("/api/terminal/run", {"path":project,"command": "exit 3"})
         check(status == 200 and result.get("ok") is True and result.get("exitCode") == 3,
               f"code de sortie conservé ({result})")
         status, result = terminal_json("/api/terminal/run", {"command": ""})
         check(status == 400 and result.get("ok") is False, "commande vide refusée")
 
-        ws = ws_connect("127.0.0.1", port, "/api/terminal/ws?project=&cols=100&rows=30")
+        ws = ws_connect("127.0.0.1", port, "/api/terminal/ws?path=Projects/Demo&cols=100&rows=30")
         ws.settimeout(0.5)
         send = json.dumps({"type": "input", "data": "echo WS_TERM_OK\n"})
         ws_send_text(ws, json.dumps({"type": "input", "data": "echo WS_TERM_OK\n"}))

@@ -18,4 +18,7 @@
     <ProjectReference Include="..\NISMA_Lang\NISMA_Lang.csproj" />
     <ProjectReference Include="..\NISMA_Core\NISMA_Core.csproj" />
   </ItemGroup>
+  <ItemGroup>
+    <None Update="assistant_mcp.py;science.py;pty_bridge.py" CopyToPublishDirectory="PreserveNewest" />
+  </ItemGroup>
 </Project>
