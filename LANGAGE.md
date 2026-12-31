@@ -3,7 +3,10 @@
 > **Langage NISMA en mode legacy.** Sa grammaire, son compilateur et sa
 > documentation ne doivent pas être modifiés par d'autres auteurs que Nicolas
 > Glade, y compris par une IA ou un agent : voir
-> [`NOTICE-LANGAGE.md`](NOTICE-LANGAGE.md). En dehors de son accord explicite,
+> [`NOTICE-LANGAGE.md`](NOTICE-LANGAGE.md). Un collaborateur extérieur ou une IA
+> peut créer une branche et ouvrir une pull request vers `master` (NISMA) ou
+> `main` (NetBioDyn Forever), sans pouvoir pousser ni fusionner sur ces
+> branches protégées. En dehors de son accord explicite,
 > les autres contributeurs et agents doivent se limiter à lire, signaler ou
 > proposer un patch hors du dépôt.
 

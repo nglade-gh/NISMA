@@ -2,7 +2,10 @@
 
 > **Langage NISMA en mode legacy.** Le langage (`NISMA_Lang/`, `GUIDE.md`,
 > `LANGAGE.md`) ne doit pas être modifié par d'autres auteurs que Nicolas Glade,
-> y compris par une IA ou un agent : voir [`NOTICE-LANGAGE.md`](NOTICE-LANGAGE.md).
+> y compris par une IA ou un agent. Un collaborateur extérieur ou une IA peut
+> créer une branche et ouvrir une pull request vers `master` (NISMA) ou `main`
+> (NetBioDyn Forever), mais ne peut pas pousser ni fusionner sur ces branches
+> protégées : voir [`NOTICE-LANGAGE.md`](NOTICE-LANGAGE.md).
 
 **Rôle** : outil de simulation multi-agents (enseignement) compris entre
 `NetBioDyn_Simulators` et `centyllion.com`. NISMA capture le modèle objet des
