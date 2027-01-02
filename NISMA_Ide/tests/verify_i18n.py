@@ -27,11 +27,17 @@ html = index.read_text(encoding="utf-8")
 idx = json.loads((LANG / "index.json").read_text(encoding="utf-8"))
 langs = idx.get("languages", [])
 codes = {l["code"] for l in langs}
-expected = {"fr-FR", "en-US", "it-IT", "de-DE", "es-ES", "pt-PT", "ar-SA", "zh-CN", "ja-JP", "ko-KR"}
+expected = {
+    "fr-FR", "en-US", "it-IT", "de-DE", "es-ES", "pt-PT", "ar-SA", "zh-CN", "ja-JP", "ko-KR",
+    "vi-VN", "id-ID", "sw-KE", "hi-IN", "bn-BD", "th-TH", "ur-PK", "ha-NG", "am-ET",
+    "tr-TR", "fa-IR", "pl-PL", "uk-UA", "ro-RO", "wo-SN", "rw-RW", "qu-PE", "gn-PY",
+}
 check(codes == expected, "les 10 langues sont déclarées dans index.json")
 flags = {l["flag"] for l in langs}
-check(flags == {"🇫🇷", "🇬🇧", "🇮🇹", "🇩🇪", "🇪🇸", "🇵🇹", "🇸🇦", "🇨🇳", "🇯🇵", "🇰🇷"}, "les 10 drapeaux sont présents")
-check(any(l["direction"] == "rtl" for l in langs if l["code"] == "ar-SA"), "arabe déclaré RTL")
+check(flags == {"🇫🇷", "🇬🇧", "🇮🇹", "🇩🇪", "🇪🇸", "🇵🇹", "🇸🇦", "🇨🇳", "🇯🇵", "🇰🇷",
+                "🇻🇳", "🇮🇩", "🇰🇪", "🇮🇳", "🇧🇩", "🇹🇭", "🇵🇰", "🇳🇬", "🇪🇹", "🇹🇷",
+                "🇮🇷", "🇵🇱", "🇺🇦", "🇷🇴", "🇸🇳", "🇷🇼", "🇵🇪", "🇵🇾"}, "les 28 drapeaux sont présents")
+check(all(any(l["direction"] == "rtl" for l in langs if l["code"] == code) for code in ("ar-SA", "fa-IR", "ur-PK")), "langues RTL déclarées")
 check('id="paul-language"' in html and 'id="language-template"' in html, "sélecteur et lien modèle dans index.html")
 check('id="language-template"' in html and 'download' in html, "modèle de langue téléchargeable")
 check('data-settings-tab="language"' in html and 'settings-lang-core' in html and 'settings-lang-terms' in html and 'settings-lang-commands' in html and 'settings-lang-alphabet' in html, "réglages linguistiques dans les Settings")

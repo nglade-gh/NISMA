@@ -5,6 +5,7 @@ affichant le drapeau et le nom de la langue dans sa langue (par exemple « 🇮�
 complété par un bouton 📄 pour télécharger le **modèle de langue**.
 Langues fournies : français 🇫🇷, anglais 🇬🇧, italien 🇮🇹, allemand 🇩🇪,
 espagnol 🇪🇸, portugais 🇵🇹, arabe 🇸🇦, chinois simplifié 🇨🇳, japonais 🇯🇵 et coréen 🇰🇷.
+Langues supplémentaires : vietnamien 🇻🇳, indonésien 🇮🇩, swahili 🇰🇪, hindi 🇮🇳, bengali 🇧🇩, thaï 🇹🇭, ourdou 🇵🇰 (RTL), haoussa 🇳🇬, amharique 🇪🇹, turc 🇹🇷, persan 🇮🇷 (RTL), polonais 🇵🇱, ukrainien 🇺🇦, roumain 🇷🇴, wolof 🇸🇳, kinyarwanda 🇷🇼, quechua 🇵🇪, guarani 🇵🇾.
 
 ## Modules de langue
 

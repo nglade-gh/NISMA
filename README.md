@@ -618,7 +618,7 @@ en mémoire pour les tests).
 - **Réglages** en sous-onglets **Home**, **Assistant IA**, **Styles**, **Types de fichiers**.
 - **Langues de l'interface et de l'aide** : sélecteur de drapeau dans la barre supérieure, dix
   langues (français, anglais, italien, allemand, espagnol, portugais, arabe, chinois simplifié,
-  japonais, coréen), choix mémorisé dans `localStorage`, arabe en direction de texte RTL
+  japonais, coréen, vietnamien, indonésien, swahili, hindi, bengali, thaï, ourdou, haoussa, amharique, turc, persan, polonais, ukrainien, roumain, wolof, kinyarwanda, quechua, guarani), choix mémorisé dans `localStorage`, arabe en direction de texte RTL
   sans renverser l'interface. Les traductions sont des **modules JSON** dans
   `NISMA_Ide/wwwroot/langues/` (interface, aide, tutoriels, terminologie et commandes), chargés
   par `i18n.js` ; le bouton 📄 télécharge le modèle `_template.json` à compléter et à proposer via
