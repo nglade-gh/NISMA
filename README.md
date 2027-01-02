@@ -298,7 +298,9 @@ L'atelier peut être ouvert par NetBioDyn Forever dans un onglet lié : `from=ne
 `nf_url`, `session` (nonce d'onglet) et, dans le fragment, `#source=` (source `.ni` en base64url
 UTF-8, effacée de l'URL et jamais envoyée au serveur). `GET /api/session-config` publie le mode
 (`service`) et la liste des origines de retour autorisées (section `Nisma:AllowedReturnOrigins`,
-ou variable `NISMA_ALLOWED_RETURN_ORIGINS` séparée par des virgules). Une origine non listée rend
+ou variable `NISMA_ALLOWED_RETURN_ORIGINS` séparée par des virgules). En service local, si aucune
+origine n'est configurée, `http://localhost:8081` et `http://127.0.0.1:8081` sont acceptées par
+défaut ; une origine explicitement configurée remplace cette liste. Une origine non listée rend
 l'ouverture ordinaire.
 
 Le retour du modèle compilé se fait par `postMessage` quand l'ouvrant est joignable, sinon par

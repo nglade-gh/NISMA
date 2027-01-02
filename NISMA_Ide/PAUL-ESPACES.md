@@ -2,7 +2,7 @@
 
 ## Démarrage
 
-Les sources s’utilisent depuis le dossier NISMA avec le SDK .NET 8. Sous Linux, Windows ou macOS, lancer `dotnet run --project NISMA_Ide --no-launch-profile --urls http://localhost:5080` puis ouvrir [PAUL](http://localhost:5080/). Le lanceur du déploiement local reste utilisable. La commande directe n’exige aucun fournisseur IA. Git en ligne de commande est nécessaire pour le versionnement avec le serveur local.
+Les sources s’utilisent depuis le dossier NISMA avec le SDK .NET 8. Sous Linux, Windows ou macOS, lancer `dotnet run --project NISMA_Ide --no-launch-profile --urls http://localhost:5080` puis ouvrir [PAUL](http://localhost:5080/). Le lanceur du déploiement local reste utilisable. La commande directe n’exige aucun fournisseur IA. En service local, sans configuration d’origine, la liaison avec NetBioDyn Forever accepte par défaut `http://localhost:8081` et `http://127.0.0.1:8081` ; `NISMA_ALLOWED_RETURN_ORIGINS` ou `./launch.sh --nf-origin` permettent de forcer une autre liste. Git en ligne de commande est nécessaire pour le versionnement avec le serveur local.
 
 Dans Réglages → Home, choisir un dossier dédié aux projets. Dans Réglages → Assistant IA, renseigner l’adresse de base du service et le nom du modèle. Un établissement peut fournir un service compatible avec `/chat/completions`. La découverte via `/models` reste facultative. Les outils dépendent de la prise en charge des appels de fonctions par le modèle. Un adaptateur CLI facultatif peut être paramétré avec `PAUL_CODEX_BIN`, `PAUL_CODEX_ENDPOINT` et `PAUL_CODEX_MODEL`. Aucun compte particulier n’est nécessaire pour l’éditeur.
 

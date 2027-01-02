@@ -151,7 +151,9 @@ def main():
     env["DOTNET_SYSTEM_GLOBALIZATION_INVARIANT"] = "1"
     env["PAUL_SETTINGS_FILE"] = str(settings_file)
     for key in ("NISMA_ASSISTANT_URL", "NISMA_ASSISTANT_MODEL", "NISMA_ASSISTANT_API_KEY",
-                "NISMA_ASSISTANT_ENABLED", "NISMA_ASSISTANT_REASONING_EFFORT"):
+                "NISMA_ASSISTANT_ENABLED", "NISMA_ASSISTANT_REASONING_EFFORT",
+                "NISMA_ALLOWED_RETURN_ORIGINS", "Nisma__AllowedReturnOrigins__0",
+                "Nisma__AllowedReturnOrigins__1"):
         env.pop(key, None)
     log = tempfile.NamedTemporaryFile(prefix="nisma-assistant-", suffix=".log", delete=False)
     proc = subprocess.Popen([find_dotnet(), str(dll)], cwd=str(ROOT / "NISMA_Ide"), env=env,
@@ -185,6 +187,12 @@ def main():
                     break
             except Exception:
                 time.sleep(0.2)
+
+        status, body = request("/api/session-config")
+        local_origins = set(json.loads(body).get("allowedReturnOrigins", []))
+        check(status == 200 and
+              {"http://localhost:8081", "http://127.0.0.1:8081"} <= local_origins,
+              f"origines locales NetBioDyn par défaut ({sorted(local_origins)})")
 
         status, body = request("/api/settings")
         settings = json.loads(body)

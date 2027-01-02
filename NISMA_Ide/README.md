@@ -13,6 +13,10 @@ cd NISMA
 
 puis ouvrir <http://127.0.0.1:5080>. Le port se change avec `--urls` :
 
+En service local, si aucune origine n'est configurée, les retours de NetBioDyn Forever depuis
+`http://localhost:8081` et `http://127.0.0.1:8081` sont acceptés par défaut ;
+`NISMA_ALLOWED_RETURN_ORIGINS` ou `./launch.sh --nf-origin` remplacent cette liste.
+
 ```
 /workspace/dotnet/dotnet run --project NISMA_Ide --urls http://0.0.0.0:5080
 ```

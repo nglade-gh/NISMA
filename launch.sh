@@ -19,8 +19,8 @@
 #                     la construction publique ; n'a d'effet qu'avec --build/--launch
 #   --port N          port du serveur (défaut : 5080)
 #   --nf-origin URL   origine(s) de NetBioDyn Forever autorisée(s) au retour, séparées
-#                     par des virgules (défaut : http://localhost:8081). Sert à tester
-#                     le refus d'une origine ou un déploiement La Forge.
+#                     par des virgules (défaut : http://localhost:8081,http://127.0.0.1:8081).
+#                     Sert à tester le refus d'une origine ou un déploiement La Forge.
 #   --no-build        avec --launch : ne pas reconstruire avant de déployer
 #
 # Exemples :
@@ -42,7 +42,7 @@ ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 MODE="service"
 ACTION="default"
 PORT="${NISMA_PORT:-5080}"
-NF_ORIGIN="${NF_ORIGIN:-http://localhost:8081}"
+NF_ORIGIN="${NF_ORIGIN:-http://localhost:8081,http://127.0.0.1:8081}"
 NO_ASSISTANT=0
 DO_BUILD=1
 DO_DEPLOY=1

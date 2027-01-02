@@ -65,7 +65,7 @@ public static partial class Program
 
         var app = builder.Build();
         app.UseWebSockets();
-        var allowedOrigins = ResolveAllowedOrigins(app.Configuration);
+        var allowedOrigins = ResolveAllowedOrigins(app.Configuration, includeLocalDefaults: true);
         var settingsStore = new SettingsStore(app.Environment.ContentRootPath);
 #if NISMA_ASSISTANT
         var mcpManager = new McpManager();
@@ -1985,9 +1985,18 @@ public static partial class Program
         return Path.GetFullPath(Path.Combine(AppContext.BaseDirectory, name));
     }
 
+    /// <summary>Origines locales de NetBioDyn Forever autorisées par défaut en service local.</summary>
+    private static readonly string[] DefaultLocalReturnOrigins =
+    {
+        "http://localhost:8081",
+        "http://127.0.0.1:8081",
+    };
+
     /// <summary>Origines NetBioDyn autorisées : section Nisma:AllowedReturnOrigins (tableau
-    /// appsettings/env), ou variable NISMA_ALLOWED_RETURN_ORIGINS (liste séparée par des virgules).</summary>
-    private static HashSet<string> ResolveAllowedOrigins(IConfiguration configuration)
+    /// appsettings/env), ou variable NISMA_ALLOWED_RETURN_ORIGINS (liste séparée par des virgules).
+    /// En service local, si aucune origine n'est configurée, les deux origines locales de
+    /// NetBioDyn (localhost et 127.0.0.1 sur le port 8081) sont acceptées par défaut.</summary>
+    private static HashSet<string> ResolveAllowedOrigins(IConfiguration configuration, bool includeLocalDefaults = false)
     {
         var origins = new HashSet<string>(StringComparer.Ordinal);
         foreach (var child in configuration.GetSection("Nisma:AllowedReturnOrigins").GetChildren())
@@ -2005,6 +2014,10 @@ public static partial class Program
                 var normalized = NormalizeOrigin(part);
                 if (normalized.Length > 0) origins.Add(normalized);
             }
+        }
+        if (origins.Count == 0 && includeLocalDefaults)
+        {
+            foreach (var origin in DefaultLocalReturnOrigins) origins.Add(origin);
         }
         return origins;
     }
