@@ -1499,3 +1499,8 @@ html[data-theme="dark"] .settings-form button.settings-help-open { background: #
 #ws-command[hidden],#ws-pty[hidden],#ws-output[hidden]{display:none!important}
 .assistant-mcp-bar {max-height:47%;scrollbar-width:thin}
 #ws-feedback,#ws-error {color:var(--op)}
+
+/* Arabe : direction du texte seulement ; l'interface reste en LTR (pas de direction: rtl globale). */
+html[lang^="ar"] body * { unicode-bidi: plaintext; }
+html[lang^="ar"] code, html[lang^="ar"] pre, html[lang^="ar"] kbd,
+html[lang^="ar"] .cm-editor, html[lang^="ar"] .cm-content { unicode-bidi: embed; direction: ltr; }

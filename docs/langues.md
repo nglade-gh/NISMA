@@ -43,7 +43,7 @@ Structure d'un module :
   langue ; elle remplace la réponse de `/api/help` côté interface.
 - Le choix est enregistré dans `localStorage` sous la clé `paulLanguage` et recharge la page ;
   la langue par défaut suit `navigator.language` si elle est supportée, sinon le français.
-- L'arabe active `dir="rtl"` sur `<html>`.
+- L'arabe ne renverse pas l'interface : `<html>` reste en `dir="ltr"` ; seule la direction du texte arabe est appliquée (`unicode-bidi: plaintext` en CSS, `dir="auto"` sur les champs de saisie).
 - **Les commandes NetBioDyn** (prédicats, actions, formules), **le langage NISMA** et les clés
   JSON `.nbd2` restent en anglais ; seuls libellés, messages et aide sont traduits.
 - `i18n.js` ne contient plus de dictionnaires : il charge `langues/index.json` puis le module
@@ -61,4 +61,4 @@ Structure d'un module :
 ## Tests
 
 `python3 NISMA_Ide/tests/verify_i18n.py` vérifie les dix modules, leurs interfaces, l'aide,
-le modèle téléchargeable, le chargement de `i18n.js` et la gestion RTL.
+le modèle téléchargeable, le chargement de `i18n.js` et la direction du texte arabe sans renversement de l'interface.

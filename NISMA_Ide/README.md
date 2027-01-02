@@ -65,7 +65,7 @@ du répertoire parent. L'origine autorisée pour la session liée se règle par
   Log, Réglages, Aide.
 - **Langues** : sélecteur de drapeau dans la barre supérieure pour français, anglais, italien,
   allemand, espagnol, portugais, arabe, chinois simplifié, japonais et coréen ; choix dans
-  `localStorage` (`paulLanguage`), arabe en `dir="rtl"`. Les traductions (interface **et aide**)
+  `localStorage` (`paulLanguage`), arabe en direction de texte RTL sans renverser l'interface (LTR). Les traductions (interface **et aide**)
   sont des modules JSON dans `wwwroot/langues/` chargés par `i18n.js` ; le bouton 📄 télécharge
   `langues/_template.json` à proposer via le forum La Forge Edu. Les commandes et le langage
   NISMA restent en anglais.

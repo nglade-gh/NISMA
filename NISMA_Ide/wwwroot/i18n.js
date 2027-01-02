@@ -128,18 +128,22 @@
       tpl.setAttribute('aria-label', tpl.title);
     }
   }
+  function applyInputDirection(root) {
+    if (!current || current.direction !== 'rtl') return;
+    var scope = root && root.querySelectorAll ? root : document;
+    var fields = scope.querySelectorAll("input:not([type=checkbox]):not([type=radio]):not([type=button]):not([type=submit]):not([type=reset]), textarea");
+    for (var i = 0; i < fields.length; i++) fields[i].setAttribute('dir', 'auto');
+  }
   function install() {
     populateSelector();
-    if (current.direction === 'rtl') {
-      document.documentElement.setAttribute('dir', 'rtl');
-      document.documentElement.setAttribute('lang', current.code.split('-')[0]);
-    } else {
-      document.documentElement.setAttribute('lang', current.code);
-      document.documentElement.setAttribute('dir', 'ltr');
-    }
+    // L'interface reste en LTR : seule la direction du texte arabe change (CSS + dir=auto
+    // sur les champs de saisie). Ne jamais poser dir="rtl" sur <html>.
+    document.documentElement.setAttribute('lang', current.code);
+    document.documentElement.setAttribute('dir', 'ltr');
     if (dict) {
       if (document.title) document.title = translateValue(document.title);
       walk(document.body);
+      applyInputDirection(document);
       var obs = new MutationObserver(function (muts) {
         if (applying) return;
         applying = true;
@@ -149,7 +153,10 @@
             if (mu.type === 'characterData') applyText(mu.target);
             else if (mu.type === 'attributes') applyAttr(mu.target, mu.attributeName);
             else {
-              for (var j = 0; j < mu.addedNodes.length; j++) walk(mu.addedNodes[j]);
+              for (var j = 0; j < mu.addedNodes.length; j++) {
+                walk(mu.addedNodes[j]);
+                applyInputDirection(mu.addedNodes[j]);
+              }
             }
           }
         } finally { applying = false; }

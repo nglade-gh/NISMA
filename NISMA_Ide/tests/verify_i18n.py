@@ -37,7 +37,10 @@ check('href="langues/_template.json"' in html and 'download' in html, "modèle d
 check('src="i18n.js"' in html and html.index('src="i18n.js"') < html.index('src="app.js"'), "i18n.js chargé avant app.js")
 check("paulLanguage" in js, "clé localStorage")
 check("langues/index.json" in js and "langues/' + current.code" in js, "i18n.js charge les modules JSON")
-check("setAttribute('dir', 'rtl')" in js, "gestion RTL arabe")
+check("setAttribute('dir', 'ltr')" in js, "interface reste LTR")
+check("setAttribute('dir', 'rtl')" not in js, "pas de direction RTL globale")
+check("unicode-bidi: plaintext" in (WWW / "app.css").read_text(encoding="utf-8"), "direction du texte arabe seulement")
+check("dir', 'auto'" in js, "champs de saisie en dir=auto")
 check("helpTopics" in js, "i18n.js expose l'aide du module")
 for code in sorted(expected):
     path = LANG / f"{code}.json"
