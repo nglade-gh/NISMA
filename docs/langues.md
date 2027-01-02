@@ -1,6 +1,7 @@
 # Langues de l'interface PAUL
 
 PAUL possède un sélecteur de drapeau dans la barre supérieure (à côté du bouton **PAUL atelier**),
+affichant le drapeau et le nom de la langue dans sa langue (par exemple « 🇮🇹 Italiano »),
 complété par un bouton 📄 pour télécharger le **modèle de langue**.
 Langues fournies : français 🇫🇷, anglais 🇬🇧, italien 🇮🇹, allemand 🇩🇪,
 espagnol 🇪🇸, portugais 🇵🇹, arabe 🇸🇦, chinois simplifié 🇨🇳, japonais 🇯🇵 et coréen 🇰🇷.
