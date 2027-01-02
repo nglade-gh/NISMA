@@ -622,7 +622,7 @@ en mémoire pour les tests).
   sans renverser l'interface. Les traductions sont des **modules JSON** dans
   `NISMA_Ide/wwwroot/langues/` (interface, aide, tutoriels, terminologie et commandes), chargés
   par `i18n.js` ; le bouton 📄 télécharge le modèle `_template.json` à compléter et à proposer via
-  le forum La Forge Edu. **Réglages → Langues** règle les niveaux optionnels (interface+pédagogie
+  le forum La Forge Edu. **Réglages → Divers** règle les niveaux optionnels (interface+pédagogie
   1–2 actif par défaut, terminologie 3 et commandes/langage 4 désactivés par défaut) et l'alphabet
   (latin par défaut ou alphabet de la locale). Les commandes NetBioDyn et le langage NISMA
   restent en anglais tant que le niveau 4 n'est pas branché sur le compilateur. Détail :

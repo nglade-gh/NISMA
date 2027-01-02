@@ -623,7 +623,8 @@
   "Alphabet de la langue": "Language alphabet",
   "Choisissez les niveaux de traduction optionnels actifs. Les niveaux 1 et 2 sont regroupés.": "Choose the active optional translation levels. Levels 1 and 2 are grouped.",
   "Alphabet pour les noms et l'éditeur": "Alphabet for names and the editor",
-  "Enregistrer les réglages de langue": "Save language settings"
+  "Enregistrer les réglages de langue": "Save language settings",
+  "Divers": "Misc"
  },
  "help": {
   "topics": [

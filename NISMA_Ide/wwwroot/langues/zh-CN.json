@@ -623,7 +623,8 @@
   "Alphabet de la langue": "语言字母表",
   "Choisissez les niveaux de traduction optionnels actifs. Les niveaux 1 et 2 sont regroupés.": "选择启用的可选翻译级别。第1和第2级已合并。",
   "Alphabet pour les noms et l'éditeur": "名字和编辑器的字母表",
-  "Enregistrer les réglages de langue": "保存语言设置"
+  "Enregistrer les réglages de langue": "保存语言设置",
+  "Divers": "各种"
  },
  "help": {
   "topics": [

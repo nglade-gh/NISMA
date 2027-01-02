@@ -623,7 +623,8 @@
   "Alphabet de la langue": "언어의 알파벳",
   "Choisissez les niveaux de traduction optionnels actifs. Les niveaux 1 et 2 sont regroupés.": "활성화된 선택적 번역 수준을 선택하세요. 수준 1과 2가 그룹화되어 있습니다.",
   "Alphabet pour les noms et l'éditeur": "이름과 편집기용 알파벳",
-  "Enregistrer les réglages de langue": "언어 설정 저장"
+  "Enregistrer les réglages de langue": "언어 설정 저장",
+  "Divers": "다양한"
  },
  "help": {
   "topics": [

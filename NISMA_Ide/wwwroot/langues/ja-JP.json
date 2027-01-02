@@ -623,7 +623,8 @@
   "Alphabet de la langue": "言語のアルファベット",
   "Choisissez les niveaux de traduction optionnels actifs. Les niveaux 1 et 2 sont regroupés.": "有効なオプション翻訳レベルを選択してください。レベル1と2はまとめられています。",
   "Alphabet pour les noms et l'éditeur": "名前とエディタ用のアルファベット",
-  "Enregistrer les réglages de langue": "言語設定を保存"
+  "Enregistrer les réglages de langue": "言語設定を保存",
+  "Divers": "その他"
  },
  "help": {
   "topics": [

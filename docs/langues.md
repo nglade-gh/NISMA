@@ -54,7 +54,7 @@ Structure d'un module :
 - Le choix est enregistré dans `localStorage` sous la clé `paulLanguage` et recharge la page ;
   la langue par défaut suit `navigator.language` si elle est supportée, sinon le français.
 - L'arabe ne renverse pas l'interface : `<html>` reste en `dir="ltr"` ; seule la direction du texte arabe est appliquée (`unicode-bidi: plaintext` en CSS, `dir="auto"` sur les champs de saisie).
-- **Réglages → Langues** (`paulLanguageSettings` dans `localStorage`) permet de régler :
+- **Réglages → Divers** (`paulLanguageSettings` dans `localStorage`) permet de régler :
   interface + pédagogie (niveaux 1–2, regroupés, actifs par défaut), terminologie scientifique
   (niveau 3, désactivé), commandes NetBioDyn et langage NISMA (niveau 4, désactivé), et l'alphabet
   des noms/éditeur (latin par défaut ou alphabet de la langue). Désactiver les niveaux 1–2
