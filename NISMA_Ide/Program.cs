@@ -18,6 +18,13 @@ public static partial class Program
 {
     public static int Main(string[] args)
     {
+        // Linux : éviter une instance inotify par fichier de configuration (limite
+        // utilisateur souvent à 128) ; le rechargement de configuration reste actif par
+        // interrogation périodique. Voir DOTNET_USE_POLLING_FILE_WATCHER.
+        if (OperatingSystem.IsLinux() &&
+            string.IsNullOrEmpty(Environment.GetEnvironmentVariable("DOTNET_USE_POLLING_FILE_WATCHER")))
+            Environment.SetEnvironmentVariable("DOTNET_USE_POLLING_FILE_WATCHER", "1");
+
         // Export statique : même wwwroot + données JSON + compilateur WASM, sans serveur.
         if (args.Length >= 2 && args[0] == "--export-static")
         {

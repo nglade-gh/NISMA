@@ -188,6 +188,7 @@ start_service() {
       ASPNETCORE_URLS="http://localhost:$PORT" \
       NISMA_ALLOWED_RETURN_ORIGINS="$NF_ORIGIN" \
       DOTNET_SYSTEM_GLOBALIZATION_INVARIANT=1 \
+      DOTNET_USE_POLLING_FILE_WATCHER=1 \
       "$DOTNET" "$dll" ) >>"$LOGFILE" 2>&1 < /dev/null &
   echo $! > "$PIDFILE"
   local pid
