@@ -4844,27 +4844,40 @@
     for (var i = 0; i < chips.length; i++) chips[i].classList.toggle('active', i === index);
   }
 
+  function useHelpData(data) {
+    helpTopics = (data && data.topics) || [];
+    helpNav.innerHTML = '';
+    for (var i = 0; i < helpTopics.length; i++) {
+      (function (topic, index) {
+        var chip = document.createElement('button');
+        chip.textContent = topic.title;
+        chip.addEventListener('click', function () { showHelpTopic(index); });
+        helpNav.appendChild(chip);
+      })(helpTopics[i], i);
+    }
+    if (helpTopics.length) showHelpTopic(0);
+  }
+
   function loadHelp() {
     if (helpTopics) return;
     helpTopics = [];
-    fetch(staticMode ? 'data/help.json' : 'api/help')
-      .then(function (response) { return response.json(); })
-      .then(function (data) {
-        helpTopics = data.topics || [];
-        helpNav.innerHTML = '';
-        for (var i = 0; i < helpTopics.length; i++) {
-          (function (topic, index) {
-            var chip = document.createElement('button');
-            chip.textContent = topic.title;
-            chip.addEventListener('click', function () { showHelpTopic(index); });
-            helpNav.appendChild(chip);
-          })(helpTopics[i], i);
-        }
-        if (helpTopics.length) showHelpTopic(0);
-      })
-      .catch(function () {
-        helpBody.innerHTML = '<p class="empty">Aide indisponible : le serveur ne répond pas.</p>';
+    function fromServer() {
+      fetch(staticMode ? 'data/help.json' : 'api/help')
+        .then(function (response) { return response.json(); })
+        .then(useHelpData)
+        .catch(function () {
+          helpBody.innerHTML = '<p class="empty">Aide indisponible : le serveur ne répond pas.</p>';
+        });
+    }
+    if (window.PAUL_I18N && window.PAUL_I18N.ready) {
+      window.PAUL_I18N.ready.then(function (api) {
+        var topics = api && api.helpTopics ? api.helpTopics() : null;
+        if (topics && topics.length) useHelpData({ topics: topics });
+        else fromServer();
       });
+    } else {
+      fromServer();
+    }
   }
 
   if (helpSearch) helpSearch.addEventListener('input', filterHelp);

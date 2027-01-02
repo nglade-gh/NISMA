@@ -616,6 +616,13 @@ en mémoire pour les tests).
   (`![alt](image.png)`) ; la même image peut être insérée plusieurs fois (fichier réutilisé sans
   erreur de doublon).
 - **Réglages** en sous-onglets **Home**, **Assistant IA**, **Styles**, **Types de fichiers**.
+- **Langues de l'interface et de l'aide** : sélecteur de drapeau dans la barre supérieure, dix
+  langues (français, anglais, italien, allemand, espagnol, portugais, arabe, chinois simplifié,
+  japonais, coréen), choix mémorisé dans `localStorage`, arabe en écriture de
+  droite-à-gauche, rechargement de la page. Les traductions sont des **modules JSON** dans
+  `NISMA_Ide/wwwroot/langues/` (interface + aide), chargés par `i18n.js`; le bouton 📄 télécharge
+  le modèle `_template.json` à compléter et à proposer via le forum La Forge Edu. Les commandes
+  NetBioDyn et le langage NISMA restent en anglais. Détail : `docs/langues.md`.
 - **Onglets de droite** dans l'ordre : **Projet**, **Assistant**, **Log** (résumé de compilation
   + problèmes), **Réglages**, **Aide**. La compilation ouvre l'onglet Log ; ouvrir/charger un
   fichier ne quitte plus l'onglet Projet.

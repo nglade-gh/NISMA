@@ -1,0 +1,63 @@
+# Langues de l'interface PAUL
+
+PAUL possède un sélecteur de drapeau dans la barre supérieure (à côté du bouton **PAUL atelier**),
+complété par un bouton 📄 pour télécharger le **modèle de langue**.
+Langues fournies : français 🇫🇷, anglais 🇬🇧, italien 🇮🇹, allemand 🇩🇪,
+espagnol 🇪🇸, portugais 🇵🇹, arabe 🇸🇦, chinois simplifié 🇨🇳, japonais 🇯🇵 et coréen 🇰🇷.
+
+## Modules de langue
+
+Chaque langue est un **module JSON** autonome dans `NISMA_Ide/wwwroot/langues/` :
+
+- `index.json` : liste des langues (code, libellé, drapeau, direction) ;
+- `<code>.json` : module d'une langue ;
+- `_template.json` : modèle complet à télécharger (interface + aide), en français.
+
+Structure d'un module :
+
+```json
+{
+  "schema": 1,
+  "kind": "paul-language",
+  "source": "fr-FR",
+  "code": "it-IT",
+  "label": "Italiano",
+  "flag": "🇮🇹",
+  "direction": "ltr",
+  "author": "",
+  "version": "1.0",
+  "interface": { "Créer un projet": "Crea un progetto" },
+  "help": {
+    "topics": [
+      { "id": "guide", "title": "Guida del modellatore", "html": "<h1>…</h1>" }
+    ]
+  }
+}
+```
+
+- `interface` : dictionnaire dont la clé est le texte français d'origine ; `i18n.js` l'applique
+  aux nœuds de texte et aux attributs `title`, `placeholder`, `aria-label` et `alt`, hors blocs
+  `code`, `pre`, `kbd`, zones de saisie et corps d'aide déjà localisé.
+- `help.topics` : aide complète (guide, référence du langage, glossaire) rendue en HTML pour la
+  langue ; elle remplace la réponse de `/api/help` côté interface.
+- Le choix est enregistré dans `localStorage` sous la clé `paulLanguage` et recharge la page ;
+  la langue par défaut suit `navigator.language` si elle est supportée, sinon le français.
+- L'arabe active `dir="rtl"` sur `<html>`.
+- **Les commandes NetBioDyn** (prédicats, actions, formules), **le langage NISMA** et les clés
+  JSON `.nbd2` restent en anglais ; seuls libellés, messages et aide sont traduits.
+- `i18n.js` ne contient plus de dictionnaires : il charge `langues/index.json` puis le module
+  de la langue active.
+
+## Créer et proposer une langue
+
+1. Télécharger `_template.json` depuis le bouton 📄 de la barre supérieure.
+2. Renommer le fichier avec le code de la langue (par exemple `nl-NL.json`), renseigner `code`,
+   `label`, `flag`, `direction`, `author` et `version`.
+3. Traduire les valeurs de `interface` et les champs `help` sans modifier les clés.
+4. Proposer le module sur le forum **La Forge Edu** aux mainteneurs (Pascal Ballet et
+   Nicolas Glade), qui vérifient et intègrent le fichier dans `langues/` et `index.json`.
+
+## Tests
+
+`python3 NISMA_Ide/tests/verify_i18n.py` vérifie les dix modules, leurs interfaces, l'aide,
+le modèle téléchargeable, le chargement de `i18n.js` et la gestion RTL.

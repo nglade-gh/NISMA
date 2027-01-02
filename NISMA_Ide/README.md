@@ -63,6 +63,13 @@ du répertoire parent. L'origine autorisée pour la session liée se règle par
 - **Compilation** par `Ctrl+Entrée` ou le bouton ; le résultat s'affiche dans l'onglet **Log**
   (résumé chiffré puis problèmes) ; les onglets de droite sont, dans l'ordre : Projet, Assistant,
   Log, Réglages, Aide.
+- **Langues** : sélecteur de drapeau dans la barre supérieure pour français, anglais, italien,
+  allemand, espagnol, portugais, arabe, chinois simplifié, japonais et coréen ; choix dans
+  `localStorage` (`paulLanguage`), arabe en `dir="rtl"`. Les traductions (interface **et aide**)
+  sont des modules JSON dans `wwwroot/langues/` chargés par `i18n.js` ; le bouton 📄 télécharge
+  `langues/_template.json` à proposer via le forum La Forge Edu. Les commandes et le langage
+  NISMA restent en anglais.
+
 - **Erreurs situées** : la ligne fautive est surlignée dans la marge et dans le texte, le
   message est cliquable et place le curseur sur la ligne.
 - **Enregistrer sous** du `.nbd2` par `Ctrl+S` ou le bouton : le sélecteur natif

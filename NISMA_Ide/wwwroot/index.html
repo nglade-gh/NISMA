@@ -9,6 +9,8 @@
 <body>
   <header class="bar">
     <button id="about" class="brand" title="À propos de PAUL (éditeur du langage NISMA)">PAUL <span>atelier</span></button>
+    <select id="paul-language" class="language-select" title="Langue" aria-label="Langue" data-no-i18n></select>
+    <a id="language-template" class="language-template" href="langues/_template.json" download title="Télécharger le modèle de langue" aria-label="Télécharger le modèle de langue" data-no-i18n>📄</a>
     <select id="examples" title="Charger un exemple"></select>
     <button id="create-project" title="Créer un projet PAUL dans NetBioDyn_Models/Projects (le script courant, s'il est non vide, devient &lt;Id&gt;.ni)">Créer un projet</button>
     <button id="load" title="Charger un script .ni depuis l'ordinateur (Ctrl+O)">Charger…</button>
@@ -532,6 +534,7 @@
   <script src="vendor/diff.min.js"></script>
   <script src="vendor/index.umd.min.js"></script>
   <script src="browser-git.js"></script>
+  <script src="i18n.js"></script>
   <script src="app.js"></script>
   <dialog id="settings-ai-help-dialog" class="about help-dialog" aria-labelledby="settings-ai-help-title">
     <form method="dialog">

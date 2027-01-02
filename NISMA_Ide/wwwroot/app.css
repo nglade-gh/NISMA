@@ -73,6 +73,22 @@ body {
 
 .grow { flex: 1; }
 
+.language-select {
+  min-width: 7.5rem;
+  padding: 4px 8px;
+  border-radius: 6px;
+  cursor: pointer;
+}
+.language-template {
+  text-decoration: none;
+  padding: 4px 6px;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  background: var(--panel);
+  line-height: 1.4;
+}
+.language-template:hover { background: #eef2ff; }
+
 select, button {
   font: inherit;
   border: 1px solid var(--line);
