@@ -5,9 +5,36 @@
   var STORAGE_KEY = 'paulLanguage';
   var LANGS = [];
   var current = null;
+  var SETTINGS_KEY = 'paulLanguageSettings';
   var moduleData = null;
+  var displayModule = null;
   var dict = null;
+  var termDict = {};
+  var commandDict = {};
+  var settings = { core: true, terminology: false, commands: false, alphabet: 'latin' };
   var phraseCache = null;
+
+  function readSettings() {
+    var s = { core: true, terminology: false, commands: false, alphabet: 'latin' };
+    try {
+      var raw = localStorage.getItem(SETTINGS_KEY);
+      if (raw) {
+        var p = JSON.parse(raw);
+        if (p && typeof p === 'object') {
+          s.core = p.core !== false;
+          s.terminology = p.terminology === true;
+          s.commands = p.commands === true;
+          s.alphabet = p.alphabet === 'locale' ? 'locale' : 'latin';
+        }
+      }
+    } catch (e) {}
+    return s;
+  }
+  function lookup(key) {
+    if (settings.terminology && Object.prototype.hasOwnProperty.call(termDict, key)) return termDict[key];
+    if (Object.prototype.hasOwnProperty.call(dict || {}, key)) return dict[key];
+    return undefined;
+  }
   var readyResolve;
   var readyPromise = new Promise(function (resolve) { readyResolve = resolve; });
   window.PAUL_I18N = {
@@ -38,7 +65,11 @@
   function phraseRegex() {
     if (phraseCache !== null) return phraseCache;
     if (!dict) { phraseCache = false; return false; }
-    var keys = Object.keys(dict).filter(function (k) { return k.length >= 4 && /[A-Za-zÀ-ÿ]/.test(k); });
+    var merged = {};
+    var k;
+    for (k in dict) merged[k] = true;
+    if (settings.terminology) for (k in termDict) merged[k] = true;
+    var keys = Object.keys(merged).filter(function (key) { return key.length >= 4 && /[A-Za-zÀ-ÿ]/.test(key); });
     keys.sort(function (a, b) { return b.length - a.length; });
     if (!keys.length) { phraseCache = false; return false; }
     phraseCache = new RegExp(keys.map(escapeRegExp).join('|'), 'g');
@@ -49,10 +80,11 @@
     var m = value.match(/^(\s*)([\s\S]*?)(\s*)$/);
     var lead = m[1], core = m[2], trail = m[3];
     if (!core) return value;
-    if (Object.prototype.hasOwnProperty.call(dict, core)) return lead + dict[core] + trail;
+    var exact = lookup(core);
+    if (exact !== undefined) return lead + exact + trail;
     var re = phraseRegex();
     if (!re) return value;
-    var out = core.replace(re, function (key) { return dict[key] !== undefined ? dict[key] : key; });
+    var out = core.replace(re, function (key) { var v = lookup(key); return v !== undefined ? v : key; });
     return lead + out + trail;
   }
   var SKIP = { SCRIPT: 1, STYLE: 1, CODE: 1, PRE: 1, KBD: 1, TEXTAREA: 1, NOSCRIPT: 1 };
@@ -169,31 +201,48 @@
       t: translateValue,
       languages: LANGS,
       module: moduleData,
+      displayModule: displayModule,
+      settings: settings,
+      commands: commandDict,
+      commandValue: function (key) {
+        return commandDict && Object.prototype.hasOwnProperty.call(commandDict, key) ? commandDict[key] : key;
+      },
       helpTopics: function () {
-        return moduleData && moduleData.help && moduleData.help.topics ? moduleData.help.topics : null;
+        return displayModule && displayModule.help && displayModule.help.topics ? displayModule.help.topics : null;
       },
       tutorials: function () {
-        return moduleData && moduleData.tutorials ? moduleData.tutorials : null;
+        return displayModule && displayModule.tutorials ? displayModule.tutorials : null;
       },
       ready: readyPromise
     };
     readyResolve(window.PAUL_I18N);
   }
   function boot() {
+    settings = readSettings();
     return loadJson('langues/index.json').then(function (index) {
       LANGS = (index && index.languages) || [];
       current = pickLanguage(LANGS);
       return loadJson('langues/' + current.code + '.json');
     }).then(function (mod) {
       moduleData = mod || {};
-      dict = moduleData.interface || {};
+      if (settings.core || current.code === 'fr-FR') return moduleData;
+      return loadJson('langues/fr-FR.json').then(function (fr) { return fr || moduleData; })
+        .catch(function () { return moduleData; });
+    }).then(function (display) {
+      displayModule = display || moduleData || {};
+      dict = displayModule.interface || {};
+      termDict = settings.terminology ? (moduleData.terminology || {}) : {};
+      commandDict = settings.commands ? (moduleData.commands || {}) : {};
       phraseCache = null;
       install();
     }).catch(function () {
       loadJson('langues/fr-FR.json').then(function (mod) {
         moduleData = mod || {};
+        displayModule = moduleData;
         current = LANGS[0] || {code:'fr-FR', label:'Français', flag:'🇫🇷', direction:'ltr'};
         dict = moduleData.interface || {};
+        termDict = {};
+        commandDict = {};
         phraseCache = null;
         install();
       }).catch(function () {

@@ -33,7 +33,10 @@ flags = {l["flag"] for l in langs}
 check(flags == {"🇫🇷", "🇬🇧", "🇮🇹", "🇩🇪", "🇪🇸", "🇵🇹", "🇸🇦", "🇨🇳", "🇯🇵", "🇰🇷"}, "les 10 drapeaux sont présents")
 check(any(l["direction"] == "rtl" for l in langs if l["code"] == "ar-SA"), "arabe déclaré RTL")
 check('id="paul-language"' in html and 'id="language-template"' in html, "sélecteur et lien modèle dans index.html")
-check('href="langues/_template.json"' in html and 'download' in html, "modèle de langue téléchargeable")
+check('id="language-template"' in html and 'download' in html, "modèle de langue téléchargeable")
+check('data-settings-tab="language"' in html and 'settings-lang-core' in html and 'settings-lang-terms' in html and 'settings-lang-commands' in html and 'settings-lang-alphabet' in html, "réglages linguistiques dans les Settings")
+check("paulLanguageSettings" in js and "displayModule" in js and "terminology" in js, "i18n.js applique les niveaux optionnels")
+check("readLanguageSettings" in (WWW / "app.js").read_text(encoding="utf-8"), "app.js lit les réglages linguistiques")
 check('src="i18n.js"' in html and html.index('src="i18n.js"') < html.index('src="app.js"'), "i18n.js chargé avant app.js")
 check("paulLanguage" in js, "clé localStorage")
 check("langues/index.json" in js and "langues/' + current.code" in js, "i18n.js charge les modules JSON")
@@ -55,12 +58,14 @@ for code in sorted(expected):
     check(len(topics) >= 3 and all(t.get("html") and t.get("title") for t in topics), f"{code}: aide complète ({len(topics)} sujets)")
     tuts = mod.get("tutorials", [])
     check(len(tuts) == 6 and all(t.get("html") and t.get("title") and t.get("summary") for t in tuts), f"{code}: tutoriels complets ({len(tuts)})")
+    check(isinstance(mod.get("terminology"), dict) and len(mod["terminology"]) >= 50, f"{code}: terminologie scientifique")
+    check(isinstance(mod.get("commands"), dict) and len(mod["commands"]) >= 30, f"{code}: table des commandes")
     if code != "fr-FR":
         check(any(v != k for k, v in iface.items()), f"{code}: interface traduite")
         check(any("Créer" not in t.get("title", "") for t in topics), f"{code}: titres d'aide traduits")
         check(all(t.get("title") != fr_titles.get(t.get("id")) for t in tuts), f"{code}: titres de tutoriels traduits")
 tmpl = json.loads((LANG / "_template.json").read_text(encoding="utf-8"))
-check(tmpl.get("code") == "xx-XX" and len(tmpl.get("interface", {})) >= 500 and len(tmpl.get("help", {}).get("topics", [])) >= 3 and len(tmpl.get("tutorials", [])) == 6, "modèle de langue complet")
+check(tmpl.get("code") == "xx-XX" and len(tmpl.get("interface", {})) >= 500 and len(tmpl.get("help", {}).get("topics", [])) >= 3 and len(tmpl.get("tutorials", [])) == 6 and len(tmpl.get("terminology", {})) >= 50 and len(tmpl.get("commands", {})) >= 30, "modèle de langue complet")
 try:
     subprocess.run(["node", "--check", str(i18n)], check=True, capture_output=True)
     checks += 1

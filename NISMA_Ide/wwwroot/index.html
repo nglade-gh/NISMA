@@ -154,6 +154,7 @@
           <button type="button" data-settings-tab="home" class="active">Home</button>
           <button type="button" data-settings-tab="assistant" id="settings-tab-assistant">Assistant IA</button>
           <button type="button" data-settings-tab="permissions">Permissions</button><button type="button" data-settings-tab="style">Styles</button>
+          <button type="button" data-settings-tab="language">Langues</button>
           <button type="button" data-settings-tab="filetypes">Types de fichiers</button>
         </nav>
         <p id="settings-message" class="settings-message"></p>
@@ -289,6 +290,21 @@
           </div>
         </div>
 
+        <div class="settings-panel" data-settings-panel="language" id="settings-panel-language">
+          <div class="settings-form">
+            <h3>Langue et inclusion</h3>
+            <p class="settings-hint">Choisissez les niveaux de traduction optionnels actifs. Les niveaux 1 et 2 sont regroupés.</p>
+            <p><label><input type="checkbox" id="settings-lang-core"> Interface et pédagogie (niveaux 1–2)</label></p>
+            <p><label><input type="checkbox" id="settings-lang-terms"> Terminologie scientifique (niveau 3)</label></p>
+            <p><label><input type="checkbox" id="settings-lang-commands"> Commandes NetBioDyn et langage NISMA (niveau 4)</label></p>
+            <p><label>Alphabet pour les noms et l'éditeur
+              <select id="settings-lang-alphabet">
+                <option value="latin">Alphabet latin (par défaut)</option>
+                <option value="locale">Alphabet de la langue</option>
+              </select></label></p>
+            <p><button id="settings-lang-save" class="primary" type="button">Enregistrer les réglages de langue</button></p>
+          </div>
+        </div>
         <div class="settings-panel" data-settings-panel="filetypes" id="settings-panel-filetypes">
           <div class="settings-form">
             <h3>Types de fichiers et templates</h3>

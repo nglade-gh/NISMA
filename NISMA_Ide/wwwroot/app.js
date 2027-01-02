@@ -44,10 +44,10 @@
     '|(^\\s*#{1,2}[^\\n]*)' +                 // 3 titre de section ou de bloc
     '|(^\\s*[-*]\\s)' +                       // 4 puce
     '|(\\b\\d+(?:\\.\\d+)?\\b)' +             // 5 nombre
-    '|([A-Za-z_\\u00C0-\\u024F][\\w\\u00C0-\\u024F]*)' + // 6 mot
+    '|([\\p{L}_][\\p{L}\\p{N}_]*)' + // 6 mot (toute écriture Unicode)
     '|(->|&&|\\|\\||>=|<=|==|!=|\\u2208|[><=!%])' +      // 7 opérateur
     '|([()\\[\\],;:.])',                      // 8 ponctuation
-    'g'
+    'gu'
   );
 
   var source = document.getElementById('source');
@@ -156,6 +156,42 @@
 
   loadStyleSettings();
   applyStyleSettings();
+
+  var LANGUAGE_SETTINGS_KEY = 'paulLanguageSettings';
+  function readLanguageSettings() {
+    var s = { core: true, terminology: false, commands: false, alphabet: 'latin' };
+    try {
+      var raw = localStorage.getItem(LANGUAGE_SETTINGS_KEY);
+      if (raw) {
+        var p = JSON.parse(raw);
+        s.core = p.core !== false;
+        s.terminology = p.terminology === true;
+        s.commands = p.commands === true;
+        s.alphabet = p.alphabet === 'locale' ? 'locale' : 'latin';
+      }
+    } catch (e) {}
+    return s;
+  }
+  function initLanguageSettings() {
+    var core = document.getElementById('settings-lang-core');
+    var terms = document.getElementById('settings-lang-terms');
+    var commands = document.getElementById('settings-lang-commands');
+    var alphabet = document.getElementById('settings-lang-alphabet');
+    var save = document.getElementById('settings-lang-save');
+    if (!core || !terms || !commands || !alphabet || !save) return;
+    var s = readLanguageSettings();
+    core.checked = s.core; terms.checked = s.terminology; commands.checked = s.commands;
+    alphabet.value = s.alphabet;
+    save.addEventListener('click', function () {
+      try {
+        localStorage.setItem(LANGUAGE_SETTINGS_KEY, JSON.stringify({
+          core: core.checked, terminology: terms.checked, commands: commands.checked, alphabet: alphabet.value
+        }));
+      } catch (e) {}
+      location.reload();
+    });
+  }
+  initLanguageSettings();
 
   // ---------------------------------------------------------------- types de fichiers (templates)
   // Chargés depuis /api/filetypes (version locale, éditable dans Réglages) ou data/filetypes.json
@@ -662,7 +698,7 @@
       var tabsSettings = document.querySelectorAll('#settings-tabs button');
       for (var k = 0; k < tabsSettings.length; k++) {
         var key = tabsSettings[k].getAttribute('data-settings-tab');
-        tabsSettings[k].disabled = staticMode && key !== 'style';
+        tabsSettings[k].disabled = staticMode && key !== 'style' && key !== 'language';
       }
       if (staticMode) {
         if (note) note.hidden = false;
@@ -3727,19 +3763,19 @@
       if (!line) continue;
       line = line.replace(/^[-*]\s+/, '');
       var match;
-      if ((match = /^agent\s+([A-Za-z_\u00C0-\u024F][A-Za-z0-9_\u00C0-\u024F]*)\b/.exec(line)))
+      if ((match = /^agent\s+([\p{L}_][\p{L}\p{N}_]*)\b/u.exec(line)))
         add(match[1], 'agent');
-      else if ((match = /^abstract\s+([A-Za-z_\u00C0-\u024F][A-Za-z0-9_\u00C0-\u024F]*)\b/.exec(line)))
+      if ((match = /^abstract\s+([\p{L}_][\p{L}\p{N}_]*)\b/u.exec(line)))
         add(match[1], 'agent');
-      else if ((match = /^field\s+([A-Za-z_\u00C0-\u024F][A-Za-z0-9_\u00C0-\u024F]*)\b/.exec(line)))
+      else if ((match = /^field\s+([\p{L}_][\p{L}\p{N}_]*)\b/u.exec(line)))
         add(match[1], 'champ');
-      else if ((match = /^variable\s+([A-Za-z_\u00C0-\u024F][A-Za-z0-9_\u00C0-\u024F]*)\b/.exec(line)))
+      else if ((match = /^variable\s+([\p{L}_][\p{L}\p{N}_]*)\b/u.exec(line)))
         add(match[1], 'variable');
-      else if ((match = /^tag\s+([A-Za-z_\u00C0-\u024F][A-Za-z0-9_\u00C0-\u024F]*)\b/.exec(line)))
+      else if ((match = /^tag\s+([\p{L}_][\p{L}\p{N}_]*)\b/u.exec(line)))
         add(match[1], 'tag');
-      else if ((match = /^property\s+([A-Za-z_\u00C0-\u024F][A-Za-z0-9_\u00C0-\u024F]*)\b/.exec(line)))
+      else if ((match = /^property\s+([\p{L}_][\p{L}\p{N}_]*)\b/u.exec(line)))
         add(match[1], 'propriété');
-      else if ((match = /^@(?!end_)([A-Za-z_][A-Za-z0-9_]*)/.exec(line)))
+      else if ((match = /^@(?!end_)([\p{L}_][\p{L}\p{N}_]*)/u.exec(line)))
         add('@' + match[1], 'label');
     }
     return items;
@@ -3775,7 +3811,7 @@
       };
     }
 
-    var match = /([A-Za-z_\u00C0-\u024F][A-Za-z0-9_\u00C0-\u024F]*)$/.exec(lineBefore);
+    var match = /([\p{L}_][\p{L}\p{N}_]*)$/u.exec(lineBefore);
     if (match) {
       return {
         start: lineStart + match.index,

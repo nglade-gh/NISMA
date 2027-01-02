@@ -47,11 +47,23 @@ Structure d'un module :
 - `tutorials` : les six tutoriels (titre, résumé, HTML) rendus pour la langue ; ils remplacent
   `/api/tutorials` dans l'interface, le bouton **Tutoriel** et les boutons « Ouvrir dans
   l'éditeur » étant traduits par le module.
+- `terminology` : glossaire scientifique optionnel (niveau 3, désactivé par défaut) ; activé dans
+  **Réglages → Langues**, il complète la traduction de l'interface.
+- `commands` : table préparée pour le niveau 4 (commandes NetBioDyn et mots-clés NISMA),
+  désactivée par défaut ; elle est chargée et exposée par `window.PAUL_I18N.commandValue`.
 - Le choix est enregistré dans `localStorage` sous la clé `paulLanguage` et recharge la page ;
   la langue par défaut suit `navigator.language` si elle est supportée, sinon le français.
 - L'arabe ne renverse pas l'interface : `<html>` reste en `dir="ltr"` ; seule la direction du texte arabe est appliquée (`unicode-bidi: plaintext` en CSS, `dir="auto"` sur les champs de saisie).
+- **Réglages → Langues** (`paulLanguageSettings` dans `localStorage`) permet de régler :
+  interface + pédagogie (niveaux 1–2, regroupés, actifs par défaut), terminologie scientifique
+  (niveau 3, désactivé), commandes NetBioDyn et langage NISMA (niveau 4, désactivé), et l'alphabet
+  des noms/éditeur (latin par défaut ou alphabet de la langue). Désactiver les niveaux 1–2
+  revient à l'interface, l'aide et les tutoriels en français source ; les niveaux 3 et 4 restent
+  indépendants. Le compilateur NISMA accepte déjà les noms Unicode (lettres de toute écriture) ;
+  le niveau 4 n'est pas encore branché sur le compilateur (langage NISMA gelé).
 - **Les commandes NetBioDyn** (prédicats, actions, formules), **le langage NISMA** et les clés
-  JSON `.nbd2` restent en anglais ; seuls libellés, messages et aide sont traduits.
+  JSON `.nbd2` restent en anglais tant que le niveau 4 n'est pas activé (table préparée) ; les
+  niveaux 1, 2 et 3 sont traduits.
 - `i18n.js` ne contient plus de dictionnaires : il charge `langues/index.json` puis le module
   de la langue active.
 
