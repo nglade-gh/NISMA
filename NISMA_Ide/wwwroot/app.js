@@ -4917,16 +4917,31 @@
         box.appendChild(pre);
         var button = document.createElement('button');
         button.className = 'code-open';
-        button.textContent = 'Ouvrir dans l\'éditeur';
+        button.textContent = (window.PAUL_I18N && window.PAUL_I18N.t) ? window.PAUL_I18N.t("Ouvrir dans l'éditeur") : "Ouvrir dans l'éditeur";
         button.addEventListener('click', function () { useScript(pre.textContent); });
         box.appendChild(button);
       })(blocks[i]);
     }
   }
 
+  function moduleTutorial(id) {
+    var api = window.PAUL_I18N;
+    var list = api && api.tutorials ? api.tutorials() : null;
+    if (!list) return null;
+    for (var i = 0; i < list.length; i++) if (list[i].id === id) return list[i];
+    return null;
+  }
+
   function showTutorial(id, item) {
     var items = tutorialList.querySelectorAll('button');
     for (var i = 0; i < items.length; i++) items[i].classList.toggle('active', items[i] === item);
+    var fromModule = moduleTutorial(id);
+    if (fromModule && fromModule.html) {
+      tutorialContent.innerHTML = fromModule.html;
+      tutorialContent.scrollTop = 0;
+      addEditorButtons(tutorialContent);
+      return;
+    }
     tutorialContent.innerHTML = '<p class="empty">Chargement…</p>';
     fetch((staticMode ? 'data/tutorials/' : 'api/tutorials/') + encodeURIComponent(id) +
       (staticMode ? '.json' : ''))
@@ -4941,32 +4956,44 @@
       });
   }
 
+  function installTutorialList(list) {
+    tutorialList.innerHTML = '';
+    for (var i = 0; i < list.length; i++) {
+      (function (tutoriel, first) {
+        var item = document.createElement('button');
+        item.className = 'tutorial-item';
+        var title = document.createElement('strong');
+        title.textContent = tutoriel.title;
+        var summary = document.createElement('span');
+        summary.textContent = tutoriel.summary;
+        item.appendChild(title);
+        item.appendChild(summary);
+        item.addEventListener('click', function () { showTutorial(tutoriel.id, item); });
+        tutorialList.appendChild(item);
+        if (first) showTutorial(tutoriel.id, item);
+      })(list[i], i === 0);
+    }
+    if (!list.length) tutorialList.innerHTML = '<p class="empty">Aucun tutoriel.</p>';
+  }
+
   function loadTutorials() {
     if (tutorialsAsked) return;
     tutorialsAsked = true;
-    fetch(staticMode ? 'data/tutorials.json' : 'api/tutorials')
-      .then(function (response) { return response.json(); })
-      .then(function (data) {
-        var list = data.tutorials || [];
-        tutorialList.innerHTML = '';
-        for (var i = 0; i < list.length; i++) {
-          (function (tutoriel, first) {
-            var item = document.createElement('button');
-            item.className = 'tutorial-item';
-            var title = document.createElement('strong');
-            title.textContent = tutoriel.title;
-            var summary = document.createElement('span');
-            summary.textContent = tutoriel.summary;
-            item.appendChild(title);
-            item.appendChild(summary);
-            item.addEventListener('click', function () { showTutorial(tutoriel.id, item); });
-            tutorialList.appendChild(item);
-            if (first) showTutorial(tutoriel.id, item);
-          })(list[i], i === 0);
-        }
-        if (!list.length) tutorialList.innerHTML = '<p class="empty">Aucun tutoriel.</p>';
-      })
-      .catch(function () { tutorialList.innerHTML = '<p class="empty">Liste indisponible.</p>'; });
+    function fromServer() {
+      fetch(staticMode ? 'data/tutorials.json' : 'api/tutorials')
+        .then(function (response) { return response.json(); })
+        .then(function (data) { installTutorialList(data.tutorials || []); })
+        .catch(function () { tutorialList.innerHTML = '<p class="empty">Liste indisponible.</p>'; });
+    }
+    if (window.PAUL_I18N && window.PAUL_I18N.ready) {
+      window.PAUL_I18N.ready.then(function (api) {
+        var list = api && api.tutorials ? api.tutorials() : null;
+        if (list && list.length) installTutorialList(list);
+        else fromServer();
+      });
+    } else {
+      fromServer();
+    }
   }
 
   if (tutorialButton) tutorialButton.addEventListener('click', function () {

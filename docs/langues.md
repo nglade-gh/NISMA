@@ -8,7 +8,7 @@ espagnol 🇪🇸, portugais 🇵🇹, arabe 🇸🇦, chinois simplifié 🇨�
 
 ## Modules de langue
 
-Chaque langue est un **module JSON** autonome dans `NISMA_Ide/wwwroot/langues/` :
+Chaque langue est un **module JSON** autonome dans `NISMA_Ide/wwwroot/langues/` (interface, aide, tutoriels) :
 
 - `index.json` : liste des langues (code, libellé, drapeau, direction) ;
 - `<code>.json` : module d'une langue ;
@@ -32,7 +32,10 @@ Structure d'un module :
     "topics": [
       { "id": "guide", "title": "Guida del modellatore", "html": "<h1>…</h1>" }
     ]
-  }
+  },
+  "tutorials": [
+    { "id": "01-premier-modele", "title": "1. Primo modello…", "summary": "…", "models": 1, "html": "<h1>…</h1>" }
+  ]
 }
 ```
 
@@ -41,6 +44,9 @@ Structure d'un module :
   `code`, `pre`, `kbd`, zones de saisie et corps d'aide déjà localisé.
 - `help.topics` : aide complète (guide, référence du langage, glossaire) rendue en HTML pour la
   langue ; elle remplace la réponse de `/api/help` côté interface.
+- `tutorials` : les six tutoriels (titre, résumé, HTML) rendus pour la langue ; ils remplacent
+  `/api/tutorials` dans l'interface, le bouton **Tutoriel** et les boutons « Ouvrir dans
+  l'éditeur » étant traduits par le module.
 - Le choix est enregistré dans `localStorage` sous la clé `paulLanguage` et recharge la page ;
   la langue par défaut suit `navigator.language` si elle est supportée, sinon le français.
 - L'arabe ne renverse pas l'interface : `<html>` reste en `dir="ltr"` ; seule la direction du texte arabe est appliquée (`unicode-bidi: plaintext` en CSS, `dir="auto"` sur les champs de saisie).

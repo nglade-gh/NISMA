@@ -41,7 +41,9 @@ check("setAttribute('dir', 'ltr')" in js, "interface reste LTR")
 check("setAttribute('dir', 'rtl')" not in js, "pas de direction RTL globale")
 check("unicode-bidi: plaintext" in (WWW / "app.css").read_text(encoding="utf-8"), "direction du texte arabe seulement")
 check("dir', 'auto'" in js, "champs de saisie en dir=auto")
-check("helpTopics" in js, "i18n.js expose l'aide du module")
+check("helpTopics" in js and "tutorials" in js, "i18n.js expose l'aide et les tutoriels du module")
+fr_mod = json.loads((LANG / "fr-FR.json").read_text(encoding="utf-8"))
+fr_titles = {t.get("id"): t.get("title") for t in fr_mod.get("tutorials", [])}
 for code in sorted(expected):
     path = LANG / f"{code}.json"
     check(path.is_file(), f"module {code} présent")
@@ -51,11 +53,14 @@ for code in sorted(expected):
     check(isinstance(iface, dict) and len(iface) >= 500, f"{code}: interface complète ({len(iface)})")
     topics = mod.get("help", {}).get("topics", [])
     check(len(topics) >= 3 and all(t.get("html") and t.get("title") for t in topics), f"{code}: aide complète ({len(topics)} sujets)")
+    tuts = mod.get("tutorials", [])
+    check(len(tuts) == 6 and all(t.get("html") and t.get("title") and t.get("summary") for t in tuts), f"{code}: tutoriels complets ({len(tuts)})")
     if code != "fr-FR":
         check(any(v != k for k, v in iface.items()), f"{code}: interface traduite")
         check(any("Créer" not in t.get("title", "") for t in topics), f"{code}: titres d'aide traduits")
+        check(all(t.get("title") != fr_titles.get(t.get("id")) for t in tuts), f"{code}: titres de tutoriels traduits")
 tmpl = json.loads((LANG / "_template.json").read_text(encoding="utf-8"))
-check(tmpl.get("code") == "xx-XX" and len(tmpl.get("interface", {})) >= 500 and len(tmpl.get("help", {}).get("topics", [])) >= 3, "modèle de langue complet")
+check(tmpl.get("code") == "xx-XX" and len(tmpl.get("interface", {})) >= 500 and len(tmpl.get("help", {}).get("topics", [])) >= 3 and len(tmpl.get("tutorials", [])) == 6, "modèle de langue complet")
 try:
     subprocess.run(["node", "--check", str(i18n)], check=True, capture_output=True)
     checks += 1

@@ -12,7 +12,7 @@
   var readyPromise = new Promise(function (resolve) { readyResolve = resolve; });
   window.PAUL_I18N = {
     lang: 'fr-FR', t: function (s) { return s; }, languages: [], module: null,
-    helpTopics: function () { return null; }, ready: readyPromise
+    helpTopics: function () { return null; }, tutorials: function () { return null; }, ready: readyPromise
   };
 
   function pickLanguage(langs) {
@@ -172,6 +172,9 @@
       helpTopics: function () {
         return moduleData && moduleData.help && moduleData.help.topics ? moduleData.help.topics : null;
       },
+      tutorials: function () {
+        return moduleData && moduleData.tutorials ? moduleData.tutorials : null;
+      },
       ready: readyPromise
     };
     readyResolve(window.PAUL_I18N);
@@ -194,7 +197,7 @@
         phraseCache = null;
         install();
       }).catch(function () {
-        window.PAUL_I18N = { lang: 'fr-FR', t: function (s) { return s; }, languages: [], module: null, helpTopics: function () { return null; }, ready: Promise.resolve(null) };
+        window.PAUL_I18N = { lang: 'fr-FR', t: function (s) { return s; }, languages: [], module: null, helpTopics: function () { return null; }, tutorials: function () { return null; }, ready: Promise.resolve(null) };
         readyResolve(window.PAUL_I18N);
       });
     });
